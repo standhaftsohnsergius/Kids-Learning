@@ -1,0 +1,14 @@
+# сборка и артефакты
+build/
+releases/
+*.apk
+
+# подпись
+*.keystore
+*.jks
+.env
+
+# локальные копии и мусор
+backup/
+*.log
+.DS_Store
