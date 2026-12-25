@@ -1,7 +1,12 @@
 # сборка и артефакты
 build/
 releases/
+.gradle/
+app/build/
+android-build/
+local.properties
 *.apk
+*.idsig
 
 # подпись
 *.keystore

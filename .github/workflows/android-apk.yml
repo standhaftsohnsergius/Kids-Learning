@@ -1,0 +1,70 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Ensure Android SDK 35 and build-tools 35.0.0
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          if [ ! -d "$SDK/build-tools/35.0.0" ] || [ ! -f "$SDK/platforms/android-35/android.jar" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+
+      - name: Build APK
+        env:
+          KOLOBOK_KEYSTORE_B64: ${{ secrets.KOLOBOK_KEYSTORE_B64 }}
+          KOLOBOK_KS_PASS: ${{ secrets.KOLOBOK_KS_PASS }}
+          KOLOBOK_KEY_PASS: ${{ secrets.KOLOBOK_KEY_PASS }}
+          KOLOBOK_KEY_ALIAS: ${{ secrets.KOLOBOK_KEY_ALIAS }}
+        run: |
+          if [ -n "$KOLOBOK_KEYSTORE_B64" ] && [ -n "$KOLOBOK_KS_PASS" ] && [ -n "$KOLOBOK_KEY_PASS" ]; then
+            echo "$KOLOBOK_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/kolobok.keystore"
+            export KOLOBOK_KEYSTORE="$RUNNER_TEMP/kolobok.keystore"
+            export KOLOBOK_KEY_ALIAS="${KOLOBOK_KEY_ALIAS:-kolobok}"
+            bash build.sh
+          else
+            echo "Release signing secrets not configured — building debug-signed APK"
+            bash build.sh --debug
+          fi
+
+      - name: Read version
+        id: ver
+        run: |
+          # shellcheck disable=SC1091
+          source ./VERSION
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kolobok-v${{ steps.ver.outputs.version_name }}-apk
+          path: build/kolobok.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/kolobok.apk
+          generate_release_notes: true

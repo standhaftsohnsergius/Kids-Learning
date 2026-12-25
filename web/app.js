@@ -8,18 +8,34 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 
 /* ---------- storage ---------- */
+const MEM = {};
+let LS = null; try { LS = window.localStorage; LS.setItem('_t', '1'); LS.removeItem('_t'); } catch (e) { LS = null; }
+const hasNativeStore = () => !!(window.AndroidApp && typeof window.AndroidApp.load === 'function' && typeof window.AndroidApp.save === 'function');
 const store = {
-  get(k, d) { try { return JSON.parse(AndroidApp.load(k)) ?? d; } catch (_) { return d; } },
-  set(k, v) { AndroidApp.save(k, JSON.stringify(v)); }
+  get(k, d) {
+    try {
+      if (hasNativeStore()) { const v = JSON.parse(window.AndroidApp.load(k)); return v == null ? d : v; }
+      const v = LS ? LS.getItem('kolobok_' + k) : MEM[k];
+      return v == null ? d : JSON.parse(v);
+    } catch (e) { return d; }
+  },
+  set(k, v) {
+    try {
+      const j = JSON.stringify(v);
+      if (hasNativeStore()) { window.AndroidApp.save(k, j); return; }
+      if (LS) LS.setItem('kolobok_' + k, j); else MEM[k] = j;
+    } catch (e) {}
+  }
 };
 const settings = Object.assign({ voice: true, sound: true, limit: 15 }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 let progress = store.get('progress', {});
 const stats = Object.assign({ minutes: 0, sessions: 0, lessons: 0 }, store.get('stats', {}));
-const sessionStart = Date.now();
+let activeSec = 0;
+setInterval(() => { if (!document.hidden) activeSec++; }, 1000);
 let restUnlockedUntil = 0;
 stats.sessions++; store.set('stats', stats);
-setInterval(() => { stats.minutes++; store.set('stats', stats); }, 60000);
+setInterval(() => { if (!document.hidden) { stats.minutes++; store.set('stats', stats); } }, 60000);
 
 /* ---------- audio ---------- */
 let actx;
@@ -40,16 +56,28 @@ const sfx = {
   pad(i) { tone([330, 392, 494, 587][i], .3, 'triangle', .2); }
 };
 let ruVoice = null;
-function pickVoice() { const vs = speechSynthesis.getVoices(); ruVoice = vs.find(v => /ru/i.test(v.lang) && /female|милена|milena|google/i.test(v.name)) || vs.find(v => /ru/i.test(v.lang)) || null; }
+function pickVoice() {
+  if (!('speechSynthesis' in window)) return;
+  const vs = speechSynthesis.getVoices();
+  ruVoice = (settings.webVoiceName && vs.find(v => v.name === settings.webVoiceName && /ru/i.test(v.lang)))
+    || vs.find(v => /ru/i.test(v.lang) && /female|милена|milena|google/i.test(v.name))
+    || vs.find(v => /ru/i.test(v.lang))
+    || null;
+}
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function stopSpeech() {
+  if (window.AndroidApp && typeof window.AndroidApp.stop === 'function') window.AndroidApp.stop();
+  else if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
 const RATE = { talk: .85, praise: .95, hint: .76, listen: .78, syl: .68 };
 /* тембр героев: выше — звонче, ниже — «медвежий» */
 const PITCH = { kolobok: 1.0, bunny: 1.18, fox: 1.1, owl: 1.06, hedgehog: 1.12, bear: .9 };
 let curPitch = PITCH.kolobok;
 function speak(text, rate = RATE.talk, pitch = curPitch) {
-  if (window.AndroidApp) { if (settings.voice) AndroidApp.say(String(text).toLowerCase(), rate, pitch); return; }
-  if (!settings.voice || !('speechSynthesis' in window)) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.toLowerCase()); u.lang = 'ru-RU'; if (ruVoice) u.voice = ruVoice; u.rate = rate; u.pitch = pitch; speechSynthesis.speak(u); } catch (e) {}
+  if (!settings.voice) return;
+  if (window.AndroidApp && typeof window.AndroidApp.say === 'function') { window.AndroidApp.say(String(text).toLowerCase(), rate, pitch); return; }
+  if (!('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text).toLowerCase()); u.lang = 'ru-RU'; if (ruVoice) u.voice = ruVoice; u.rate = rate; u.pitch = pitch; speechSynthesis.speak(u); } catch (e) {}
 }
 
 /* ---------- icons ---------- */
@@ -184,7 +212,7 @@ const LESSONS = { motor: MOTOR.map(l => Object.assign({ type: 'trace' }, l)), ne
 /* ---------- navigation ---------- */
 let cleanup = null;
 function go(fn, ...a) {
-  if (window.AndroidApp) AndroidApp.stop(); if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; } if ('speechSynthesis' in window) speechSynthesis.cancel(); app.innerHTML = ''; fn(...a); }
+  if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; } stopSpeech(); app.innerHTML = ''; fn(...a); }
 const secById = id => SECTIONS.find(s => s.id === id);
 const starsOf = (sid, i) => progress[sid + i] || 0;
 const doneCount = sid => LESSONS[sid].filter((_, i) => starsOf(sid, i) > 0).length;
@@ -230,7 +258,7 @@ function sectionScreen(sid) {
 }
 
 /* ---------- REST (screen-time limit) ---------- */
-function needRest() { return settings.limit > 0 && Date.now() > restUnlockedUntil && (Date.now() - sessionStart) / 60000 >= settings.limit; }
+function needRest() { return settings.limit > 0 && Date.now() > restUnlockedUntil && activeSec / 60 >= settings.limit; }
 function restScreen(after) {
   curPitch = PITCH.kolobok;
   const el = h(`<div class="screen"><div class="scroll" style="display:flex;align-items:center;justify-content:center"><div class="modal" style="margin-top:60px">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p>Ты отлично позанимался! Глазкам нужен отдых. Давай сделаем зарядку «Котик проснулся»: потянись, покрути плечиками и посмотри в окно.</p><div class="row"><button class="big-btn hold" id="un" style="background:var(--ink2)"><span class="fillbar"></span>Взрослый: удерживать 3 с</button></div></div></div></div>`);
@@ -604,7 +632,9 @@ RUN.jigsaw = (stage, L, api) => {
     const avH = rect.height - 40, avW = rect.width - 24;
     // доска квадратная, поднос под ней
     let B = Math.min(avW, avH * .62); const pw = B / Cc, ph = B / R;
-    const tpw = Math.min(pw * .8, (avW - 8 * 6) / Math.ceil(N / trayRows));
+    // поднос должен помещаться и по высоте, иначе нижний ряд обрезается
+    const trayH = Math.max(40, rect.height - B - 24 - 14 - 8 * (trayRows - 1) - 16);
+    const tpw = Math.min(pw * .8, (avW - 8 * 6) / Math.ceil(N / trayRows), trayH / trayRows * (pw / ph));
     const tph = tpw * (ph / pw);
     ps = { B, pw, ph, tpw, tph };
     wrap.innerHTML = `<div class="board" style="width:${B}px;height:${B}px;grid-template-columns:repeat(${Cc},1fr);grid-template-rows:repeat(${R},1fr)"><div class="ghost" style="background-image:${bg};opacity:${L.ghost}"></div>${Array.from({ length: N }, (_, i) => `<div class="jslot" data-i="${i}"></div>`).join('')}</div><div class="tray"></div>`;
@@ -714,14 +744,14 @@ function parents() {
   const per = SECTIONS.map(s => `<div><b>${doneCount(s.id)}/10</b>${s.name.split(' ')[0]}</div>`).join('');
   const el = h(`<div class="screen"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>Для взрослых<small>Методика, советы и настройки</small></h1></div><div class="scroll">
   <div class="p-card"><h3>Прогресс</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars()}</b> · пройдено занятий: <b>${stats.lessons}</b> · минут в приложении: <b>${stats.minutes}</b></p></div>
-  <div class="p-card"><h3>Голос</h3><p style="margin:0 0 10px">Голос берётся у синтезатора планшета: у Google TTS, Samsung TTS и других движков набор свой. Нажми на голос — услышишь его и он станет выбранным.</p><div class="vlist" id="vlist"></div><p style="margin:10px 0 0;font-size:12.5px;color:#7A6552">Нет женского голоса? В настройках Android: «Синтез речи» → «Установить голосовые данные» → русский.</p></div>
+  <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Голос берётся у синтезатора устройства. Нажми на голос — услышишь его и он станет выбранным.</p><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:#7A6552">Нет женского голоса? В настройках Android: «Синтез речи» → «Установить голосовые данные» → русский.</p></div>
   <div class="p-card"><h3>Настройки</h3>
     <div class="setting">Голос персонажей<button class="toggle ${settings.voice ? 'on' : ''}" data-k="voice" aria-label="Голос"></button></div>
     <div class="setting">Звуки<button class="toggle ${settings.sound ? 'on' : ''}" data-k="sound" aria-label="Звуки"></button></div>
     <div class="setting">Лимит за сеанс<div class="seg">${[10, 15, 20, 0].map(v => `<button data-l="${v}" class="${settings.limit === v ? 'on' : ''}">${v ? v + ' мин' : 'нет'}</button>`).join('')}</div></div>
     <div class="setting">Сбросить прогресс<button class="big-btn ghost" id="rs" style="font-size:14px;padding:8px 14px">Сбросить</button></div>
   </div>
-  <div class="p-card"><h3>Как устроено приложение</h3><p>Четыре раздела по 10 занятий. Каждое занятие — 3–6 коротких заданий на 3–6 минут. Персонажи русских народных сказок (Колобок, Лисичка, Мишутка, Зайка, Совушка) озвучивают задания, хвалят и подсказывают. Подсказка (лампочка) никогда не наказывает — она подсвечивает верный путь.</p>
+  <div class="p-card"><h3>Как устроено приложение</h3><p>Четыре раздела по 10 занятий. Каждое занятие короткое — на несколько минут. Персонажи русских народных сказок (Колобок, Лисичка, Мишутка, Зайка, Совушка) озвучивают задания, хвалят и подсказывают. Подсказка (лампочка) никогда не наказывает — она подсвечивает верный путь.</p>
   <ul><li><b>Ловкие пальчики</b> — обводка дорожек от прямых линий до элементов букв: подготовка руки к письму.</li>
   <li><b>Умная зарядка</b> — нейрогимнастика вместе со взрослым (колечко, кулак-ребро-ладонь, ухо-нос) и экранные игры на рабочую память, внимание и координацию двух рук.</li>
   <li><b>Читаем по слогам</b> — по логике слогового метода Н. С. Жуковой: гласные → слияние «согласная бежит к гласной» → слоги → слова → фразы.</li>
@@ -730,41 +760,74 @@ function parents() {
   <li>Принципы «четырёх столпов» из науки об обучении: ребёнок активно думает, не отвлекается на лишнее, учится осмысленно и в общении со взрослым (<a href="https://pubmed.ncbi.nlm.nih.gov/25985468/" target="_blank" rel="noopener">Hirsh-Pasek и др., 2015</a>). Поэтому здесь нет рекламы, покупок и мигающих отвлечений.</li>
   <li>Слоговой принцип обучения чтению Н. С. Жуковой (<a href="https://logopedportal.ru/blog/tpost/f2l859tfh1-osnovnie-metodi-obucheniya-detei-chteniy" target="_blank" rel="noopener">описание метода</a>).</li>
   <li>Нейрогимнастические упражнения для межполушарного взаимодействия у дошкольников 5–7 лет (<a href="https://infourok.ru/user/listratova-natalya-petrovna1/blog/nejrogimnastika-kak-sredstvo-razvitiya-mezhpolusharnogo-vzaimodejstviya-u-detej-doshkolnogo-vozrasta-367227.html" target="_blank" rel="noopener">комплекс упражнений</a>).</li>
-  <li>Интерактивные планшетные задания связаны с развитием мелкой моторики, но не заменяют рисование карандашом (<a href="https://research.rug.nl/en/publications/tablet-use-in-young-children-is-associated-with-advanced-fine-mot/" target="_blank" rel="noopener">Университет Гронингена</a>).</li></ul></div>
+  <li>В исследовании детей 2–3,5 лет опыт работы с планшетом был связан с чуть лучшей мелкой моторикой; это связь, а не доказанный эффект (<a href="https://research.rug.nl/en/publications/tablet-use-in-young-children-is-associated-with-advanced-fine-mot/" target="_blank" rel="noopener">Souto и др.</a>). Рисовать карандашом всё равно нужно.</li></ul></div>
   <div class="p-card"><h3>Советы</h3><ul>
   <li>10–15 минут в день лучше, чем час раз в неделю. Встроенный лимит предложит отдых.</li>
   <li>Занимайтесь рядом: проговаривайте, хвалите усилие, а не результат («ты старался!»).</li>
   <li>После «Ловких пальчиков» повторите ту же дорожку карандашом на бумаге.</li>
   <li>В «Умной зарядке» делайте упражнения вместе — ребёнку важен пример взрослого.</li>
   <li>Если занятие трудное — вернитесь к предыдущему. Повторение — нормальная часть обучения.</li>
-  <li>Добавьте приложение на главный экран (меню браузера → «На экран Домой»), чтобы оно открывалось как обычное.</li></ul></div>
+  ${window.AndroidApp ? '<li>Если персонажи молчат, установите русский голос: Настройки телефона → Синтез речи.</li>' : '<li>Добавьте приложение на главный экран (меню браузера → «На экран Домой»), чтобы оно открывалось как обычное и работало офлайн.</li>'}</ul></div>
   <p style="text-align:center;color:var(--ink2);font-size:12px">Персонажи нарисованы специально для приложения по мотивам русских народных сказок.</p>
   </div></div>`);
   app.appendChild(el);
   $('#bk', el).onclick = () => go(home);
-  const vlist = $('#vlist', el);
+  const vcard = $('#vcard', el), vlist = $('#vlist', el), vhint = $('#vhint', el);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const renderVoices = () => {
-    if (!window.AndroidApp || !AndroidApp.voices) { vlist.innerHTML = '<p style="margin:0">Список голосов доступен только в приложении на планшете: там он берётся у системного синтезатора.</p>'; return; }
-    let vs = [];
-    try { vs = JSON.parse(AndroidApp.voices() || '[]'); } catch (e) {}
-    if (!vs.length) { vlist.innerHTML = '<p style="margin:0">Синтезатор ещё не отдал список. Открой этот экран чуть позже.</p>'; return; }
-    vs.sort((a, b) => (b.inst - a.inst) || (a.net - b.net) || (b.q - a.q));
-    vlist.innerHTML = vs.map(v => `<button class="vrow ${v.cur ? 'on' : ''}" data-n="${v.n}"><b>${v.n}</b><small>${[v.inst ? 'установлен' : 'не скачан', v.net ? 'нужна сеть' : 'офлайн', 'качество ' + v.q].join(' · ')}</small></button>`).join('');
+    if (window.AndroidApp && typeof window.AndroidApp.voices === 'function') {
+      vcard.style.display = '';
+      vhint.style.display = '';
+      let vs = [];
+      try { vs = JSON.parse(window.AndroidApp.voices() || '[]'); } catch (e) {}
+      if (!vs.length) { vlist.innerHTML = '<p style="margin:0">Синтезатор ещё не отдал список. Открой этот экран чуть позже.</p>'; return; }
+      vs.sort((a, b) => (b.inst - a.inst) || (a.net - b.net) || (b.q - a.q));
+      vlist.innerHTML = vs.map(v => `<button class="vrow ${v.cur ? 'on' : ''}" data-n="${esc(v.n)}"><b>${esc(v.n)}</b><small>${[v.inst ? 'установлен' : 'не скачан', v.net ? 'нужна сеть' : 'офлайн', 'качество ' + v.q].join(' · ')}</small></button>`).join('');
+      vlist.querySelectorAll('.vrow').forEach(b => b.onclick = () => {
+        let ok = false;
+        try { ok = window.AndroidApp.setVoice(b.dataset.n); } catch (e) {}
+        if (ok) { settings.voiceName = b.dataset.n; saveSettings(); }
+        vlist.querySelectorAll('.vrow').forEach(x => x.classList.toggle('on', ok && x === b));
+        speak('Привет! Это Колобок. Давай играть.');
+      });
+      return;
+    }
+    if (!('speechSynthesis' in window)) { vcard.style.display = 'none'; return; }
+    const ruVs = speechSynthesis.getVoices().filter(v => /ru/i.test(v.lang));
+    if (ruVs.length <= 1) { vcard.style.display = 'none'; return; }
+    vcard.style.display = '';
+    vhint.style.display = 'none';
+    const curName = (ruVoice && ruVoice.name) || settings.webVoiceName || '';
+    vlist.innerHTML = ruVs.map(v => `<button class="vrow ${v.name === curName ? 'on' : ''}" data-n="${esc(v.name)}"><b>${esc(v.name)}</b><small>${[v.lang, v.localService ? 'локальный' : 'сетевой'].join(' · ')}</small></button>`).join('');
     vlist.querySelectorAll('.vrow').forEach(b => b.onclick = () => {
-      let ok = false;
-      try { ok = AndroidApp.setVoice(b.dataset.n); } catch (e) {}
-      if (ok) { settings.voiceName = b.dataset.n; saveSettings(); }
-      vlist.querySelectorAll('.vrow').forEach(x => x.classList.toggle('on', ok && x === b));
+      const picked = ruVs.find(v => v.name === b.dataset.n);
+      if (picked) { ruVoice = picked; settings.webVoiceName = picked.name; saveSettings(); }
+      vlist.querySelectorAll('.vrow').forEach(x => x.classList.toggle('on', x === b));
       speak('Привет! Это Колобок. Давай играть.');
     });
   };
   renderVoices();
+  if (!window.AndroidApp && 'speechSynthesis' in window) {
+    const prevChanged = speechSynthesis.onvoiceschanged;
+    speechSynthesis.onvoiceschanged = () => {
+      if (typeof prevChanged === 'function') prevChanged();
+      pickVoice();
+      if (document.body.contains(vcard)) renderVoices();
+    };
+    cleanup = () => { speechSynthesis.onvoiceschanged = pickVoice; };
+  }
   el.querySelectorAll('.toggle').forEach(t => t.onclick = () => { settings[t.dataset.k] = !settings[t.dataset.k]; t.classList.toggle('on'); saveSettings(); });
   el.querySelectorAll('.seg button').forEach(b => b.onclick = () => { settings.limit = +b.dataset.l; saveSettings(); el.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b)); });
   let armed = false; $('#rs', el).onclick = e => { if (!armed) { armed = true; e.target.textContent = 'Точно сбросить?'; return; } progress = {}; store.set('progress', progress); go(parents); };
 }
 
+/* кнопка «Назад» на Android */
+window.appBack = () => { const b = $('#bk'); if (b) { b.click(); return true; } if (!$('#par')) { go(home); return true; } return false; };
+
 /* start */
 document.addEventListener('gesturestart', e => e.preventDefault());
-if (window.AndroidApp && AndroidApp.setVoice && settings.voiceName) { try { AndroidApp.setVoice(settings.voiceName); } catch (e) {} }
+if (window.AndroidApp && window.AndroidApp.setVoice && settings.voiceName) { try { window.AndroidApp.setVoice(settings.voiceName); } catch (e) {} }
+if (!window.AndroidApp && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
 go(home);
