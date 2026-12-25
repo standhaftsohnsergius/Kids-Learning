@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
         }
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#FFF4E3"));
+        root.setBackgroundColor(Color.parseColor("#F4F8FF"));
         web = new WebView(this);
         root.addView(web);
         // Отступы под статус-бар, панель навигации и вырез камеры (Android 15 рисует «от края до края»)
