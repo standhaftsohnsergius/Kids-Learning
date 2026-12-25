@@ -1,7 +1,15 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.8.1';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
+/* ---------- analytics (GoatCounter, Web HTTPS only, cookie-free, no PII) ---------- */
+function trackEvent(path, title) {
+  try {
+    if (window.goatcounter && typeof window.goatcounter.count === 'function') {
+      window.goatcounter.count({ path, title: title || path, event: true });
+    }
+  } catch (e) {}
+}
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
 const rnd = n => Math.floor(Math.random() * n);
@@ -691,6 +699,7 @@ function sectionScreen(sid) {
   if (!p) return go(profileEditorScreen, { firstRun: true });
   curPitch = PITCH[secById(sid).guide] || PITCH.kolobok;
   const s = secById(sid);
+  trackEvent('section-' + sid, 'Раздел: ' + s.name);
   const mode = 'autogen';
   const genList = KBEngine.generateTrail(sid, p);
   const ls = genList;
@@ -914,6 +923,7 @@ function lesson(sid, idx, opts = {}) {
       const upd = KBEngine.recordAttempt(p, { sid, type: L.type, diff, mistakes, hints, durationSec, stars: st, mode });
       const leveledUp = KBEngine.tierOf(upd.nextSkill) > KBEngine.tierOf(upd.prevSkill);
       saveProfiles();
+      trackEvent('lesson-done-' + sid, 'Урок пройден: ' + s.name);
       (async () => {
         await curSpeechPromise;
         if (!lessonAlive) return;
@@ -1992,6 +2002,14 @@ if (window.KBMusic) {
   document.addEventListener('keydown', unlockOnce, { passive: true });
 }
 if (window.AndroidApp && window.AndroidApp.setVoice && settings.voiceName) { try { window.AndroidApp.setVoice(settings.voiceName); } catch (e) {} }
+if (!window.AndroidApp && location.protocol === 'https:') {
+  const gc = document.createElement('script');
+  gc.async = true;
+  gc.setAttribute('data-goatcounter', 'https://kolobok.goatcounter.com/count');
+  gc.src = 'https://gc.zgo.at/count.js';
+  document.head.appendChild(gc);
+  window.addEventListener('appinstalled', () => trackEvent('pwa-install', 'Установка PWA'));
+}
 if (!window.AndroidApp && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
     const hadCtrl = !!navigator.serviceWorker.controller;
