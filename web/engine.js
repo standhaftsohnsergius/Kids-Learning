@@ -5,6 +5,12 @@
  */
 (function (global) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const ruPlural = (n, one, few, many) => {
+    const m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+    return many;
+  };
 
   /* ---------- возрастные группы ---------- */
   const AGE_GROUPS = {
@@ -395,7 +401,7 @@
       const titles = ['Волшебные дорожки', 'Тропинка ловкости', 'Секретный узор', 'Уроки каллиграфии'];
       return Object.assign(base, {
         t: pick(titles),
-        s: `${count} дорожки · ${TIER_NAMES[tier].toLowerCase()}`,
+        s: `${count} ${ruPlural(count, 'дорожка', 'дорожки', 'дорожек')} · ${TIER_NAMES[tier].toLowerCase()}`,
         type: 'trace',
         paths,
         tolScale: [1.28, 1.0, 0.84][tier],
@@ -409,7 +415,7 @@
         const set = pick(MEM_SETS);
         const pairs = [3, 4, 5][tier];
         return Object.assign(base, {
-          t: 'Найди пару', s: `Память · ${pairs} пары`, type: 'memory',
+          t: 'Найди пару', s: `Память · ${pairs} ${ruPlural(pairs, 'пара', 'пары', 'пар')}`, type: 'memory',
           pairs, set, peekMs: [3200, 2400, 1750][tier],
           hint: 'Запомни картинки и открой все одинаковые пары!'
         });
@@ -427,7 +433,7 @@
         const speed = [1800, 1450, 1150][tier];
         return Object.assign(base, {
           t: `Лови ${ws.label}`, s: `Цель: ${goal}`, type: 'whack',
-          target: ws.target, other: ws.other, goal, speed,
+          target: ws.target, other: ws.other, label: ws.label, goal, speed,
           hint: `Нажимай только на ${ws.label}! Остальных не трогай.`
         });
       }
@@ -441,7 +447,7 @@
       }
       const rounds = [2, 3, 4][tier];
       return Object.assign(base, {
-        t: 'Зеркало', s: `${rounds} отражения`, type: 'mirror',
+        t: 'Зеркало', s: `${rounds} ${ruPlural(rounds, 'отражение', 'отражения', 'отражений')}`, type: 'mirror',
         rows: 4, half: 3, rounds,
         hint: 'Закрась клеточки справа так, как в зеркале.'
       });
@@ -500,9 +506,10 @@
       const type = chooseType(tier === 0 ? ['jigsaw', 'pattern', 'shadow'] : ['jigsaw', 'pattern', 'shadow', 'odd', 'maze']);
       if (type === 'jigsaw') {
         const dims = [[2, 2, .38], [2, 3, .25], [3, 3, .16]][tier];
+        const pieces = dims[0] * dims[1];
         const sc = pick(JIG_SCENES);
         return Object.assign(base, {
-          t: 'Собери пазл', s: `${dims[0] * dims[1]} кусочков`, type: 'jigsaw',
+          t: 'Собери пазл', s: `${pieces} ${ruPlural(pieces, 'кусочек', 'кусочка', 'кусочков')}`, type: 'jigsaw',
           r: dims[0], c: dims[1], ghost: dims[2], sc,
           hint: 'Перетащи кусочки на свои места!'
         });
@@ -555,7 +562,7 @@
       const max = [5, 10, 10][tier];
       const rounds = [4, 5, 6][tier];
       return Object.assign(base, {
-        t: `Посчитай до ${max}`, s: `${rounds} картинок`, type: 'count', min, max, rounds,
+        t: `Посчитай до ${max}`, s: `${rounds} ${ruPlural(rounds, 'картинка', 'картинки', 'картинок')}`, type: 'count', min, max, rounds,
         hint: 'Посчитай картинки по порядку и нажми цифру!'
       });
     }
@@ -588,7 +595,7 @@
     const rounds = [4, 5, 6][tier];
     return Object.assign(base, {
       t: op === '+' ? `Сложение до ${maxVal}` : op === '-' ? `Вычитание до ${maxVal}` : `Задачки до ${maxVal}`,
-      s: `${rounds} примеров`,
+      s: `${rounds} ${ruPlural(rounds, 'пример', 'примера', 'примеров')}`,
       type: 'mathops', op, maxSum: maxVal, maxNum: maxVal, rounds,
       hint: op === '-' ? 'Посчитай, сколько осталось!' : 'Внимательно смотри на знак: плюс или минус!'
     });
@@ -605,7 +612,13 @@
   function generateTrail(sid, profile) {
     const baseSeed = ((profile && profile.genSeed && profile.genSeed[sid]) || 1) * 9973 + sid.length * 131 + (sid.charCodeAt(0) * 17);
     const rng = mulberry32(baseSeed);
-    const skill = getSkill(profile, sid);
+    const pinnedRaw = profile && profile.genTrailSkill && profile.genTrailSkill[sid];
+    const pinned = Number.isFinite(Number(pinnedRaw)) ? clamp(Number(pinnedRaw), 0.2, 3.0) : null;
+    const skill = pinned != null ? pinned : getSkill(profile, sid);
+    if (profile && pinned == null) {
+      profile.genTrailSkill = (profile.genTrailSkill && typeof profile.genTrailSkill === 'object') ? profile.genTrailSkill : {};
+      profile.genTrailSkill[sid] = skill;
+    }
     const count = 8;
     const pool = (SECTION_TYPE_POOLS[sid] || []).slice();
     const out = [];
