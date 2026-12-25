@@ -365,6 +365,15 @@ def build_clip_table(data: dict) -> dict[str, str]:
     for sy in data["sylls"]:
         add(sy, stress_syll(sy))
 
+    # Smooth phonetic merge clips (Вариант 1): протяжные согласные тянут гласную (маа, шаа, ноо...)
+    smooth_c = set("МЛНСВШРЗЖФХ")
+    for sy in data["syllIntros"]:
+        if sy[0] in smooth_c and len(sy) == 2:
+            c, v = sy[0].lower(), sy[1].lower()
+            key = f"{c}{v}{v}"
+            tts = f"{c}{v}{v}{v}." if v == "ё" else f"{c}+{v}{v}{v}."
+            add(key, tts)
+
     # 6. Words & phrases from READ and engine.js
     word_tts_override = {
         "ЛИСА ИДЕТ": "Лиса идёт.",
@@ -402,6 +411,7 @@ def build_clip_table(data: dict) -> dict[str, str]:
     # 8. Composable template fragments for reading & math
     fragments = [
         ("читаем вместе", "Читаем вместе"),
+        ("слушай вместе", "Слушай вместе"),
         ("найди слог", "Найди слог"),
         ("собери слово", "Собери слово"),
         ("нужен слог", "Нужен слог"),

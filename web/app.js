@@ -1143,8 +1143,15 @@ RUN.letters = (stage, L, api) => {
 };
 /* ---- READ: syllables ---- */
 const sylSpeak = s => s.toLowerCase();
+const SMOOTH_C = new Set(['М', 'Л', 'Н', 'С', 'В', 'Ш', 'Р', 'З', 'Ж', 'Ф', 'Х']);
 RUN.syll = (stage, L, api) => {
-  return introCards(stage, api, L.intro, s => `<div class="merge"><span class="c">${s[0]}</span><span class="v">${s[1]}</span></div>`, s => ({ text: `${s[0]} и ${s[1]} вместе: ${s}!`, speak: `Читаем вместе: ${sylSpeak(s)}! ${sylSpeak(s)}!` }), () => {
+  return introCards(stage, api, L.intro, s => `<div class="merge"><span class="c">${s[0]}</span><span class="v">${s[1]}</span></div>`, s => {
+    const sy = sylSpeak(s);
+    if (SMOOTH_C.has(s[0])) {
+      return { text: `${s[0]} плавно к ${s[1]}: ${s}!`, speak: `Слушай вместе: ${sy}${s[1].toLowerCase()}. ${sy}!` };
+    }
+    return { text: `${s[0]} и ${s[1]} вместе: ${s}!`, speak: `Читаем вместе: ${sy}! ${sy}!` };
+  }, () => {
     const tCnt = L.taskCount || 6;
     const dCnt = (L.optCount || 3) - 1;
     const order = shuffle(L.pool).slice(0, tCnt);
