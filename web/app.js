@@ -29,7 +29,7 @@ const store = {
     } catch (e) {}
   }
 };
-const settings = Object.assign({ voice: true, voicePack: 'xenia', sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'hybrid' }, store.get('settings', {}));
+const settings = Object.assign({ voice: true, voicePack: 'xenia', sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'autogen' }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const makeId = () => 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
@@ -42,6 +42,7 @@ function makeProfile(name, avatar, ageGroup) {
     ageGroup: ag,
     progress: {},
     genProgress: {},
+    bankedStars: 0,
     genSeed: { motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1 },
     skill: KBEngine.defaultSkill(ag),
     history: [],
@@ -76,6 +77,7 @@ function ensureProfiles() {
     p.avatar = CH[p.avatar] ? p.avatar : 'kolobok';
     p.progress = p.progress && typeof p.progress === 'object' ? p.progress : {};
     p.genProgress = p.genProgress && typeof p.genProgress === 'object' ? p.genProgress : {};
+    p.bankedStars = Number(p.bankedStars) || 0;
     p.genSeed = Object.assign({ motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1 }, p.genSeed || {});
     p.skill = Object.assign(KBEngine.defaultSkill(p.ageGroup), p.skill || {});
     p.history = Array.isArray(p.history) ? p.history : [];
@@ -389,12 +391,13 @@ if (!window.AndroidApp) {
   });
 }
 const secById = id => SECTIONS.find(s => s.id === id);
-const starsOf = (sid, i, mode = 'hybrid', p = curProfile()) => {
+const TRAIL_LEN = 8;
+const starsOf = (sid, i, mode = 'autogen', p = curProfile()) => {
   if (!p) return 0;
   const map = mode === 'autogen' ? p.genProgress : p.progress;
   return (map && map[sid + i]) || 0;
 };
-const doneCount = (sid, mode = 'hybrid', p = curProfile()) => {
+const doneCount = (sid, mode = 'autogen', p = curProfile()) => {
   if (mode === 'autogen') return Object.keys((p && p.genProgress) || {}).filter(k => k.startsWith(sid) && p.genProgress[k] > 0).length;
   return LESSONS[sid].filter((_, i) => starsOf(sid, i, 'hybrid', p) > 0).length;
 };
@@ -402,7 +405,7 @@ const totalStars = (p = curProfile()) => {
   if (!p) return 0;
   const a = Object.values(p.progress || {}).reduce((s, v) => s + v, 0);
   const b = Object.values(p.genProgress || {}).reduce((s, v) => s + v, 0);
-  return a + b;
+  return (Number(p.bankedStars) || 0) + a + b;
 };
 const starStr = n => [0, 1, 2].map(i => `<span class="${i < n ? 'on' : ''}">★</span>`).join('');
 const profileTitleName = raw => {
@@ -429,7 +432,7 @@ function home() {
   </div>
   <div class="scroll">
     <div class="hero">${chEl('kolobok')}<div class="bubble"><b>${hi}</b>Я Колобок. Мои друзья ждут тебя! Выбери, во что поиграем.</div></div>
-    <div class="sections">${SECTIONS.map(s => `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}"><h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'hybrid', p)} из ${LESSONS[s.id].length}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'hybrid', p) / LESSONS[s.id].length * 100)}%"></i></div>${chEl(s.guide)}</button>`).join('')}</div>
+    <div class="sections">${SECTIONS.map(s => `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}"><h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'autogen', p)} из ${TRAIL_LEN}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'autogen', p) / TRAIL_LEN * 100)}%"></i></div>${chEl(s.guide)}</button>`).join('')}</div>
     <button class="parents-link hold" id="par"><span class="fillbar"></span>${IC.parent}<div><b>Для взрослых</b><small>Удерживайте 2 секунды: профили, прогноз возраста и настройки</small></div></button>
     ${verFoot()}
   </div></div>`);
@@ -675,7 +678,7 @@ function holdButton(btn, ms, cb) {
   btn.addEventListener('contextmenu', e => e.preventDefault());
 }
 
-/* ---------- SECTION (тропинка уровней: Вариант А Гибрид / Вариант Б Авто-тропинка) ---------- */
+/* ---------- SECTION (адаптивная авто-тропинка уровней, Режим Б) ---------- */
 const TRAIL_DECOS = {
   motor: ['🥕', '🌼', '🍀', '🦋'],
   neuro: ['🍓', '🍯', '🌲', '⭐'],
@@ -688,20 +691,16 @@ function sectionScreen(sid) {
   if (!p) return go(profileEditorScreen, { firstRun: true });
   curPitch = PITCH[secById(sid).guide] || PITCH.kolobok;
   const s = secById(sid);
-  const mode = settings.trailMode === 'autogen' ? 'autogen' : 'hybrid';
-  const genList = mode === 'autogen' ? KBEngine.generateTrail(sid, p) : null;
-  const ls = mode === 'autogen' ? genList : LESSONS[sid];
+  const mode = 'autogen';
+  const genList = KBEngine.generateTrail(sid, p);
+  const ls = genList;
   const skillVal = KBEngine.getSkill(p, sid);
   const skillLbl = KBEngine.SKILL_LABELS(skillVal);
-  const ag = KBEngine.AGE_GROUPS[p.ageGroup] || KBEngine.AGE_GROUPS['5-6'];
 
   const done = ls.filter((_, i) => starsOf(sid, i, mode, p) > 0).length;
   const secStars = ls.reduce((sum, _, i) => sum + starsOf(sid, i, mode, p), 0);
-  const next = mode === 'autogen'
-    ? ls.findIndex((_, i) => !starsOf(sid, i, 'autogen', p))
-    : KBEngine.recommendedStart(sid, ls, p);
+  const next = ls.findIndex((_, i) => !starsOf(sid, i, 'autogen', p));
   const allDone = next === -1;
-  const ageStart = mode === 'hybrid' ? KBEngine.ageStartIndex(sid, p.ageGroup) : -1;
   const decos = TRAIL_DECOS[sid] || ['⭐', '🌼', '✨', '🍀'];
 
   const rowsHtml = ls.map((l, i) => {
@@ -710,10 +709,9 @@ function sectionScreen(sid) {
     const side = i % 2 === 0 ? 'left' : 'right';
     const shift = (i % 4 === 1 || i % 4 === 2) ? 'shift' : '';
     const deco = i % 2 === 1 ? `<span class="t-deco" aria-hidden="true">${decos[Math.floor(i / 2) % decos.length]}</span>` : '';
-    const lAge = mode === 'autogen' ? (l.age || KBEngine.groupOfSkill(l._diff || skillVal)) : KBEngine.lessonMeta(sid, i).age;
+    const lAge = l.age || KBEngine.groupOfSkill(l._diff || skillVal);
     const isMatch = lAge === p.ageGroup;
     const ageLabel = (KBEngine.AGE_GROUPS[lAge] && KBEngine.AGE_GROUPS[lAge].short) || lAge;
-    const recTag = (mode === 'hybrid' && i === ageStart && state !== 'done') ? `<span class="t-rec">Для ${ag.short}</span>` : '';
     return `<div class="t-row ${side} ${shift} ${state}">
       ${deco}
       <button class="t-hit ${state}" data-i="${i}">
@@ -724,7 +722,7 @@ function sectionScreen(sid) {
         </span>
         <span class="t-card ${state}">
           <span class="t-info">
-            <span class="t-meta"><span class="t-age ${isMatch ? 'match' : ''}">${ageLabel}</span>${recTag}</span>
+            <span class="t-meta"><span class="t-age ${isMatch ? 'match' : ''}">${ageLabel}</span></span>
             <b>${l.t}</b>
             <small>${l.s}</small>
           </span>
@@ -734,35 +732,25 @@ function sectionScreen(sid) {
     </div>`;
   }).join('');
 
-  const modeSubHtml = mode === 'hybrid'
-    ? `<div class="mode-sub">
-        <span class="lvl-pill">Уровень: <b>${skillLbl}</b></span>
-        <button type="button" class="action-chip" id="endlessBtn">⚡ Тренировка</button>
-      </div>`
-    : `<div class="mode-sub">
-        <span class="lvl-pill">Автомаршрут: <b>${skillLbl}</b></span>
-        <button type="button" class="action-chip" id="regenBtn">🎲 Обновить</button>
-      </div>`;
+  const modeSubHtml = `<div class="mode-sub">
+      <span class="lvl-pill">Автомаршрут: <b>${skillLbl}</b></span>
+      <button type="button" class="action-chip" id="regenBtn">🎲 Обновить</button>
+    </div>`;
 
   const finishHtml = `<div class="t-finish ${allDone ? 'done' : ''}">
     <div class="t-finish-stone">${allDone ? '🏆' : '🏁'}</div>
-    <div class="t-finish-txt">${allDone ? (mode === 'autogen' ? 'Маршрут пройден! Молодец!' : 'Раздел пройден! Молодец!') : (mode === 'autogen' ? 'Финиш маршрута' : 'Финиш раздела')}</div>
-    ${mode === 'autogen' && allDone ? '<button type="button" class="big-btn" id="newRouteBtn" style="margin-top:6px">Новый маршрут! 🎲</button>' : ''}
-    ${mode === 'hybrid' ? '<button type="button" class="big-btn ghost" id="endlessFootBtn" style="margin-top:8px;font-size:16px;padding:11px 18px">⚡ Бесконечная тренировка</button>' : ''}
+    <div class="t-finish-txt">${allDone ? 'Маршрут пройден! Молодец!' : 'Финиш маршрута'}</div>
+    ${allDone ? '<button type="button" class="big-btn" id="newRouteBtn" style="margin-top:6px">Новый маршрут! 🎲</button>' : ''}
   </div>`;
 
   const el = h(`<div class="screen" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">
     <div class="top">
       <button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
-      <h1>${s.name}<small>${done} из ${ls.length} ${mode === 'autogen' ? 'авто-' : ''}занятий</small></h1>
+      <h1>${s.name}<small>${done} из ${ls.length} заданий</small></h1>
       <div class="pill"><span class="st">★</span>${secStars}/${ls.length * 3}</div>
     </div>
     <div class="scroll">
       <div class="sec-head">${chEl(s.guide)}<div><p><b>${CH[s.guide].name}:</b> ${s.desc}</p><div class="skills">${s.skills.map(k => `<span>${k}</span>`).join('')}</div></div></div>
-      <div class="mode-bar" role="tablist" aria-label="Режим тропинки">
-        <button type="button" class="${mode === 'hybrid' ? 'on' : ''}" data-mode="hybrid">🗺️ Гибрид (А)</button>
-        <button type="button" class="${mode === 'autogen' ? 'on' : ''}" data-mode="autogen">✨ Авто-путь (Б)</button>
-      </div>
       ${modeSubHtml}
       <div class="trail" id="trail">
         <svg class="trail-svg" aria-hidden="true"></svg>
@@ -825,25 +813,22 @@ function sectionScreen(sid) {
     window.removeEventListener('resize', drawTrail);
   };
   $('#bk', el).onclick = () => go(home);
-  el.querySelectorAll('.mode-bar button').forEach(b => b.onclick = () => {
-    if (settings.trailMode === b.dataset.mode) return;
-    settings.trailMode = b.dataset.mode;
-    saveSettings();
-    sfx.tap();
-    go(sectionScreen, sid);
-  });
   const regen = () => {
+    let earned = 0;
+    Object.keys(p.genProgress).forEach(k => {
+      if (k.startsWith(sid)) {
+        earned += Number(p.genProgress[k]) || 0;
+        delete p.genProgress[k];
+      }
+    });
+    p.bankedStars = (Number(p.bankedStars) || 0) + earned;
     p.genSeed[sid] = ((p.genSeed[sid] || 1) + 1);
-    Object.keys(p.genProgress).forEach(k => { if (k.startsWith(sid)) delete p.genProgress[k]; });
     saveProfiles();
     sfx.ok();
     go(sectionScreen, sid);
   };
   if ($('#regenBtn', el)) $('#regenBtn', el).onclick = regen;
   if ($('#newRouteBtn', el)) $('#newRouteBtn', el).onclick = regen;
-  const startEndless = () => { sfx.tap(); go(lesson, sid, -1, { mode: 'endless' }); };
-  if ($('#endlessBtn', el)) $('#endlessBtn', el).onclick = startEndless;
-  if ($('#endlessFootBtn', el)) $('#endlessFootBtn', el).onclick = startEndless;
   el.querySelectorAll('.t-hit').forEach(b => b.onclick = () => {
     sfx.tap();
     go(lesson, sid, +b.dataset.i, { mode, customList: genList });
@@ -1753,7 +1738,7 @@ function parents() {
   if (!p) return go(profileEditorScreen, { firstRun: true });
   curPitch = PITCH.kolobok;
   const totalLessons = SECTIONS.reduce((sum, s) => sum + LESSONS[s.id].length, 0);
-  const per = SECTIONS.map(s => `<div><b>${doneCount(s.id, 'hybrid', p)}/${LESSONS[s.id].length}</b>${s.name.split(' ')[0]}</div>`).join('');
+  const per = SECTIONS.map(s => `<div><b>${doneCount(s.id, 'autogen', p)}/${TRAIL_LEN}</b>${s.name.split(' ')[0]}</div>`).join('');
   const ag = KBEngine.AGE_GROUPS[p.ageGroup] || KBEngine.AGE_GROUPS['5-6'];
   const est = KBEngine.estimateAge(p);
   const confText = { none: 'Нет данных', low: 'Предварительно', medium: 'Средняя точность', high: 'Высокая точность' }[est.confidence] || '';
@@ -1819,13 +1804,12 @@ function parents() {
     </div>
   </div>
   <div class="p-card"><h3>Настройки</h3>
-    <div class="setting">Режим тропинки<div class="seg" id="modeSeg"><button data-m="hybrid" class="${settings.trailMode !== 'autogen' ? 'on' : ''}">А: Гибрид</button><button data-m="autogen" class="${settings.trailMode === 'autogen' ? 'on' : ''}">Б: Авто</button></div></div>
     <div class="setting">Голос персонажей<button class="toggle ${settings.voice ? 'on' : ''}" data-k="voice" aria-label="Голос"></button></div>
     <div class="setting">Звуки<button class="toggle ${settings.sound ? 'on' : ''}" data-k="sound" aria-label="Звуки"></button></div>
     <div class="setting">Лимит за сеанс<div class="seg" id="limSeg">${[10, 15, 20, 0].map(v => `<button data-l="${v}" class="${settings.limit === v ? 'on' : ''}">${v ? v + ' мин' : 'нет'}</button>`).join('')}</div></div>
     <div class="setting">Сбросить прогресс (${esc(p.name)})<button class="big-btn ghost" id="rs" style="font-size:14px;padding:8px 14px">Сбросить</button></div>
   </div>
-  <div class="p-card"><h3>Как устроено приложение</h3><p>Пять разделов, ${totalLessons} коротких занятия и два режима тропинки: <b>Вариант А (Гибрид)</b> — сюжетная тропинка с адаптивной сложностью и бесконечной тренировкой; <b>Вариант Б (Авто)</b> — маршрут из 8 свежих сгенерированных заданий. Персонажи (Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик) озвучивают задания, хвалят и подсказывают.</p>
+  <div class="p-card"><h3>Как устроено приложение</h3><p>Пять разделов и адаптивная авто-тропинка из 8 свежих сгенерированных заданий на каждый раздел (с опорой на банк из ${totalLessons}+ шаблонов). Сложность автоматически подстраивается под возраст и успехи ребёнка, а заработанные звёзды сохраняются при обновлении маршрута. Персонажи (Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик) озвучивают задания встроенными HD-голосами, хвалят и подсказывают.</p>
   <ul><li><b>Ловкие пальчики</b> — обводка дорожек, букв и цифр: подготовка руки к письму.</li>
   <li><b>Умная зарядка</b> — нейрогимнастика вместе со взрослым и экранные игры на память, внимание и координацию двух рук (на ПК в «Две ладошки» работают клавиши A/← и L/→).</li>
   <li><b>Читаем по слогам</b> — по логике слогового метода Н. С. Жуковой: гласные → слияние → слоги → слова → фразы и новые согласные.</li>
@@ -1971,13 +1955,14 @@ function parents() {
       KBMusic.setTrack(settings.musicTrack);
     }
   });
-  el.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { settings.trailMode = b.dataset.m; saveSettings(); el.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x === b)); });
   el.querySelectorAll('#limSeg button').forEach(b => b.onclick = () => { settings.limit = +b.dataset.l; saveSettings(); el.querySelectorAll('#limSeg button').forEach(x => x.classList.toggle('on', x === b)); });
   let armed = false;
   $('#rs', el).onclick = e => {
     if (!armed) { armed = true; e.target.textContent = 'Точно сбросить?'; return; }
     p.progress = {};
     p.genProgress = {};
+    p.bankedStars = 0;
+    p.genSeed = { motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1 };
     p.history = [];
     p.skill = KBEngine.defaultSkill(p.ageGroup);
     p.stats = { minutes: 0, sessions: 1, lessons: 0, endless: 0 };
