@@ -100,7 +100,14 @@ const CH = {
   owl: { name: 'Совушка', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g_owl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8458FF"/><stop offset="1" stop-color="#5B2DD6"/></linearGradient></defs><ellipse cx="60" cy="111" rx="30" ry="5" fill="#000" opacity=".14"/><path d="M27 30 L40 47 L25 51z" fill="#5B2DD6"/><path d="M93 30 L80 47 L95 51z" fill="#5B2DD6"/><ellipse cx="60" cy="70" rx="36" ry="39" fill="url(#g_owl)"/><ellipse cx="60" cy="84" rx="22" ry="21" fill="#DDD2FF"/><path d="M47 80 q4 4 8 0 M59 86 q4 4 8 0 M50 93 q4 4 8 0" stroke="#8458FF" stroke-width="2.2" fill="none" stroke-linecap="round" opacity=".55"/><circle cx="45" cy="56" r="14.5" fill="#fff" stroke="#1A1F33" stroke-width="3"/><circle cx="75" cy="56" r="14.5" fill="#fff" stroke="#1A1F33" stroke-width="3"/><path d="M59.5 56 h1" stroke="#1A1F33" stroke-width="3"/>${eyes(45, 75, 57, 5.8)}<path d="M54 67 L60 77 L66 67z" fill="#FFC400"/><path d="M24 72 Q15 88 30 99" stroke="#5B2DD6" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M96 72 Q105 88 90 99" stroke="#5B2DD6" stroke-width="9" fill="none" stroke-linecap="round"/></svg>` },
   hedgehog: { name: 'Ёжик', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g_hedgehog" cx=".4" cy=".32" r=".8"><stop offset="0" stop-color="#8A5E3B"/><stop offset="1" stop-color="#5B3A24"/></radialGradient></defs><ellipse cx="60" cy="110" rx="36" ry="5" fill="#000" opacity=".13"/><path d="M14 90 L20 60 L10 56 L26 40 L22 28 L40 30 L46 14 L58 26 L70 12 L76 28 L92 22 L90 38 L106 42 L96 56 L108 66 L98 76 L104 92z" fill="url(#g_hedgehog)"/><ellipse cx="66" cy="80" rx="34" ry="26" fill="#F5D5AC"/>${eyes(56, 82, 74, 5)}<circle cx="100" cy="84" r="6" fill="#1A1F33"/><path d="M64 92 Q74 98 84 92" stroke="#1A1F33" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="86" rx="5.5" ry="4" fill="#FF6B7B" opacity=".55"/><circle cx="34" cy="40" r="7.5" fill="#FF3B47"/><circle cx="74" cy="26" r="6.5" fill="#FF3B47"/></svg>` }
 };
-const chEl = (id, cls = '') => `<div class="ch ${cls}">${CH[id].svg}</div>`;
+let svgUid = 0;
+const chEl = (id, cls = '') => {
+  const uid = ++svgUid;
+  const svg = CH[id].svg
+    .replace(/id="(g_[^"]+)"/g, `id="$1_${uid}"`)
+    .replace(/url\(#(g_[^)]+)\)/g, `url(#$1_${uid})`);
+  return `<div class="ch ${cls}">${svg}</div>`;
+};
 
 /* ---------- scenes for jigsaw ---------- */
 function nest(id, x, y, s) { return CH[id].svg.replace('<svg ', `<svg x="${x}" y="${y}" width="${s}" height="${s}" `); }
@@ -275,17 +282,116 @@ function holdButton(btn, ms, cb) {
   btn.addEventListener('contextmenu', e => e.preventDefault());
 }
 
-/* ---------- SECTION ---------- */
+/* ---------- SECTION (тропинка уровней) ---------- */
+const TRAIL_DECOS = {
+  motor: ['🥕', '🌼', '🍀', '🦋'],
+  neuro: ['🍓', '🍯', '🌲', '⭐'],
+  read: ['📚', '✨', '🌙', '🔔'],
+  puzzle: ['🧩', '🍄', '🌻', '🎈'],
+  math: ['🍎', '🍄', '🌰', '✨']
+};
 function sectionScreen(sid) {
   curPitch = PITCH[secById(sid).guide] || PITCH.kolobok;
   const s = secById(sid), ls = LESSONS[sid];
+  const done = doneCount(sid);
+  const secStars = ls.reduce((sum, _, i) => sum + starsOf(sid, i), 0);
   const next = ls.findIndex((_, i) => !starsOf(sid, i));
-  const el = h(`<div class="screen" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>${s.name}<small>${doneCount(sid)} из ${ls.length} занятий пройдено</small></h1></div>
-  <div class="scroll"><div class="sec-head">${chEl(s.guide)}<div><p><b>${CH[s.guide].name}:</b> ${s.desc}</p><div class="skills">${s.skills.map(k => `<span>${k}</span>`).join('')}</div></div></div>
-  <div class="lessons">${ls.map((l, i) => `<button class="les ${i === next ? 'next' : ''}" data-i="${i}"><span class="n">${i + 1}</span>${i === next ? `<span class="badge">дальше</span>` : ''}<b>${l.t}</b><small>${l.s}</small><div class="stars">${starStr(starsOf(sid, i))}</div></button>`).join('')}</div></div></div>`);
+  const allDone = next === -1;
+  const decos = TRAIL_DECOS[sid] || ['⭐', '🌼', '✨', '🍀'];
+  const rowsHtml = ls.map((l, i) => {
+    const st = starsOf(sid, i);
+    const state = i === next ? 'next' : st > 0 ? 'done' : 'todo';
+    const side = i % 2 === 0 ? 'left' : 'right';
+    const shift = (i % 4 === 1 || i % 4 === 2) ? 'shift' : '';
+    const deco = i % 2 === 1 ? `<span class="t-deco" aria-hidden="true">${decos[Math.floor(i / 2) % decos.length]}</span>` : '';
+    return `<div class="t-row ${side} ${shift} ${state}">
+      ${deco}
+      <button class="t-hit ${state}" data-i="${i}">
+        <span class="t-stone-wrap">
+          ${state === 'next' ? '<span class="t-badge">ИГРАТЬ</span>' : ''}
+          <span class="t-stone ${state}"><span class="t-num">${i + 1}</span>${state === 'done' ? '<span class="t-check" aria-hidden="true">✓</span>' : ''}</span>
+          <span class="t-stars">${starStr(st)}</span>
+        </span>
+        <span class="t-card ${state}">
+          <span class="t-info"><b>${l.t}</b><small>${l.s}</small></span>
+          ${state === 'next' ? chEl(s.guide, 't-mascot') : ''}
+        </span>
+      </button>
+    </div>`;
+  }).join('');
+  const finishHtml = `<div class="t-finish ${allDone ? 'done' : ''}">
+    <div class="t-finish-stone">${allDone ? '🏆' : '🏁'}</div>
+    <div class="t-finish-txt">${allDone ? 'Раздел пройден! Молодец!' : 'Финиш раздела'}</div>
+  </div>`;
+  const el = h(`<div class="screen" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">
+    <div class="top">
+      <button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
+      <h1>${s.name}<small>${done} из ${ls.length} занятий пройдено</small></h1>
+      <div class="pill"><span class="st">★</span>${secStars}/${ls.length * 3}</div>
+    </div>
+    <div class="scroll">
+      <div class="sec-head">${chEl(s.guide)}<div><p><b>${CH[s.guide].name}:</b> ${s.desc}</p><div class="skills">${s.skills.map(k => `<span>${k}</span>`).join('')}</div></div></div>
+      <div class="trail" id="trail">
+        <svg class="trail-svg" aria-hidden="true"></svg>
+        ${rowsHtml}
+        ${finishHtml}
+      </div>
+    </div>
+  </div>`);
   app.appendChild(el);
+  const trail = $('#trail', el);
+  const svg = $('.trail-svg', trail);
+  let alive = true;
+  function drawTrail() {
+    if (!alive) return;
+    const tr = trail.getBoundingClientRect();
+    const W = Math.round(tr.width), H = Math.round(tr.height);
+    if (!W || !H) return;
+    const stones = [...trail.querySelectorAll('.t-stone, .t-finish-stone')];
+    if (stones.length < 2) return;
+    const pts = stones.map(st => {
+      const r = st.getBoundingClientRect();
+      return [r.left - tr.left + r.width / 2, r.top - tr.top + r.height / 2];
+    });
+    const segs = [];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
+      const midY = (y0 + y1) / 2;
+      segs.push(`M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${x0.toFixed(1)} ${midY.toFixed(1)}, ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`);
+    }
+    const fullD = segs.join(' ');
+    const doneD = segs.filter((_, k) => k < ls.length && starsOf(sid, k) > 0).join(' ');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+    svg.innerHTML =
+      `<path d="${fullD}" stroke="#CFDDF5" stroke-width="24" stroke-linecap="round" fill="none"/>` +
+      `<path d="${fullD}" stroke="#E7F0FF" stroke-width="18" stroke-linecap="round" fill="none"/>` +
+      `<path d="${fullD}" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="10 12" stroke-linecap="round" fill="none"/>` +
+      (doneD ? `<path d="${doneD}" stroke="${s.hex}" stroke-width="16" stroke-linecap="round" fill="none" opacity="0.92"/>` +
+        `<path d="${doneD}" stroke="rgba(255,255,255,0.75)" stroke-width="3.5" stroke-dasharray="9 12" stroke-linecap="round" fill="none"/>` : '');
+  }
+  requestAnimationFrame(drawTrail);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawTrail);
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(drawTrail) : null;
+  if (ro) ro.observe(trail);
+  window.addEventListener('resize', drawTrail);
+  let scrollT = null;
+  if (next >= 3) {
+    scrollT = setTimeout(() => {
+      if (!alive) return;
+      const cur = $('.t-row.next', trail);
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 120);
+  }
+  cleanup = () => {
+    alive = false;
+    if (scrollT) clearTimeout(scrollT);
+    if (ro) ro.disconnect();
+    window.removeEventListener('resize', drawTrail);
+  };
   $('#bk', el).onclick = () => go(home);
-  el.querySelectorAll('.les').forEach(b => b.onclick = () => { sfx.tap(); go(lesson, sid, +b.dataset.i); });
+  el.querySelectorAll('.t-hit').forEach(b => b.onclick = () => { sfx.tap(); go(lesson, sid, +b.dataset.i); });
   setTimeout(() => speak(CH[s.guide].name + ' приветствует тебя! ' + s.desc), 300);
 }
 
