@@ -100,7 +100,14 @@ const CH = {
   owl: { name: 'Совушка', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g_owl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8458FF"/><stop offset="1" stop-color="#5B2DD6"/></linearGradient></defs><ellipse cx="60" cy="111" rx="30" ry="5" fill="#000" opacity=".14"/><path d="M27 30 L40 47 L25 51z" fill="#5B2DD6"/><path d="M93 30 L80 47 L95 51z" fill="#5B2DD6"/><ellipse cx="60" cy="70" rx="36" ry="39" fill="url(#g_owl)"/><ellipse cx="60" cy="84" rx="22" ry="21" fill="#DDD2FF"/><path d="M47 80 q4 4 8 0 M59 86 q4 4 8 0 M50 93 q4 4 8 0" stroke="#8458FF" stroke-width="2.2" fill="none" stroke-linecap="round" opacity=".55"/><circle cx="45" cy="56" r="14.5" fill="#fff" stroke="#1A1F33" stroke-width="3"/><circle cx="75" cy="56" r="14.5" fill="#fff" stroke="#1A1F33" stroke-width="3"/><path d="M59.5 56 h1" stroke="#1A1F33" stroke-width="3"/>${eyes(45, 75, 57, 5.8)}<path d="M54 67 L60 77 L66 67z" fill="#FFC400"/><path d="M24 72 Q15 88 30 99" stroke="#5B2DD6" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M96 72 Q105 88 90 99" stroke="#5B2DD6" stroke-width="9" fill="none" stroke-linecap="round"/></svg>` },
   hedgehog: { name: 'Ёжик', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g_hedgehog" cx=".4" cy=".32" r=".8"><stop offset="0" stop-color="#8A5E3B"/><stop offset="1" stop-color="#5B3A24"/></radialGradient></defs><ellipse cx="60" cy="110" rx="36" ry="5" fill="#000" opacity=".13"/><path d="M14 90 L20 60 L10 56 L26 40 L22 28 L40 30 L46 14 L58 26 L70 12 L76 28 L92 22 L90 38 L106 42 L96 56 L108 66 L98 76 L104 92z" fill="url(#g_hedgehog)"/><ellipse cx="66" cy="80" rx="34" ry="26" fill="#F5D5AC"/>${eyes(56, 82, 74, 5)}<circle cx="100" cy="84" r="6" fill="#1A1F33"/><path d="M64 92 Q74 98 84 92" stroke="#1A1F33" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="86" rx="5.5" ry="4" fill="#FF6B7B" opacity=".55"/><circle cx="34" cy="40" r="7.5" fill="#FF3B47"/><circle cx="74" cy="26" r="6.5" fill="#FF3B47"/></svg>` }
 };
-const chEl = (id, cls = '') => `<div class="ch ${cls}">${CH[id].svg}</div>`;
+let svgUid = 0;
+const chEl = (id, cls = '') => {
+  const uid = ++svgUid;
+  const svg = CH[id].svg
+    .replace(/id="(g_[^"]+)"/g, `id="$1_${uid}"`)
+    .replace(/url\(#(g_[^)]+)\)/g, `url(#$1_${uid})`);
+  return `<div class="ch ${cls}">${svg}</div>`;
+};
 
 /* ---------- scenes for jigsaw ---------- */
 function nest(id, x, y, s) { return CH[id].svg.replace('<svg ', `<svg x="${x}" y="${y}" width="${s}" height="${s}" `); }
@@ -122,7 +129,9 @@ const SECTIONS = [
   { id: 'read', name: 'Читаем по слогам', guide: 'owl', color: 'var(--read)', dark: 'var(--read-d)', light: 'var(--read-l)', fg: '#fff', hex: '#7D52FF',
     desc: 'Совушка шаг за шагом проведёт от звуков к слогам, словам и фразам.', skills: ['звуки и буквы', 'слияние слогов', 'чтение слов'] },
   { id: 'puzzle', name: 'Пазлы и логика', guide: 'fox', color: 'var(--puzzle)', dark: 'var(--puzzle-d)', light: 'var(--puzzle-l)', fg: '#3D2800', hex: '#FFC107',
-    desc: 'Лисичка приготовила пазлы, лабиринты и загадки на смекалку.', skills: ['пространственное мышление', 'закономерности', 'классификация'] }
+    desc: 'Лисичка приготовила пазлы, лабиринты и загадки на смекалку.', skills: ['пространственное мышление', 'закономерности', 'классификация'] },
+  { id: 'math', name: 'Счёт и математика', guide: 'hedgehog', color: 'var(--math)', dark: 'var(--math-d)', light: 'var(--math-l)', fg: '#fff', hex: '#2596FF',
+    desc: 'Ёжик научит считать до 10, сравнивать числа и решать весёлые задачки.', skills: ['цифры и счёт', 'больше и меньше', 'сложение и вычитание'] }
 ];
 
 /* trace path builders (normalized 0..1) */
@@ -152,7 +161,21 @@ const MOTOR = [
   { t: 'Буквы-дорожки', s: 'О, С, Г, Л', hint: 'Это части настоящих букв. Скоро ты будешь их писать!',
     paths: [{ n: 'Буква О', p: P.circle(.5, .5, .24, .34, -Math.PI / 2) }, { n: 'Буква С', p: P.fn(t => { const a = -Math.PI / 4 - t * Math.PI * 1.5; return [.52 + .28 * Math.cos(a), .5 + .34 * Math.sin(a)]; }) }, { n: 'Буква Г', p: P.poly([.3, .88], [.3, .14], [.75, .14]) }, { n: 'Буква Л', p: P.poly([.2, .86], [.5, .14], [.8, .86]) }] },
   { t: 'Без отрыва', s: 'Звезда, домик, молния', hint: 'Самое сложное! Нарисуй картинку, не отрывая пальчик.',
-    paths: [{ n: 'Молния', p: P.poly([.6, .1], [.3, .55], [.6, .5], [.38, .9]) }, { n: 'Конверт', p: P.poly([.15, .85], [.15, .4], [.85, .4], [.85, .85], [.15, .85], [.5, .55], [.85, .85]) }, { n: 'Звёздочка', p: P.poly([.5, .1], [.73, .85], [.12, .38], [.88, .38], [.27, .85], [.5, .1]) }] }
+    paths: [{ n: 'Молния', p: P.poly([.6, .1], [.3, .55], [.6, .5], [.38, .9]) }, { n: 'Конверт', p: P.poly([.15, .85], [.15, .4], [.85, .4], [.85, .85], [.15, .85], [.5, .55], [.85, .85]) }, { n: 'Звёздочка', p: P.poly([.5, .1], [.73, .85], [.12, .38], [.88, .38], [.27, .85], [.5, .1]) }] },
+  { t: 'Буквы: П, И, М, З', s: 'Пишем печатные буквы', hint: 'Веди пальчик по букве без отрыва — как настоящий писатель!',
+    paths: [
+      { n: 'Буква П', p: P.poly([.25, .86], [.25, .16], [.75, .16], [.75, .86]) },
+      { n: 'Буква И', p: P.poly([.25, .16], [.25, .86], [.75, .16], [.75, .86]) },
+      { n: 'Буква М', p: P.poly([.16, .86], [.22, .16], [.5, .58], [.78, .16], [.84, .86]) },
+      { n: 'Буква З', p: P.fn(t => t <= .5 ? (() => { const a = -Math.PI * .78 + (t * 2) * Math.PI * 1.28; return [.46 + .2 * Math.cos(a), .34 + .16 * Math.sin(a)]; })() : (() => { const a = -Math.PI * .5 + ((t - .5) * 2) * Math.PI * 1.28; return [.46 + .23 * Math.cos(a), .68 + .18 * Math.sin(a)]; })(), 160) }
+    ] },
+  { t: 'Цифры-дорожки', s: 'Пишем 1, 2, 3, 7', hint: 'Обводи цифры по порядку: сначала носик, потом спинку!',
+    paths: [
+      { n: 'Цифра 1', p: P.poly([.36, .34], [.54, .14], [.54, .86]) },
+      { n: 'Цифра 2', p: [...P.fn(t => { const a = -Math.PI * .92 + t * Math.PI * 1.1; return [.5 + .23 * Math.cos(a), .32 + .18 * Math.sin(a)]; }, 60), [.26, .84], [.76, .84]] },
+      { n: 'Цифра 3', p: P.fn(t => t <= .5 ? (() => { const a = -Math.PI * .82 + (t * 2) * Math.PI * 1.32; return [.48 + .21 * Math.cos(a), .33 + .17 * Math.sin(a)]; })() : (() => { const a = -Math.PI * .5 + ((t - .5) * 2) * Math.PI * 1.32; return [.48 + .23 * Math.cos(a), .68 + .18 * Math.sin(a)]; })(), 160) },
+      { n: 'Цифра 7', p: P.poly([.24, .18], [.76, .18], [.4, .86]) }
+    ] }
 ];
 
 const EXER = {
@@ -192,7 +215,9 @@ const READ = [
   { t: 'Слово и картинка', s: 'КОТ, ДОМ, СОК', type: 'wordpic', items: [['КОТ', '🐱', ['🐶', '🐟']], ['ДОМ', '🏠', ['🌳', '🚗']], ['СОК', '🧃', ['🍞', '⚽']], ['ЛЕС', '🌲', ['🌊', '🏠']], ['МАК', '🌺', ['🍄', '🐝']], ['СЫР', '🧀', ['🍎', '🥕']]], hint: 'Прочитай слово по буквам и найди, что оно означает.' },
   { t: 'Первый звук', s: 'С какой буквы?', type: 'first', items: [['УТКА', '🦆', 'У', ['А', 'О']], ['МЯЧ', '⚽', 'М', ['Н', 'П']], ['ЛУНА', '🌙', 'Л', ['М', 'С']], ['СЛОН', '🐘', 'С', ['К', 'Т']], ['РЫБА', '🐟', 'Р', ['Л', 'Б']], ['ДОМ', '🏠', 'Д', ['Т', 'М']]], hint: 'Скажи слово медленно-медленно. Какой звук первый?' },
   { t: 'Длинные слова', s: 'Из трёх слогов', type: 'build', words: [['КО', 'РО', 'ВА', '🐄'], ['МА', 'ШИ', 'НА', '🚗'], ['СО', 'БА', 'КА', '🐕'], ['РА', 'КЕ', 'ТА', '🚀'], ['БА', 'НА', 'НЫ', '🍌']], decoys: ['ЛУ', 'ПО', 'ДЫ', 'МИ', 'ТО'], hint: 'Длинное слово — как поезд из вагончиков-слогов.' },
-  { t: 'Читаем фразы', s: 'Первые предложения', type: 'wordpic', small: true, items: [['КОТ СПИТ', '😴🐱', ['🏃🐱', '🍽️🐱']], ['МАМА И Я', '👩👧', ['🐻🦊', '🚗🏠']], ['РЫБА В ВОДЕ', '🐟🌊', ['🐟🍳', '🐦🌳']], ['ДОМ И ЛЕС', '🏠🌲', ['🌊⛵', '🍎🍐']], ['ЛУНА НА НЕБЕ', '🌙✨', ['☀️🌻', '🌧️☂️']]], hint: 'Прочитай слова по слогам и найди подходящую картинку.' }
+  { t: 'Читаем фразы', s: 'Первые предложения', type: 'wordpic', small: true, items: [['КОТ СПИТ', '😴🐱', ['🏃🐱', '🍽️🐱']], ['МАМА И Я', '👩👧', ['🐻🦊', '🚗🏠']], ['РЫБА В ВОДЕ', '🐟🌊', ['🐟🍳', '🐦🌳']], ['ДОМ И ЛЕС', '🏠🌲', ['🌊⛵', '🍎🍐']], ['ЛУНА НА НЕБЕ', '🌙✨', ['☀️🌻', '🌧️☂️']]], hint: 'Прочитай слова по слогам и найди подходящую картинку.' },
+  { t: 'Новые слоги', s: 'РА, ВА, БА, ДА, ША', type: 'syll', intro: ['РА', 'ВА', 'БА', 'ША'], pool: ['РА', 'РО', 'РУ', 'ВА', 'ВО', 'БА', 'БУ', 'ДА', 'ДО', 'ША', 'ШУ'], hint: 'Новые согласные дружат с гласными. Слушай и находи нужный слог!' },
+  { t: 'Новые слова', s: 'ШУБА, ВОДА, ГОРА', type: 'build', words: [['ШУ', 'БА', '🧥'], ['ВО', 'ДА', '💧'], ['ГО', 'РА', '⛰️'], ['РО', 'ЗА', '🌹'], ['ДО', 'РО', 'ГА', '🛣️']], decoys: ['ША', 'БУ', 'ВА', 'ДО', 'РА'], hint: 'Собери новые слова из слогов по порядку!' }
 ];
 
 const PUZZ = [
@@ -207,7 +232,21 @@ const PUZZ = [
   { t: 'Пазл: Весна', s: '12 кусочков', type: 'jigsaw', r: 3, c: 4, ghost: .12, sc: { sky: 'spring', chars: [['fox', 60, 180, 140], ['kolobok', 220, 210, 120]] }, hint: 'Самый большой пазл! Собирай по частям: сначала края.' },
   { t: 'Большой лабиринт', s: 'Для самых смелых', type: 'maze', n: 7, hint: 'Если зашёл в тупик — вернись назад и попробуй другую дорожку.' }
 ];
-const LESSONS = { motor: MOTOR.map(l => Object.assign({ type: 'trace' }, l)), neuro: NEURO, read: READ, puzzle: PUZZ };
+
+const MATH = [
+  { t: 'Цифры от 1 до 5', s: 'Знакомство с цифрами', type: 'numintro', nums: [1, 2, 3, 4, 5], hint: 'Познакомься с цифрами от одного до пяти, а потом найди каждую!' },
+  { t: 'Цифры от 6 до 10', s: 'Учим дальше', type: 'numintro', nums: [6, 7, 8, 9, 10], hint: 'Теперь цифры побольше — от шести до десяти!' },
+  { t: 'Посчитай до 5', s: 'Сколько на картинке?', type: 'count', min: 1, max: 5, rounds: 5, hint: 'Посчитай картинки по порядку и нажми нужную цифру.' },
+  { t: 'Посчитай до 10', s: 'Считаем по рядам', type: 'count', min: 5, max: 10, rounds: 5, hint: 'В верхнем ряду 5 штук — считай дальше от пяти!' },
+  { t: 'Больше или меньше?', s: 'Сравниваем группы', type: 'compare', max: 6, rounds: 5, hint: 'Где картинок больше? Помни: клювик знака смотрит на меньшее число.' },
+  { t: 'Соседи числа', s: 'Какая цифра пропала?', type: 'neighbors', max: 10, rounds: 5, hint: 'Посчитай по порядку — какое число стоит на месте вопроса?' },
+  { t: 'Сложение до 5', s: 'Складываем вместе', type: 'mathops', op: '+', maxSum: 5, rounds: 5, hint: 'Посчитай, сколько всего станет, если сложить обе кучки.' },
+  { t: 'Вычитание до 5', s: 'Сколько осталось?', type: 'mathops', op: '-', maxNum: 5, rounds: 5, hint: 'Зачёркнутые картинки убрали. Посчитай, сколько осталось!' },
+  { t: 'Состав числа', s: 'Сколько не хватает?', type: 'compose', targets: [4, 5, 5, 6, 8], hint: 'Посмотри, сколько пустых клеточек осталось заполнить до нужного числа.' },
+  { t: 'Задачки от Ёжика', s: 'Счёт до 10', type: 'mathops', op: 'mix', maxSum: 10, maxNum: 10, rounds: 6, hint: 'Внимательно смотри на знак: плюс — прибавляем, минус — убираем!' }
+];
+
+const LESSONS = { motor: MOTOR.map(l => Object.assign({ type: 'trace' }, l)), neuro: NEURO, read: READ, puzzle: PUZZ, math: MATH };
 
 /* ---------- navigation ---------- */
 let cleanup = null;
@@ -227,7 +266,7 @@ function home() {
   const el = h(`<div class="screen"><div class="top"><h1>Школа Колобка<small>Учимся играя</small></h1><div class="pill"><span class="st">★</span>${totalStars()}</div></div>
   <div class="scroll">
     <div class="hero">${chEl('kolobok')}<div class="bubble"><b>${hi}</b>Я Колобок. Мои друзья ждут тебя! Выбери, во что поиграем.</div></div>
-    <div class="sections">${SECTIONS.map(s => `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}"><h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id)} из ${LESSONS[s.id].length}</div><div class="bar"><i style="width:${doneCount(s.id) * 10}%"></i></div>${chEl(s.guide)}</button>`).join('')}</div>
+    <div class="sections">${SECTIONS.map(s => `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}"><h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id)} из ${LESSONS[s.id].length}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id) / LESSONS[s.id].length * 100)}%"></i></div>${chEl(s.guide)}</button>`).join('')}</div>
     <button class="parents-link hold" id="par"><span class="fillbar"></span>${IC.parent}<div><b>Для взрослых</b><small>Удерживайте 2 секунды: советы, настройки и прогресс</small></div></button>
   </div></div>`);
   app.appendChild(el);
@@ -243,17 +282,116 @@ function holdButton(btn, ms, cb) {
   btn.addEventListener('contextmenu', e => e.preventDefault());
 }
 
-/* ---------- SECTION ---------- */
+/* ---------- SECTION (тропинка уровней) ---------- */
+const TRAIL_DECOS = {
+  motor: ['🥕', '🌼', '🍀', '🦋'],
+  neuro: ['🍓', '🍯', '🌲', '⭐'],
+  read: ['📚', '✨', '🌙', '🔔'],
+  puzzle: ['🧩', '🍄', '🌻', '🎈'],
+  math: ['🍎', '🍄', '🌰', '✨']
+};
 function sectionScreen(sid) {
   curPitch = PITCH[secById(sid).guide] || PITCH.kolobok;
   const s = secById(sid), ls = LESSONS[sid];
+  const done = doneCount(sid);
+  const secStars = ls.reduce((sum, _, i) => sum + starsOf(sid, i), 0);
   const next = ls.findIndex((_, i) => !starsOf(sid, i));
-  const el = h(`<div class="screen" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>${s.name}<small>${doneCount(sid)} из ${ls.length} занятий пройдено</small></h1></div>
-  <div class="scroll"><div class="sec-head">${chEl(s.guide)}<div><p><b>${CH[s.guide].name}:</b> ${s.desc}</p><div class="skills">${s.skills.map(k => `<span>${k}</span>`).join('')}</div></div></div>
-  <div class="lessons">${ls.map((l, i) => `<button class="les ${i === next ? 'next' : ''}" data-i="${i}"><span class="n">${i + 1}</span>${i === next ? `<span class="badge">дальше</span>` : ''}<b>${l.t}</b><small>${l.s}</small><div class="stars">${starStr(starsOf(sid, i))}</div></button>`).join('')}</div></div></div>`);
+  const allDone = next === -1;
+  const decos = TRAIL_DECOS[sid] || ['⭐', '🌼', '✨', '🍀'];
+  const rowsHtml = ls.map((l, i) => {
+    const st = starsOf(sid, i);
+    const state = i === next ? 'next' : st > 0 ? 'done' : 'todo';
+    const side = i % 2 === 0 ? 'left' : 'right';
+    const shift = (i % 4 === 1 || i % 4 === 2) ? 'shift' : '';
+    const deco = i % 2 === 1 ? `<span class="t-deco" aria-hidden="true">${decos[Math.floor(i / 2) % decos.length]}</span>` : '';
+    return `<div class="t-row ${side} ${shift} ${state}">
+      ${deco}
+      <button class="t-hit ${state}" data-i="${i}">
+        <span class="t-stone-wrap">
+          ${state === 'next' ? '<span class="t-badge">ИГРАТЬ</span>' : ''}
+          <span class="t-stone ${state}"><span class="t-num">${i + 1}</span>${state === 'done' ? '<span class="t-check" aria-hidden="true">✓</span>' : ''}</span>
+          <span class="t-stars">${starStr(st)}</span>
+        </span>
+        <span class="t-card ${state}">
+          <span class="t-info"><b>${l.t}</b><small>${l.s}</small></span>
+          ${state === 'next' ? chEl(s.guide, 't-mascot') : ''}
+        </span>
+      </button>
+    </div>`;
+  }).join('');
+  const finishHtml = `<div class="t-finish ${allDone ? 'done' : ''}">
+    <div class="t-finish-stone">${allDone ? '🏆' : '🏁'}</div>
+    <div class="t-finish-txt">${allDone ? 'Раздел пройден! Молодец!' : 'Финиш раздела'}</div>
+  </div>`;
+  const el = h(`<div class="screen" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">
+    <div class="top">
+      <button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
+      <h1>${s.name}<small>${done} из ${ls.length} занятий пройдено</small></h1>
+      <div class="pill"><span class="st">★</span>${secStars}/${ls.length * 3}</div>
+    </div>
+    <div class="scroll">
+      <div class="sec-head">${chEl(s.guide)}<div><p><b>${CH[s.guide].name}:</b> ${s.desc}</p><div class="skills">${s.skills.map(k => `<span>${k}</span>`).join('')}</div></div></div>
+      <div class="trail" id="trail">
+        <svg class="trail-svg" aria-hidden="true"></svg>
+        ${rowsHtml}
+        ${finishHtml}
+      </div>
+    </div>
+  </div>`);
   app.appendChild(el);
+  const trail = $('#trail', el);
+  const svg = $('.trail-svg', trail);
+  let alive = true;
+  function drawTrail() {
+    if (!alive) return;
+    const tr = trail.getBoundingClientRect();
+    const W = Math.round(tr.width), H = Math.round(tr.height);
+    if (!W || !H) return;
+    const stones = [...trail.querySelectorAll('.t-stone, .t-finish-stone')];
+    if (stones.length < 2) return;
+    const pts = stones.map(st => {
+      const r = st.getBoundingClientRect();
+      return [r.left - tr.left + r.width / 2, r.top - tr.top + r.height / 2];
+    });
+    const segs = [];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
+      const midY = (y0 + y1) / 2;
+      segs.push(`M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${x0.toFixed(1)} ${midY.toFixed(1)}, ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`);
+    }
+    const fullD = segs.join(' ');
+    const doneD = segs.filter((_, k) => k < ls.length && starsOf(sid, k) > 0).join(' ');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+    svg.innerHTML =
+      `<path d="${fullD}" stroke="#CFDDF5" stroke-width="24" stroke-linecap="round" fill="none"/>` +
+      `<path d="${fullD}" stroke="#E7F0FF" stroke-width="18" stroke-linecap="round" fill="none"/>` +
+      `<path d="${fullD}" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="10 12" stroke-linecap="round" fill="none"/>` +
+      (doneD ? `<path d="${doneD}" stroke="${s.hex}" stroke-width="16" stroke-linecap="round" fill="none" opacity="0.92"/>` +
+        `<path d="${doneD}" stroke="rgba(255,255,255,0.75)" stroke-width="3.5" stroke-dasharray="9 12" stroke-linecap="round" fill="none"/>` : '');
+  }
+  requestAnimationFrame(drawTrail);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawTrail);
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(drawTrail) : null;
+  if (ro) ro.observe(trail);
+  window.addEventListener('resize', drawTrail);
+  let scrollT = null;
+  if (next >= 3) {
+    scrollT = setTimeout(() => {
+      if (!alive) return;
+      const cur = $('.t-row.next', trail);
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 120);
+  }
+  cleanup = () => {
+    alive = false;
+    if (scrollT) clearTimeout(scrollT);
+    if (ro) ro.disconnect();
+    window.removeEventListener('resize', drawTrail);
+  };
   $('#bk', el).onclick = () => go(home);
-  el.querySelectorAll('.les').forEach(b => b.onclick = () => { sfx.tap(); go(lesson, sid, +b.dataset.i); });
+  el.querySelectorAll('.t-hit').forEach(b => b.onclick = () => { sfx.tap(); go(lesson, sid, +b.dataset.i); });
   setTimeout(() => speak(CH[s.guide].name + ' приветствует тебя! ' + s.desc), 300);
 }
 
@@ -273,7 +411,7 @@ function lesson(sid, idx) {
   const s = secById(sid), L = LESSONS[sid][idx];
   curPitch = PITCH[s.guide] || PITCH.kolobok;
   const icColor = s.id === 'puzzle' ? 'var(--puzzle-d)' : s.color;
-  const el = h(`<div class="screen lesson" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>${L.t}<small>Занятие ${idx + 1} из 10</small></h1><div class="dots" id="dots"></div></div>
+  const el = h(`<div class="screen lesson" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>${L.t}<small>Занятие ${idx + 1} из ${LESSONS[sid].length}</small></h1><div class="dots" id="dots"></div></div>
    <div class="stage" id="stage"></div>
    <div class="guide">${chEl(s.guide)}<div class="say" id="say"></div><div class="tools"><button class="icon-btn" id="hint" aria-label="Подсказка" style="color:${icColor}">${IC.bulb}</button><button class="icon-btn" id="rep" aria-label="Повторить" style="color:${icColor}">${IC.sound}</button></div></div></div>`);
   app.appendChild(el);
@@ -333,7 +471,7 @@ RUN.trace = (stage, L, api) => {
   const reset = h(`<button class="mini-btn">Заново</button>`); stage.appendChild(reset);
   const ctx = cv.getContext('2d');
   let W, H, S, ox, oy, dpr, pi = 0, samples, covered, strokes = [], cur = null, offCount = 0, onCount = 0, complete = false, nextIdx = 0;
-  const finishEmoji = ['🥕', '🍓', '🌼', '🍎', '⭐', '🥕', '🐚', '❤️', '✏️', '🏆'];
+  const finishEmoji = ['🥕', '🍓', '🌼', '🍎', '⭐', '🥕', '🐚', '❤️', '✏️', '🏆', '✏️', '🔢'];
   function size() { dpr = window.devicePixelRatio || 1; const r = stage.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); S = Math.min(W, H - 50) * .9; ox = (W - S) / 2; oy = 40 + (H - 40 - S) / 2; draw(); }
   const X = p => [ox + p[0] * S, oy + p[1] * S];
   function load() {
@@ -359,7 +497,7 @@ RUN.trace = (stage, L, api) => {
     // direction arrow + start / finish
     const [sx, sy] = X(samples[0]), last = samples[samples.length - 1], [ex, ey] = X(last);
     const closed = Math.hypot(last[0] - samples[0][0], last[1] - samples[0][1]) < .03;
-    if (!closed) { ctx.font = `${lw * 1.1}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(finishEmoji[MOTOR.indexOf(L) % 10] || '🥕', ex, ey); }
+    if (!closed) { ctx.font = `${lw * 1.1}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(finishEmoji[MOTOR.indexOf(L) % finishEmoji.length] || '🥕', ex, ey); }
     ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(sx, sy, lw * .42, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, sy, lw * .16, 0, 7); ctx.fill();
     // next-point guide
     if (!complete) { const g = samples[Math.min(samples.length - 1, nextIdx + 6)]; const [gx, gy] = X(g); ctx.strokeStyle = '#22C55E'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(gx, gy, lw * .3, 0, 7); ctx.stroke(); }
@@ -398,7 +536,7 @@ function choiceTasks(stage, api, tasks, { tol = 2, onDone } = {}) {
   function show() {
     const t = tasks[k]; cur = t; busy = false; api.dots(tasks.length, k);
     const opts = shuffle(t.options);
-    wrap.innerHTML = `${t.top || ''}<div class="display ${t.small ? 'small' : ''}">${t.display || ''}</div><div class="options">${opts.map((o, i) => `<button class="opt ${o.txt ? 'txt' : ''}" data-i="${i}" data-ok="${o.correct ? 1 : 0}">${o.html}</button>`).join('')}</div>`;
+    wrap.innerHTML = `${t.top || ''}<div class="display ${t.small ? 'small' : ''}">${t.display || ''}</div><div class="options">${opts.map((o, i) => `<button class="opt ${o.txt ? 'txt' : ''} ${o.cls || ''}" data-i="${i}" data-ok="${o.correct ? 1 : 0}">${o.html}</button>`).join('')}</div>`;
     api.say(t.prompt, { speak: t.speak || t.prompt });
     wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
       if (busy) return; const o = opts[+b.dataset.i];
@@ -413,7 +551,7 @@ function choiceTasks(stage, api, tasks, { tol = 2, onDone } = {}) {
 const listenBtn = (txt = 'Послушать') => `<button class="listen">${IC.sound}${txt}</button>`;
 
 /* ---- READ: letters ---- */
-const LETTER_SAY = { 'А': 'а', 'У': 'у', 'О': 'о', 'Ы': 'ы', 'И': 'и', 'Э': 'э', 'М': 'м', 'С': 'с' };
+const LETTER_SAY = { 'А': 'а', 'У': 'у', 'О': 'о', 'Ы': 'ы', 'И': 'и', 'Э': 'э', 'М': 'м', 'С': 'с', 'Л': 'л', 'Н': 'н', 'П': 'п', 'Т': 'т', 'К': 'к', 'Р': 'р', 'В': 'в', 'Б': 'б', 'Д': 'д', 'Г': 'г', 'З': 'з', 'Ш': 'ш' };
 const LETTER_TALE = { 'А': 'А — как домик с крылечком. Поёт: ааа!', 'У': 'У — как веточка. Гудит, как поезд: ууу!', 'О': 'О — круглая, как бублик. Удивляется: ооо!', 'Ы': 'Ы — толстячок с палочкой: ыыы!', 'И': 'И — как лесенка набок: иии!', 'Э': 'Э — как ушко: эээ!' };
 function introCards(stage, api, items, render, sayFn, onEnd) {
   let i = 0; const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
@@ -585,22 +723,28 @@ RUN.whack = (stage, L, api) => {
 /* ---- NEURO: two hands ---- */
 RUN.bihand = (stage, L, api) => {
   const bi = h('<div class="bi"><div></div><div></div></div>'); stage.appendChild(bi);
-  const sides = bi.children; let round = 0, hits = [false, false], firstAt = 0, wait;
+  const sides = bi.children; let round = 0, hits = [false, false], firstAt = 0, wait, tgs = [];
   const pairs = [['🍎', '#FFE1D6'], ['⭐', '#FFF0C2'], ['🐟', '#D3F3EE'], ['🌸', '#FFE0EE'], ['🍄', '#E6E2FF']];
   api.dots(L.rounds, 0);
   function place() {
-    hits = [false, false]; firstAt = 0; const [e, bg] = pairs[round % pairs.length]; const y = 25 + rnd(50);
-    [0, 1].forEach(s => { sides[s].innerHTML = ''; const x = round < 4 ? 50 : 30 + rnd(40); const tg = h(`<button class="tgt" style="left:${x}%;top:${round < 4 ? y : 20 + rnd(60)}%;background:${bg}">${e}</button>`);
-      tg.onpointerdown = ev => { ev.preventDefault(); hit(s, tg); }; sides[s].appendChild(tg); });
+    hits = [false, false]; firstAt = 0; tgs = []; const [e, bg] = pairs[round % pairs.length]; const y = 25 + rnd(50);
+    [0, 1].forEach(s => { sides[s].innerHTML = ''; const x = round < 4 ? 50 : 30 + rnd(40); const tg = h(`<button class="tgt" style="left:${x}%;top:${round < 4 ? y : 20 + rnd(60)}%;background:${bg}">${e}<span class="key-hint">${s === 0 ? 'A / ←' : 'L / →'}</span></button>`);
+      tg.onpointerdown = ev => { ev.preventDefault(); hit(s, tg); }; sides[s].appendChild(tg); tgs[s] = tg; });
   }
   function hit(s, tg) {
-    if (hits[s]) return; hits[s] = true; tg.classList.add('hit'); sfx.tap();
+    if (hits[s] || !tg) return; hits[s] = true; tg.classList.add('hit'); sfx.tap();
     if (!firstAt) { firstAt = Date.now(); wait = setTimeout(() => { if (!(hits[0] && hits[1])) { api.say('Нужно нажать двумя руками сразу! Ещё раз.'); place(); } }, 1300); }
     if (hits[0] && hits[1]) { clearTimeout(wait); round++; api.dots(L.rounds, round); api.good(round < L.rounds ? 'Вместе! Отлично!' : 'Две ладошки — молодцы!'); if (round >= L.rounds) api.done(2); else setTimeout(place, 700); }
   }
+  const onKey = e => {
+    if (e.repeat) return;
+    if (['KeyA', 'KeyQ', 'KeyZ', 'ArrowLeft'].includes(e.code)) { e.preventDefault(); hit(0, tgs[0]); }
+    else if (['KeyL', 'KeyP', 'KeyM', 'ArrowRight'].includes(e.code)) { e.preventDefault(); hit(1, tgs[1]); }
+  };
+  window.addEventListener('keydown', onKey);
   place();
   api.onHint(() => api.say('Левая рука — на левый кружок, правая — на правый. Жми в одну секунду!', { rate: RATE.hint }));
-  return () => clearTimeout(wait);
+  return () => { clearTimeout(wait); window.removeEventListener('keydown', onKey); };
 };
 /* ---- NEURO: mirror ---- */
 RUN.mirror = (stage, L, api) => {
@@ -739,10 +883,218 @@ RUN.maze = (stage, L, api) => {
   return () => { window.removeEventListener('keydown', key); window.removeEventListener('resize', size); };
 };
 
+/* ---- MATH runners (Ёжик) ---- */
+const MATH_EMOJI = ['🍎', '🍄', '🌰', '🌼', '⭐', '🐝', '🍐', '🍓'];
+const NUM_TALE = {
+  1: 'Один — как стройная ёлочка или карандашик.',
+  2: 'Два — как красивый лебедь на воде.',
+  3: 'Три — как два горбика у верблюда.',
+  4: 'Четыре — как перевёрнутый стульчик.',
+  5: 'Пять — как весёлая ладошка: пять пальчиков!',
+  6: 'Шесть — как замочек с круглым пузиком внизу.',
+  7: 'Семь — как флажок на палочке или кочерга.',
+  8: 'Восемь — как два бублика, один на другом.',
+  9: 'Девять — как шарик на ниточке.',
+  10: 'Десять — единичка и круглый нолик, две ладошки!'
+};
+function mathChoices(ans, min, max) {
+  const set = new Set([ans]);
+  const deltas = shuffle([-2, -1, 1, 2, -3, 3]);
+  for (const d of deltas) {
+    if (set.size >= 3) break;
+    const v = ans + d;
+    if (v >= min && v <= max) set.add(v);
+  }
+  let f = min;
+  while (set.size < 3) { if (!set.has(f)) set.add(f); f++; }
+  return [...set];
+}
+RUN.numintro = (stage, L, api) => {
+  const em = MATH_EMOJI[rnd(MATH_EMOJI.length)];
+  introCards(stage, api, L.nums, n => {
+    const items = Array.from({ length: n }, () => `<span>${em}</span>`).join('');
+    const box = n > 5 ? `<div class="ten-frame">${Array.from({ length: 10 }, (_, i) => `<div class="tf-cell ${i < n ? 'filled' : ''}">${i < n ? em : ''}</div>`).join('')}</div>` : `<div class="math-group">${items}</div>`;
+    return `<div class="letter-big">${n}</div>${box}`;
+  }, n => ({ text: NUM_TALE[n] || `Это цифра ${n}`, speak: `${n}. ${NUM_TALE[n] || ''}` }), () => {
+    const order = shuffle(L.nums);
+    const tasks = order.map(n => {
+      const opts = mathChoices(n, Math.min(...L.nums), Math.max(...L.nums));
+      return { prompt: `Найди цифру ${n}`, speak: `Найди цифру ${n}`, top: listenBtn(), listen: `${n}`, options: opts.map(v => ({ html: v, txt: 1, correct: v === n })) };
+    });
+    choiceTasks(stage, api, tasks);
+  });
+};
+RUN.count = (stage, L, api) => {
+  const pool = shuffle(Array.from({ length: L.max - L.min + 1 }, (_, i) => L.min + i));
+  const counts = [];
+  for (let i = 0; i < L.rounds; i++) counts.push(pool[i % pool.length]);
+  const tasks = counts.map((n, ri) => {
+    const em = MATH_EMOJI[(ri + rnd(3)) % MATH_EMOJI.length];
+    const items = L.max > 5
+      ? `<div class="ten-frame">${Array.from({ length: 10 }, (_, i) => `<div class="tf-cell ${i < n ? 'filled math-item' : ''}">${i < n ? em : ''}</div>`).join('')}</div>`
+      : `<div class="math-group">${Array.from({ length: n }, () => `<span class="math-item">${em}</span>`).join('')}</div>`;
+    const opts = mathChoices(n, 1, L.max);
+    return {
+      prompt: 'Сколько здесь картинок? Посчитай!',
+      speak: 'Посчитай, сколько здесь картинок, и нажми нужную цифру.',
+      small: true,
+      display: items,
+      options: opts.map(v => ({ html: v, txt: 1, correct: v === n })),
+      praise: `Верно! Здесь ${n}!`,
+      hint: `Давай посчитаем вместе: их ${n}!`
+    };
+  });
+  choiceTasks(stage, api, tasks);
+  const origHint = api.onHint;
+  let countTimers = [];
+  const clearCount = () => { countTimers.forEach(clearTimeout); countTimers = []; };
+  // Переопределяем подсказку только если пользователь жмёт лампочку: нумеруем элементы по порядку
+  const prevOnHint = () => {
+    clearCount();
+    const els = stage.querySelectorAll('.math-item');
+    els.forEach(el => { el.classList.remove('hi'); const b = el.querySelector('.math-num'); if (b) b.remove(); });
+    els.forEach((el, i) => {
+      const t = setTimeout(() => {
+        el.classList.add('hi');
+        const num = h(`<span class="math-num">${i + 1}</span>`);
+        el.appendChild(num);
+        sfx.tap();
+      }, i * 280);
+      countTimers.push(t);
+    });
+    const right = stage.querySelector('.opt[data-ok="1"]');
+    if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
+    if (els.length) api.say(`Считаем вместе! Всего ${els.length}.`, { rate: RATE.hint });
+  };
+  origHint(prevOnHint);
+  return clearCount;
+};
+RUN.compare = (stage, L, api) => {
+  const kinds = shuffle(['>', '<', '=', '>', '<']).slice(0, L.rounds);
+  const tasks = kinds.map((sign, ri) => {
+    const em = MATH_EMOJI[ri % MATH_EMOJI.length];
+    let a, b;
+    if (sign === '=') { a = 1 + rnd(L.max); b = a; }
+    else if (sign === '>') { a = 2 + rnd(L.max - 1); b = 1 + rnd(a - 1); }
+    else { b = 2 + rnd(L.max - 1); a = 1 + rnd(b - 1); }
+    const boxHtml = n => `<div class="cmp-box">${Array.from({ length: n }, () => `<span>${em}</span>`).join('')}</div>`;
+    return {
+      prompt: 'Поставь знак: больше, меньше или равно?',
+      speak: 'Сравни две кучки: слева больше, меньше или поровну?',
+      small: true,
+      display: `<div class="cmp-row">${boxHtml(a)}<div class="cmp-mid">?</div>${boxHtml(b)}</div>`,
+      options: [
+        { html: '<span>&gt;</span><small>больше</small>', txt: 1, cls: 'cmp-opt', correct: sign === '>' },
+        { html: '<span>=</span><small>равно</small>', txt: 1, cls: 'cmp-opt', correct: sign === '=' },
+        { html: '<span>&lt;</span><small>меньше</small>', txt: 1, cls: 'cmp-opt', correct: sign === '<' }
+      ],
+      praise: sign === '=' ? `Верно! ${a} равно ${b}!` : `Верно! ${a} ${sign === '>' ? 'больше' : 'меньше'} ${b}!`,
+      hint: `Слева ${a}, а справа ${b}. Клювик знака смотрит туда, где меньше!`
+    };
+  });
+  choiceTasks(stage, api, tasks);
+};
+RUN.neighbors = (stage, L, api) => {
+  const tasks = Array.from({ length: L.rounds }, () => {
+    const start = 1 + rnd(Math.max(1, L.max - 3));
+    const seq = [start, start + 1, start + 2, start + 3];
+    const missIdx = rnd(4);
+    const ans = seq[missIdx];
+    const opts = mathChoices(ans, 1, L.max);
+    return {
+      prompt: 'Какая цифра спряталась?',
+      speak: 'Посчитай по порядку и найди, какая цифра спряталась.',
+      small: true,
+      display: `<div class="num-row">${seq.map((v, i) => `<div class="num-tile ${i === missIdx ? 'q' : ''}">${i === missIdx ? '?' : v}</div>`).join('')}</div>`,
+      options: opts.map(v => ({ html: v, txt: 1, correct: v === ans })),
+      praise: `Точно! Это ${ans}!`,
+      hint: `Назови числа по порядку: ${seq.map((v, i) => i === missIdx ? 'сколько' : v).join(', ')}?`
+    };
+  });
+  choiceTasks(stage, api, tasks);
+};
+RUN.mathops = (stage, L, api) => {
+  const tasks = Array.from({ length: L.rounds }, (_, ri) => {
+    const em = MATH_EMOJI[ri % MATH_EMOJI.length];
+    const op = L.op === 'mix' ? (ri % 2 === 0 ? '+' : '-') : L.op;
+    if (op === '+') {
+      const sum = 2 + rnd((L.maxSum || 5) - 1);
+      const a = 1 + rnd(sum - 1), b = sum - a;
+      const g = n => `<div class="math-group">${Array.from({ length: n }, () => `<span>${em}</span>`).join('')}</div>`;
+      const opts = mathChoices(sum, 1, L.maxSum || 10);
+      return {
+        prompt: `Сколько будет ${a} + ${b}?`,
+        speak: `Сколько будет ${a} плюс ${b}?`,
+        small: true,
+        display: `<div style="display:flex;flex-direction:column;align-items:center;gap:12px"><div class="math-ops-row">${g(a)}<span class="math-plus">+</span>${g(b)}</div><div class="math-eq">${a} + ${b} = <span class="q">?</span></div></div>`,
+        options: opts.map(v => ({ html: v, txt: 1, correct: v === sum })),
+        praise: `Верно! ${a} плюс ${b} равно ${sum}!`,
+        hint: `Посчитай все картинки вместе: их ${sum}!`
+      };
+    }
+    const a = 2 + rnd((L.maxNum || 5) - 1);
+    const b = 1 + rnd(a - 1);
+    const ans = a - b;
+    const items = Array.from({ length: a }, (_, i) => `<span class="math-item ${i >= ans ? 'crossed' : ''}">${em}</span>`).join('');
+    const opts = mathChoices(ans, 0, L.maxNum || 10);
+    return {
+      prompt: `Сколько останется: ${a} − ${b}?`,
+      speak: `Было ${a}, убрали ${b}. Сколько осталось?`,
+      small: true,
+      display: `<div style="display:flex;flex-direction:column;align-items:center;gap:12px"><div class="math-group">${items}</div><div class="math-eq">${a} − ${b} = <span class="q">?</span></div></div>`,
+      options: opts.map(v => ({ html: v, txt: 1, correct: v === ans })),
+      praise: `Правильно! Осталось ${ans}!`,
+      hint: `Посчитай только те картинки, которые НЕ зачёркнуты: их ${ans}.`
+    };
+  });
+  choiceTasks(stage, api, tasks);
+};
+RUN.compose = (stage, L, api) => {
+  let k = 0, busy = false;
+  const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
+  function show() {
+    busy = false;
+    const target = L.targets[k];
+    const have = 1 + rnd(target - 1);
+    const need = target - have;
+    const em = MATH_EMOJI[k % MATH_EMOJI.length];
+    const opts = shuffle(mathChoices(need, 1, target));
+    api.dots(L.targets.length, k);
+    wrap.innerHTML = `<div class="ten-frame" style="grid-template-columns:repeat(${Math.min(5, target)},minmax(42px,54px))">${Array.from({ length: target }, (_, i) => `<div class="tf-cell ${i < have ? 'filled' : ''}">${i < have ? em : ''}</div>`).join('')}</div><div class="math-eq">${have} + <span class="q" id="cq">?</span> = ${target}</div><div class="options">${opts.map(v => `<button class="opt txt" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('')}</div>`;
+    api.say(`Сколько не хватает до ${target}?`, { speak: `У нас есть ${have}. Сколько не хватает, чтобы стало ${target}?` });
+    wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
+      if (busy) return;
+      const v = +b.dataset.v;
+      if (v === need) {
+        busy = true;
+        b.classList.add('right');
+        const q = $('#cq', wrap); if (q) { q.textContent = need; q.style.borderStyle = 'solid'; }
+        wrap.querySelectorAll('.tf-cell:not(.filled)').forEach(cell => { cell.classList.add('added'); cell.textContent = em; });
+        api.good(`Умница! ${have} и ${need} — это ${target}!`);
+        await sleep(1600);
+        k++;
+        if (k < L.targets.length) show();
+        else { api.dots(L.targets.length, L.targets.length); api.done(2); }
+      } else {
+        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+        api.bad('Посчитай пустые клеточки — их как раз столько, сколько нужно!');
+      }
+    });
+  }
+  api.onHint(() => {
+    const right = wrap.querySelector('.opt[data-ok="1"]');
+    if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
+    const empty = wrap.querySelectorAll('.tf-cell:not(.filled)').length;
+    api.say(`Посчитай пустые клеточки: их ${empty}.`, { rate: RATE.hint });
+  });
+  show();
+};
+
 /* ---------- PARENTS ---------- */
 function parents() {
   curPitch = PITCH.kolobok;
-  const per = SECTIONS.map(s => `<div><b>${doneCount(s.id)}/10</b>${s.name.split(' ')[0]}</div>`).join('');
+  const totalLessons = SECTIONS.reduce((sum, s) => sum + LESSONS[s.id].length, 0);
+  const per = SECTIONS.map(s => `<div><b>${doneCount(s.id)}/${LESSONS[s.id].length}</b>${s.name.split(' ')[0]}</div>`).join('');
   const el = h(`<div class="screen"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>Для взрослых<small>Методика, советы и настройки</small></h1></div><div class="scroll">
   <div class="p-card"><h3>Прогресс</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars()}</b> · пройдено занятий: <b>${stats.lessons}</b> · минут в приложении: <b>${stats.minutes}</b></p></div>
   <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Голос берётся у синтезатора устройства. Нажми на голос — услышишь его и он станет выбранным.</p><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:#7A6552">Нет женского голоса? В настройках Android: «Синтез речи» → «Установить голосовые данные» → русский.</p></div>
@@ -752,11 +1104,12 @@ function parents() {
     <div class="setting">Лимит за сеанс<div class="seg">${[10, 15, 20, 0].map(v => `<button data-l="${v}" class="${settings.limit === v ? 'on' : ''}">${v ? v + ' мин' : 'нет'}</button>`).join('')}</div></div>
     <div class="setting">Сбросить прогресс<button class="big-btn ghost" id="rs" style="font-size:14px;padding:8px 14px">Сбросить</button></div>
   </div>
-  <div class="p-card"><h3>Как устроено приложение</h3><p>Четыре раздела по 10 занятий. Каждое занятие короткое — на несколько минут. Персонажи русских народных сказок (Колобок, Лисичка, Мишутка, Зайка, Совушка) озвучивают задания, хвалят и подсказывают. Подсказка (лампочка) никогда не наказывает — она подсвечивает верный путь.</p>
-  <ul><li><b>Ловкие пальчики</b> — обводка дорожек от прямых линий до элементов букв: подготовка руки к письму.</li>
-  <li><b>Умная зарядка</b> — нейрогимнастика вместе со взрослым (колечко, кулак-ребро-ладонь, ухо-нос) и экранные игры на рабочую память, внимание и координацию двух рук.</li>
-  <li><b>Читаем по слогам</b> — по логике слогового метода Н. С. Жуковой: гласные → слияние «согласная бежит к гласной» → слоги → слова → фразы.</li>
-  <li><b>Пазлы и логика</b> — пазлы от 4 до 12 частей, закономерности, силуэты, классификация и лабиринты.</li></ul></div>
+  <div class="p-card"><h3>Как устроено приложение</h3><p>Пять разделов, ${totalLessons} коротких занятия. Персонажи русских народных сказок (Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик) озвучивают задания, хвалят и подсказывают. Подсказка (лампочка) никогда не наказывает — она подсвечивает верный путь.</p>
+  <ul><li><b>Ловкие пальчики</b> — обводка дорожек, букв и цифр: подготовка руки к письму.</li>
+  <li><b>Умная зарядка</b> — нейрогимнастика вместе со взрослым и экранные игры на память, внимание и координацию двух рук (на ПК в «Две ладошки» работают клавиши A/← и L/→).</li>
+  <li><b>Читаем по слогам</b> — по логике слогового метода Н. С. Жуковой: гласные → слияние → слоги → слова → фразы и новые согласные.</li>
+  <li><b>Пазлы и логика</b> — пазлы от 4 до 12 частей, закономерности, силуэты, классификация и лабиринты.</li>
+  <li><b>Счёт и математика</b> — знакомство с цифрами, счёт до 10, сравнение, соседи числа, состав числа, сложение и вычитание с Ёжиком.</li></ul></div>
   <div class="p-card"><h3>На чём основано</h3><ul>
   <li>Принципы «четырёх столпов» из науки об обучении: ребёнок активно думает, не отвлекается на лишнее, учится осмысленно и в общении со взрослым (<a href="https://pubmed.ncbi.nlm.nih.gov/25985468/" target="_blank" rel="noopener">Hirsh-Pasek и др., 2015</a>). Поэтому здесь нет рекламы, покупок и мигающих отвлечений.</li>
   <li>Слоговой принцип обучения чтению Н. С. Жуковой (<a href="https://logopedportal.ru/blog/tpost/f2l859tfh1-osnovnie-metodi-obucheniya-detei-chteniy" target="_blank" rel="noopener">описание метода</a>).</li>
