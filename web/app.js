@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -29,7 +29,7 @@ const store = {
     } catch (e) {}
   }
 };
-const settings = Object.assign({ voice: true, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'hybrid' }, store.get('settings', {}));
+const settings = Object.assign({ voice: true, voicePack: 'xenia', sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'hybrid' }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const makeId = () => 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
@@ -132,6 +132,7 @@ function pickVoice() {
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function stopSpeech() {
+  if (window.KBVoices) KBVoices.stop();
   if (window.KBMusic) KBMusic.unduck();
   if (window.AndroidApp && typeof window.AndroidApp.stop === 'function') window.AndroidApp.stop();
   else if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -142,10 +143,16 @@ const PITCH = { kolobok: 1.0, bunny: 1.18, fox: 1.1, owl: 1.06, hedgehog: 1.12, 
 let curPitch = PITCH.kolobok;
 function speak(text, rate = RATE.talk, pitch = curPitch) {
   if (!settings.voice) return;
-  if (window.KBMusic) KBMusic.duck(Math.max(1400, String(text).length * 75));
-  if (window.AndroidApp && typeof window.AndroidApp.say === 'function') { window.AndroidApp.say(String(text).toLowerCase(), rate, pitch); return; }
+  const sText = String(text);
+  if (settings.voicePack !== 'tts' && window.KBVoices) {
+    const res = KBVoices.speak(sText, settings.voicePack || 'xenia', { rate });
+    if (res && res.handled) return;
+    KBVoices.stop();
+  }
+  if (window.KBMusic) KBMusic.duck(Math.max(1400, sText.length * 75));
+  if (window.AndroidApp && typeof window.AndroidApp.say === 'function') { window.AndroidApp.say(sText.toLowerCase(), rate, pitch); return; }
   if (!('speechSynthesis' in window)) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text).toLowerCase()); u.lang = 'ru-RU'; if (ruVoice) u.voice = ruVoice; u.rate = rate; u.pitch = pitch; u.onend = () => { if (window.KBMusic) KBMusic.unduck(); }; u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); }; speechSynthesis.speak(u); } catch (e) {}
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(sText.toLowerCase()); u.lang = 'ru-RU'; if (ruVoice) u.voice = ruVoice; u.rate = rate; u.pitch = pitch; u.onend = () => { if (window.KBMusic) KBMusic.unduck(); }; u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); }; speechSynthesis.speak(u); } catch (e) {}
 }
 
 /* ---------- icons ---------- */
@@ -1595,7 +1602,7 @@ function parents() {
     <p style="margin:8px 0 0;font-size:12.5px;color:var(--ink2)">Оценка строится локально по точности, числу подсказок, сложности и времени выполнения последних занятий.</p>
   </div>
   <div class="p-card"><h3>Прогресс · ${esc(p.name)}</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars(p)}</b> · занятий: <b>${p.stats.lessons || 0}</b> · тренировок: <b>${p.stats.endless || 0}</b> · минут: <b>${p.stats.minutes || 0}</b></p></div>
-  <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Голос берётся у синтезатора устройства. Нажми на голос — услышишь его и он станет выбранным.</p><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:#7A6552">Нет женского голоса? В настройках Android: «Синтез речи» → «Установить голосовые данные» → русский.</p></div>
+  <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Встроенные голоса работают сразу и без интернета. Нажми на любой — услышишь пример и он станет основным.</p><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:var(--ink2);display:none">Голос устройства (TTS) используется как запасной — например, чтобы прочитать необычное имя ребёнка.</p></div>
   <div class="p-card" id="mcard"><h3>Фоновая музыка (классика)</h3>
     <p style="margin:0 0 8px">Мягкая музыкальная шкатулка, встроенная прямо в приложение (работает офлайн). Во время речи героев музыка сама становится тише.</p>
     <div class="setting">Фоновая музыка<button class="toggle ${settings.music ? 'on' : ''}" data-k="music" aria-label="Фоновая музыка"></button></div>
@@ -1665,34 +1672,58 @@ function parents() {
 
   const vcard = $('#vcard', el), vlist = $('#vlist', el), vhint = $('#vhint', el);
   const renderVoices = () => {
+    vcard.style.display = '';
+    const builtIn = (window.KBVoices ? KBVoices.VOICES : []);
+    const activePack = settings.voicePack || 'xenia';
+    let html = '';
+
+    if (builtIn.length) {
+      html += '<div class="vsub">Встроенные голоса (офлайн, HD)</div>';
+      html += builtIn.map(v => `<button type="button" class="vrow voice-row ${activePack === v.id ? 'on' : ''}" data-pack="${esc(v.id)}"><b>${esc(v.name)} <span class="vbadge">HD · офлайн</span></b><small>${esc(v.desc)}</small></button>`).join('');
+    }
+
     if (window.AndroidApp && typeof window.AndroidApp.voices === 'function') {
-      vcard.style.display = '';
       vhint.style.display = '';
       let vs = [];
       try { vs = JSON.parse(window.AndroidApp.voices() || '[]'); } catch (e) {}
-      if (!vs.length) { vlist.innerHTML = '<p style="margin:0">Синтезатор ещё не отдал список. Открой этот экран чуть позже.</p>'; return; }
-      vs.sort((a, b) => (b.inst - a.inst) || (a.net - b.net) || (b.q - a.q));
-      vlist.innerHTML = vs.map(v => `<button class="vrow ${v.cur ? 'on' : ''}" data-n="${esc(v.n)}"><b>${esc(v.n)}</b><small>${[v.inst ? 'установлен' : 'не скачан', v.net ? 'нужна сеть' : 'офлайн', 'качество ' + v.q].join(' · ')}</small></button>`).join('');
-      vlist.querySelectorAll('.vrow').forEach(b => b.onclick = () => {
+      if (vs.length) {
+        vs.sort((a, b) => (b.inst - a.inst) || (a.net - b.net) || (b.q - a.q));
+        html += '<div class="vsub">Голос устройства (системный TTS)</div>';
+        html += vs.map(v => `<button type="button" class="vrow ${activePack === 'tts' && v.cur ? 'on' : ''}" data-n="${esc(v.n)}"><b>${esc(v.n)}</b><small>${[v.inst ? 'установлен' : 'не скачан', v.net ? 'нужна сеть' : 'офлайн', 'качество ' + v.q].join(' · ')}</small></button>`).join('');
+      }
+    } else if ('speechSynthesis' in window) {
+      const ruVs = speechSynthesis.getVoices().filter(v => /ru/i.test(v.lang));
+      vhint.style.display = ruVs.length ? '' : 'none';
+      if (ruVs.length) {
+        const curName = (ruVoice && ruVoice.name) || settings.webVoiceName || '';
+        html += '<div class="vsub">Голос браузера (системный TTS)</div>';
+        html += ruVs.map(v => `<button type="button" class="vrow voice-row ${activePack === 'tts' && v.name === curName ? 'on' : ''}" data-n="${esc(v.name)}"><b>${esc(v.name)}</b><small>${[v.lang, v.localService ? 'локальный' : 'сетевой'].join(' · ')}</small></button>`).join('');
+      }
+    } else {
+      vhint.style.display = 'none';
+    }
+
+    vlist.innerHTML = html;
+    vlist.querySelectorAll('[data-pack]').forEach(b => b.onclick = () => {
+      const pid = b.dataset.pack;
+      settings.voicePack = pid;
+      saveSettings();
+      if (window.KBVoices) { KBVoices.unlock(); KBVoices.warmup(pid); }
+      vlist.querySelectorAll('.vrow').forEach(x => x.classList.toggle('on', x === b));
+      speak('Привет! Это Колобок. Давай играть.');
+    });
+    vlist.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+      if (window.AndroidApp && typeof window.AndroidApp.setVoice === 'function') {
         let ok = false;
         try { ok = window.AndroidApp.setVoice(b.dataset.n); } catch (e) {}
-        if (ok) { settings.voiceName = b.dataset.n; saveSettings(); }
+        if (ok) { settings.voiceName = b.dataset.n; settings.voicePack = 'tts'; saveSettings(); }
         vlist.querySelectorAll('.vrow').forEach(x => x.classList.toggle('on', ok && x === b));
-        speak('Привет! Это Колобок. Давай играть.');
-      });
-      return;
-    }
-    if (!('speechSynthesis' in window)) { vcard.style.display = 'none'; return; }
-    const ruVs = speechSynthesis.getVoices().filter(v => /ru/i.test(v.lang));
-    if (ruVs.length <= 1) { vcard.style.display = 'none'; return; }
-    vcard.style.display = '';
-    vhint.style.display = 'none';
-    const curName = (ruVoice && ruVoice.name) || settings.webVoiceName || '';
-    vlist.innerHTML = ruVs.map(v => `<button class="vrow ${v.name === curName ? 'on' : ''}" data-n="${esc(v.name)}"><b>${esc(v.name)}</b><small>${[v.lang, v.localService ? 'локальный' : 'сетевой'].join(' · ')}</small></button>`).join('');
-    vlist.querySelectorAll('.vrow').forEach(b => b.onclick = () => {
-      const picked = ruVs.find(v => v.name === b.dataset.n);
-      if (picked) { ruVoice = picked; settings.webVoiceName = picked.name; saveSettings(); }
-      vlist.querySelectorAll('.vrow').forEach(x => x.classList.toggle('on', x === b));
+      } else if ('speechSynthesis' in window) {
+        const ruVs = speechSynthesis.getVoices().filter(v => /ru/i.test(v.lang));
+        const picked = ruVs.find(v => v.name === b.dataset.n);
+        if (picked) { ruVoice = picked; settings.webVoiceName = picked.name; settings.voicePack = 'tts'; saveSettings(); }
+        vlist.querySelectorAll('.vrow').forEach(x => x.classList.toggle('on', x === b));
+      }
       speak('Привет! Это Колобок. Давай играть.');
     });
   };

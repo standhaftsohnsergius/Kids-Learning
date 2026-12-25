@@ -968,5 +968,19 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   .top .pill{padding:6px 11px;font-size:14.5px}
 }
 
+/* ============ v1.8.0: встроенные голоса ============ */
+.vsub{
+  font-size:12px;font-weight:800;color:var(--ink2);
+  margin:8px 2px 2px;text-transform:uppercase;letter-spacing:.4px;
+}
+.vsub:first-child{margin-top:0}
+.vrow.voice-row{word-break:normal;overflow-wrap:break-word}
+.vrow.voice-row b{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.vbadge{
+  font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;
+  background:#E7F5FF;color:#0E63A6;letter-spacing:.2px;
+}
+.vrow.on .vbadge{background:#CFF7DF;color:#0F7A46}
+
 
 
