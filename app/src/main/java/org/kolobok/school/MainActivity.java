@@ -4,10 +4,16 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.res.AssetFileDescriptor;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.view.View;
@@ -28,7 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** Оболочка: показывает веб-приложение из assets, хранит прогресс и озвучивает голосом Android. */
+/** Оболочка: показывает веб-приложение из assets, хранит прогресс и озвучивает встроенными голосами или TTS Android. */
 public class MainActivity extends Activity {
     private WebView web;
     private TextToSpeech tts;
@@ -37,6 +43,12 @@ public class MainActivity extends Activity {
     private String pendingText;
     private float pendingRate = 0.85f;
     private float pendingPitch = 1.03f;
+
+    private MediaPlayer clipPlayer;
+    private String clipAsset;
+    private final Handler clipHandler = new Handler(Looper.getMainLooper());
+    private Runnable clipStopper;
+    private int clipToken;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -101,11 +113,30 @@ public class MainActivity extends Activity {
             if (v == null) v = defaultVoice();
             if (v != null) tts.setVoice(v);
             tts.setPitch(1.03f); // базовый тон; на каждую фразу JS присылает тон персонажа
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String utteranceId) {}
+                @Override public void onDone(String utteranceId) {
+                    runOnUiThread(() -> {
+                        if (web != null) web.evaluateJavascript("window.__kbTtsDone && window.__kbTtsDone()", null);
+                    });
+                }
+                @Override public void onError(String utteranceId) {
+                    runOnUiThread(() -> {
+                        if (web != null) web.evaluateJavascript("window.__kbTtsDone && window.__kbTtsDone()", null);
+                    });
+                }
+            });
             ready = true;
             if (pendingText != null) sayNow(pendingText, pendingRate, pendingPitch);
         }));
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         web.loadUrl("file:///android_asset/index.html");
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    this::handleBack
+            );
+        }
     }
 
     private void sayNow(String text, float rate, float pitch) {
@@ -123,7 +154,95 @@ public class MainActivity extends Activity {
 
     private void silence() {
         pendingText = null;
+        stopClipNow();
         if (ready && tts != null) tts.stop();
+    }
+
+    private void stopClipNow() {
+        clipToken++;
+        if (clipStopper != null) {
+            clipHandler.removeCallbacks(clipStopper);
+            clipStopper = null;
+        }
+        if (clipPlayer != null) {
+            try {
+                if (clipPlayer.isPlaying()) clipPlayer.pause();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void releaseClipPlayer() {
+        stopClipNow();
+        if (clipPlayer != null) {
+            try {
+                clipPlayer.release();
+            } catch (Exception ignored) {
+            }
+            clipPlayer = null;
+            clipAsset = null;
+        }
+    }
+
+    private boolean playClipNow(String assetPath, int startMs, int durMs, float speed, int jsToken) {
+        stopClipNow();
+        if (assetPath == null || assetPath.isEmpty()) return false;
+        final float clampedSpeed = Math.max(0.8f, Math.min(1.2f, speed));
+        try {
+            if (clipPlayer == null || !assetPath.equals(clipAsset)) {
+                if (clipPlayer != null) {
+                    try { clipPlayer.release(); } catch (Exception ignored) {}
+                }
+                clipPlayer = new MediaPlayer();
+                clipPlayer.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build());
+                AssetFileDescriptor afd = getAssets().openFd(assetPath);
+                try {
+                    clipPlayer.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+                } finally {
+                    afd.close();
+                }
+                clipPlayer.prepare();
+                clipAsset = assetPath;
+            }
+            if (ready && tts != null) tts.stop();
+            final int myToken = clipToken;
+            final long waitMs = Math.max(80L, Math.round(durMs / clampedSpeed) + 50L);
+            clipPlayer.setOnSeekCompleteListener(mp -> {
+                if (myToken != clipToken) return;
+                mp.setOnSeekCompleteListener(null);
+                try {
+                    PlaybackParams params = mp.getPlaybackParams();
+                    params.setSpeed(clampedSpeed);
+                    mp.setPlaybackParams(params);
+                } catch (Exception ignored) {
+                }
+                try {
+                    if (!mp.isPlaying()) mp.start();
+                } catch (Exception ignored) {
+                    return;
+                }
+                clipStopper = () -> {
+                    if (myToken != clipToken) return;
+                    clipStopper = null;
+                    try {
+                        if (clipPlayer != null && clipPlayer.isPlaying()) clipPlayer.pause();
+                    } catch (Exception ignored) {
+                    }
+                    if (web != null) {
+                        web.evaluateJavascript("window.__kbClipDone && window.__kbClipDone(" + jsToken + ")", null);
+                    }
+                };
+                clipHandler.postDelayed(clipStopper, waitMs);
+            });
+            clipPlayer.seekTo(Math.max(0, startMs), MediaPlayer.SEEK_CLOSEST);
+            return true;
+        } catch (Exception e) {
+            releaseClipPlayer();
+            return false;
+        }
     }
 
     private List<Voice> ruVoices() {
@@ -209,14 +328,29 @@ public class MainActivity extends Activity {
         public void stop() {
             runOnUiThread(MainActivity.this::silence);
         }
+
+        @JavascriptInterface
+        public boolean playClip(String assetPath, int startMs, int durMs, float speed, int token) {
+            runOnUiThread(() -> playClipNow(assetPath, startMs, durMs, speed, token));
+            return true;
+        }
+
+        @JavascriptInterface
+        public void stopClip() {
+            runOnUiThread(MainActivity.this::stopClipNow);
+        }
+    }
+
+    private void handleBack() {
+        web.evaluateJavascript("window.appBack ? window.appBack() : false", handled -> {
+            if (!"true".equals(handled)) finish();
+        });
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        web.evaluateJavascript("window.appBack ? window.appBack() : false", handled -> {
-            if (!"true".equals(handled)) finish();
-        });
+        handleBack();
     }
 
     @Override
@@ -237,6 +371,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         ready = false;
+        releaseClipPlayer();
         if (tts != null) {
             tts.shutdown();
             tts = null;

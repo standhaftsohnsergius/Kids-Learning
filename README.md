@@ -2,9 +2,9 @@
 
 Единый проект детской обучающей игры для **3–8 лет** (5 разделов, 54 занятия, локальные профили детей, прогнозируемый возраст и адаптивная автогенерация уровней):
 - **Web / PWA:** https://standhaftsohnsergius.github.io/Kids-Learning/ — работает в браузере, устанавливается на главный экран и кешируется офлайн через Service Worker (`sw.js`).
-- **Android:** `app/` — лёгкая WebView-обёртка `org.kolobok.school` без внешних зависимостей (`SharedPreferences` для профилей и прогресса, выбор системного русского голоса и тембров персонажей, отступы Android 15, портрет на телефоне / поворот на планшете).
+- **Android:** `app/` — лёгкая WebView-обёртка `org.kolobok.school` без внешних зависимостей (`SharedPreferences` для профилей и прогресса, нативный `MediaPlayer` для встроенных HD-голосов и fallback на системный TTS, отступы Android 15, портрет на телефоне / поворот на планшете).
 
-Текущая версия: [`VERSION`](VERSION) (`1.6.1`, `versionCode 8`). История версий — в [`CHANGELOG.md`](CHANGELOG.md), правила версионирования и релизов — в [`AGENTS.md`](AGENTS.md), методическое описание и скриншоты — в [`docs/ОПИСАНИЕ.md`](docs/ОПИСАНИЕ.md).
+Текущая версия: [`VERSION`](VERSION) (`1.8.0`, `versionCode 10`). История версий — в [`CHANGELOG.md`](CHANGELOG.md), правила версионирования и релизов — в [`AGENTS.md`](AGENTS.md), методическое описание и скриншоты — в [`docs/ОПИСАНИЕ.md`](docs/ОПИСАНИЕ.md).
 
 ## Структура
 
@@ -12,12 +12,17 @@
 ├── VERSION                  # Единый источник VERSION_CODE и VERSION_NAME (SemVer X.Y.Z)
 ├── CHANGELOG.md             # История релизов по SemVer (как в Garden-Book)
 ├── AGENTS.md                # Правила разработки, проверок и релизов
+├── tools/build_voices.py    # Генератор встроенных офлайн-голосов (Silero TTS v4 + ffmpeg)
 ├── web/                     # Единый исходник для веба и Android WebView
 │   ├── index.html
 │   ├── styles.css
 │   ├── engine.js            # Адаптивный движок, возрастные группы, генератор уровней
-│   ├── app.js               # Экраны, профили, тропинка уровней (А/Б), игры
-│   ├── sw.js                # Offline Service Worker для PWA
+│   ├── music.js             # Классическая фоновая музыка (Web Audio, офлайн)
+│   ├── voices.js            # Плеер встроенных HD-голосов и шаблонов фраз
+│   ├── voices-data.js       # Карта таймингов аудио-спрайтов
+│   ├── audio/               # Офлайн CBR MP3-спрайты (Ксения и Евгений)
+│   ├── app.js               # Экраны, профили, авто-тропинка уровней (Режим Б), игры
+│   ├── sw.js                # Offline Service Worker для PWA (с Range 206 для MP3)
 │   ├── manifest.json
 │   ├── icon.svg
 │   └── fonts/               # Встроенный шрифт Nunito (кириллица + латиница, OFL)
