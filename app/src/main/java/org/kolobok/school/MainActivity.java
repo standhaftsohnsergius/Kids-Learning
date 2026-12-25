@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private final Handler clipHandler = new Handler(Looper.getMainLooper());
     private Runnable clipStopper;
     private int clipToken;
+    private float clipVolume = 1.0f;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -149,7 +150,9 @@ public class MainActivity extends Activity {
         pendingText = null;
         tts.setSpeechRate(rate);
         tts.setPitch(pitch);
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "school");
+        Bundle ttsParams = new Bundle();
+        ttsParams.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, clipVolume);
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, ttsParams, "school");
     }
 
     private void silence() {
@@ -217,6 +220,10 @@ public class MainActivity extends Activity {
                     PlaybackParams params = mp.getPlaybackParams();
                     params.setSpeed(clampedSpeed);
                     mp.setPlaybackParams(params);
+                } catch (Exception ignored) {
+                }
+                try {
+                    mp.setVolume(clipVolume, clipVolume);
                 } catch (Exception ignored) {
                 }
                 try {
@@ -338,6 +345,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void stopClip() {
             runOnUiThread(MainActivity.this::stopClipNow);
+        }
+
+        @JavascriptInterface
+        public void setVoiceVolume(float vol) {
+            final float clamped = Math.max(0.1f, Math.min(1.0f, vol));
+            runOnUiThread(() -> {
+                clipVolume = clamped;
+                if (clipPlayer != null) {
+                    try { clipPlayer.setVolume(clipVolume, clipVolume); } catch (Exception ignored) {}
+                }
+            });
         }
     }
 

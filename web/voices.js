@@ -269,6 +269,15 @@
   const voiceLoads = {}; // voiceId -> Promise<{ bytes, offsets }>
   let webCtx = null;
   let ctxUnlocked = false;
+  let voiceVol = 1.0;
+  function setVolume(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return;
+    voiceVol = Math.max(0.1, Math.min(1.0, n));
+    if (activeNode && activeNode.gain && webCtx) {
+      try { activeNode.gain.gain.setValueAtTime(voiceVol, webCtx.currentTime); } catch (e) {}
+    }
+  }
   let playToken = 0;
   let clipTimer = null;
   let safetyTimer = null;
@@ -468,11 +477,12 @@
         src.buffer = audioBuf;
         src.playbackRate.value = 1.0;
 
+        const targetVol = Math.max(0.1, Math.min(1.0, voiceVol));
         const now = ctx.currentTime;
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(1.0, now + 0.005);
+        gain.gain.linearRampToValueAtTime(targetVol, now + 0.005);
         const fadeStart = now + Math.max(0.01, playDur - 0.01);
-        gain.gain.setValueAtTime(1.0, fadeStart);
+        gain.gain.setValueAtTime(targetVol, fadeStart);
         gain.gain.linearRampToValueAtTime(0.001, now + playDur);
 
         src.connect(gain);
@@ -519,6 +529,7 @@
     const meta = VOICE_MAP[vid];
     const isNative = hasNativeClip();
     const speed = isNative ? mapRate(opts && opts.rate) : 1.0;
+    if (opts && opts.volume != null) setVolume(opts.volume);
 
     if (!isNative) unlock();
     stop();
@@ -626,6 +637,8 @@
     warmup,
     unlock,
     hasVoice: id => !!VOICE_MAP[id],
-    isLoaded: id => !!voiceData[id]
+    isLoaded: id => !!voiceData[id],
+    setVolume,
+    getVolume: () => voiceVol
   };
 })(window);
