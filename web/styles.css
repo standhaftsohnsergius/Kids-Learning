@@ -657,6 +657,12 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .cmp-opt{width:96px;min-width:0;min-height:86px;padding:10px 6px;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px!important}
 .cmp-opt span{font-size:36px;line-height:1}
 .cmp-opt small{font-size:13px;font-weight:800;opacity:.92;line-height:1.1;white-space:nowrap}
+@media(max-width:380px){
+  .options{gap:10px}
+  .cmp-opt{width:84px;min-height:78px;padding:8px 4px}
+  .cmp-opt span{font-size:32px}
+  .cmp-opt small{font-size:12px}
+}
 .num-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .num-tile{
   width:62px;height:72px;border-radius:18px;
@@ -921,4 +927,26 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   .setting{flex-wrap:wrap}
   .seg button{padding:7px 9px;font-size:12.5px}
 }
+
+/* ============ v1.6.1: удаление профилей и подпись версии ============ */
+.ver-foot{
+  text-align:center;font-size:11.5px;font-weight:800;color:var(--ink2);
+  opacity:.72;margin-top:16px;padding-bottom:4px;letter-spacing:.01em;
+}
+.skip-btn.on{
+  background:var(--read);color:#fff;border-color:var(--read-d);
+  box-shadow:0 4px 0 var(--read-d);
+}
+.prof-card.editing:not(.on){border-color:var(--math);background:#F8FBFF}
+.prof-card-acts{display:flex;gap:8px;margin-top:8px;justify-content:center}
+.ed-submit{flex-direction:column;align-items:center;gap:10px}
+.big-btn.danger-ghost{
+  background:#FFF0F2;color:#B81D30;border:2px solid #FFC2CA;
+  box-shadow:0 5px 0 #F5A3AE;font-size:16px;padding:11px 20px;
+}
+.big-btn.danger-ghost.armed{
+  background:var(--bad);color:#fff;border-color:var(--bad-d);
+  box-shadow:0 5px 0 var(--bad-d);
+}
+
 

@@ -1,5 +1,7 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
+const APP_VERSION = '1.6.1';
+const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
 const rnd = n => Math.floor(Math.random() * n);
@@ -85,6 +87,17 @@ function ensureProfiles() {
   }
 }
 const curProfile = () => profiles.find(p => p.id === activeProfileId) || profiles[0] || null;
+function deleteProfileById(id) {
+  profiles = profiles.filter(pr => pr.id !== id);
+  if (!profiles.length) {
+    activeProfileId = null;
+    saveProfiles();
+    return false;
+  }
+  if (!profiles.some(pr => pr.id === activeProfileId)) activeProfileId = profiles[0].id;
+  saveProfiles();
+  return true;
+}
 let activeSec = 0;
 setInterval(() => { if (!document.hidden) activeSec++; }, 1000);
 let restUnlockedUntil = 0;
@@ -345,6 +358,7 @@ function home() {
     <div class="hero">${chEl('kolobok')}<div class="bubble"><b>${hi}</b>Я Колобок. Мои друзья ждут тебя! Выбери, во что поиграем.</div></div>
     <div class="sections">${SECTIONS.map(s => `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}"><h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'hybrid', p)} из ${LESSONS[s.id].length}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'hybrid', p) / LESSONS[s.id].length * 100)}%"></i></div>${chEl(s.guide)}</button>`).join('')}</div>
     <button class="parents-link hold" id="par"><span class="fillbar"></span>${IC.parent}<div><b>Для взрослых</b><small>Удерживайте 2 секунды: профили, прогноз возраста и настройки</small></div></button>
+    ${verFoot()}
   </div></div>`);
   app.appendChild(el);
   $('#profBtn', el).onclick = () => { sfx.tap(); go(profilePickerScreen); };
@@ -354,12 +368,24 @@ function home() {
 }
 
 /* ---------- PROFILES ---------- */
-function profilePickerScreen() {
+function profilePickerScreen(editMode = false) {
   curPitch = PITCH.kolobok;
   const active = curProfile();
   const cards = profiles.map(p => {
     const ag = KBEngine.AGE_GROUPS[p.ageGroup] || KBEngine.AGE_GROUPS['5-6'];
     const on = active && p.id === active.id;
+    if (editMode) {
+      return `<div class="prof-card editing ${on ? 'on' : ''}">
+        ${on ? '<span class="prof-cur">Сейчас</span>' : ''}
+        ${chEl(p.avatar, 'prof-big-av')}
+        <b>${esc(p.name)}</b>
+        <small>${ag.label}</small>
+        <div class="prof-card-acts">
+          <button type="button" class="icon-btn sm" data-ed="${esc(p.id)}" aria-label="Изменить">✎</button>
+          <button type="button" class="icon-btn sm del" data-del="${esc(p.id)}" aria-label="Удалить">✕</button>
+        </div>
+      </div>`;
+    }
     return `<button class="prof-card ${on ? 'on' : ''}" data-id="${esc(p.id)}">
       ${on ? '<span class="prof-cur">Сейчас</span>' : ''}
       ${chEl(p.avatar, 'prof-big-av')}
@@ -370,13 +396,16 @@ function profilePickerScreen() {
   }).join('');
   const el = h(`<div class="screen"><div class="top">
     ${profiles.length ? `<button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>` : ''}
-    <h1>Кто сегодня играет?<small>Выбери свой профиль или создай новый</small></h1>
+    <h1>Кто сегодня играет?<small>${editMode ? 'Измени или удали профиль (✕ дважды)' : 'Выбери свой профиль или создай новый'}</small></h1>
+    ${profiles.length ? `<button type="button" class="skip-btn ${editMode ? 'on' : ''}" id="manageProf">${editMode ? 'Готово' : '✎ Изменить'}</button>` : ''}
   </div>
   <div class="scroll">
     <div class="prof-grid">${cards}<button class="prof-card prof-add" id="addProf"><span class="plus">＋</span><b>Новый игрок</b><small>Ввести имя</small></button></div>
+    ${verFoot()}
   </div></div>`);
   app.appendChild(el);
   if ($('#bk', el)) $('#bk', el).onclick = () => go(home);
+  if ($('#manageProf', el)) $('#manageProf', el).onclick = () => { sfx.tap(); go(profilePickerScreen, !editMode); };
   el.querySelectorAll('.prof-card[data-id]').forEach(b => b.onclick = () => {
     activeProfileId = b.dataset.id;
     const p = curProfile();
@@ -385,8 +414,22 @@ function profilePickerScreen() {
     sfx.ok();
     go(home);
   });
+  el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => {
+    const target = profiles.find(pr => pr.id === b.dataset.ed);
+    if (target) { sfx.tap(); go(profileEditorScreen, { profile: target, onDone: () => go(profilePickerScreen, true) }); }
+  });
+  el.querySelectorAll('[data-del]').forEach(b => {
+    let armedDel = false;
+    b.onclick = () => {
+      if (!armedDel) { armedDel = true; b.textContent = '?'; b.classList.add('armed'); return; }
+      const hasMore = deleteProfileById(b.dataset.del);
+      sfx.tap();
+      if (hasMore) go(profilePickerScreen, true);
+      else go(profileEditorScreen, { firstRun: true });
+    };
+  });
   $('#addProf', el).onclick = () => { sfx.tap(); go(profileEditorScreen, { fromPicker: true }); };
-  setTimeout(() => speak('Кто сегодня играет? Выбери себя или нажми плюсик!'), 300);
+  if (!editMode) setTimeout(() => speak('Кто сегодня играет? Выбери себя или нажми плюсик!'), 300);
 }
 
 function profileEditorScreen(opts = {}) {
@@ -433,7 +476,9 @@ function profileEditorScreen(opts = {}) {
 
     <div class="ed-submit">
       <button type="button" class="big-btn" id="saveProf" style="--c:var(--ok);--cd:var(--ok-d);--fg:#fff">${editing ? 'Сохранить' : 'Поехали играть! 🚀'}</button>
+      ${editing ? '<button type="button" class="big-btn danger-ghost" id="delProf">🗑 Удалить профиль</button>' : ''}
     </div>
+    ${verFoot()}
   </div></div>`);
   app.appendChild(el);
 
@@ -502,6 +547,22 @@ function profileEditorScreen(opts = {}) {
     if (opts.onDone) opts.onDone(); else go(home);
   };
   $('#saveProf', el).onclick = () => finish(false);
+  if ($('#delProf', el)) {
+    let armedDel = false;
+    $('#delProf', el).onclick = e => {
+      if (!armedDel) {
+        armedDel = true;
+        e.currentTarget.textContent = `Точно удалить «${editing.name}»?`;
+        e.currentTarget.classList.add('armed');
+        return;
+      }
+      const hasMore = deleteProfileById(editing.id);
+      sfx.tap();
+      if (!hasMore) go(profileEditorScreen, { firstRun: true });
+      else if (opts.onDone) opts.onDone();
+      else go(home);
+    };
+  }
   if ($('#skip', el)) $('#skip', el).onclick = () => { sfx.tap(); finish(true); };
   if ($('#bk', el)) $('#bk', el).onclick = () => {
     if (opts.onDone) opts.onDone();
@@ -627,6 +688,7 @@ function sectionScreen(sid) {
         ${rowsHtml}
         ${finishHtml}
       </div>
+      ${verFoot()}
     </div>
   </div>`);
   app.appendChild(el);
@@ -1477,7 +1539,7 @@ function parents() {
       </button>
       <div class="p-prof-acts">
         <button type="button" class="icon-btn sm" data-ed="${esc(pr.id)}" aria-label="Изменить">✎</button>
-        ${profiles.length > 1 ? `<button type="button" class="icon-btn sm del" data-del="${esc(pr.id)}" aria-label="Удалить">✕</button>` : ''}
+        <button type="button" class="icon-btn sm del" data-del="${esc(pr.id)}" aria-label="Удалить">✕</button>
       </div>
     </div>`;
   }).join('');
@@ -1545,6 +1607,7 @@ function parents() {
   <li>Если занятие трудное — вернитесь к предыдущему. Повторение — нормальная часть обучения.</li>
   ${window.AndroidApp ? '<li>Если персонажи молчат, установите русский голос: Настройки телефона → Синтез речи.</li>' : '<li>Добавьте приложение на главный экран (меню браузера → «На экран Домой»), чтобы оно открывалось как обычное и работало офлайн.</li>'}</ul></div>
   <p style="text-align:center;color:var(--ink2);font-size:12px">Персонажи нарисованы специально для приложения по мотивам русских народных сказок. Все профили хранятся только на этом устройстве.</p>
+  ${verFoot()}
   </div></div>`);
   app.appendChild(el);
   $('#bk', el).onclick = () => go(home);
@@ -1562,13 +1625,11 @@ function parents() {
   el.querySelectorAll('[data-del]').forEach(b => {
     let armedDel = false;
     b.onclick = () => {
-      if (profiles.length <= 1) return;
       if (!armedDel) { armedDel = true; b.textContent = '?'; b.classList.add('armed'); return; }
-      profiles = profiles.filter(pr => pr.id !== b.dataset.del);
-      if (!profiles.some(pr => pr.id === activeProfileId)) activeProfileId = profiles[0].id;
-      saveProfiles();
+      const hasMore = deleteProfileById(b.dataset.del);
       sfx.tap();
-      go(parents);
+      if (hasMore) go(parents);
+      else go(profileEditorScreen, { firstRun: true });
     };
   });
   if ($('#applyAge', el)) $('#applyAge', el).onclick = () => {
