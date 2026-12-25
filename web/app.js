@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.7.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
@@ -29,7 +29,7 @@ const store = {
     } catch (e) {}
   }
 };
-const settings = Object.assign({ voice: true, sound: true, limit: 15, trailMode: 'hybrid' }, store.get('settings', {}));
+const settings = Object.assign({ voice: true, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'hybrid' }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const makeId = () => 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
@@ -119,7 +119,7 @@ const sfx = {
   bad() { tone(220, .22, 'sine', .12); },
   tap() { tone(520, .06, 'triangle', .08); },
   win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, .25, 'triangle', .18, i * .12)); },
-  pad(i) { tone([330, 392, 494, 587][i], .3, 'triangle', .2); }
+  pad(i) { if (window.KBMusic) KBMusic.duck(1100); tone([330, 392, 494, 587][i], .3, 'triangle', .2); }
 };
 let ruVoice = null;
 function pickVoice() {
@@ -132,6 +132,7 @@ function pickVoice() {
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function stopSpeech() {
+  if (window.KBMusic) KBMusic.unduck();
   if (window.AndroidApp && typeof window.AndroidApp.stop === 'function') window.AndroidApp.stop();
   else if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
@@ -141,9 +142,10 @@ const PITCH = { kolobok: 1.0, bunny: 1.18, fox: 1.1, owl: 1.06, hedgehog: 1.12, 
 let curPitch = PITCH.kolobok;
 function speak(text, rate = RATE.talk, pitch = curPitch) {
   if (!settings.voice) return;
+  if (window.KBMusic) KBMusic.duck(Math.max(1400, String(text).length * 75));
   if (window.AndroidApp && typeof window.AndroidApp.say === 'function') { window.AndroidApp.say(String(text).toLowerCase(), rate, pitch); return; }
   if (!('speechSynthesis' in window)) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text).toLowerCase()); u.lang = 'ru-RU'; if (ruVoice) u.voice = ruVoice; u.rate = rate; u.pitch = pitch; speechSynthesis.speak(u); } catch (e) {}
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text).toLowerCase()); u.lang = 'ru-RU'; if (ruVoice) u.voice = ruVoice; u.rate = rate; u.pitch = pitch; u.onend = () => { if (window.KBMusic) KBMusic.unduck(); }; u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); }; speechSynthesis.speak(u); } catch (e) {}
 }
 
 /* ---------- icons ---------- */
@@ -151,6 +153,8 @@ const IC = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>',
   sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+  musicOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M3 3l18 18"/></svg>',
   parent: '<svg viewBox="0 0 24 24" fill="none" stroke="#7D52FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M2.5 20c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6M13.5 20c.2-2.6 1.6-4.6 3.5-4.6s3.4 2 3.5 4.6"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
   redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 3v5.5h5.5"/></svg>'
@@ -352,7 +356,10 @@ function home() {
   const el = h(`<div class="screen"><div class="top">
     <button class="prof-chip" id="profBtn" aria-label="Сменить игрока">${chEl(p.avatar, 'prof-av')}<span><b>${esc(p.name)}</b><small>${ag.short} лет</small></span></button>
     <div style="flex:1"></div>
-    <div class="pill"><span class="st">★</span>${totalStars(p)}</div>
+    <div class="top-acts">
+      <button type="button" class="icon-btn sm-bar ${settings.music ? 'music-on' : ''}" id="musicBtn" aria-label="Фоновая музыка" title="Фоновая музыка">${settings.music ? IC.music : IC.musicOff}</button>
+      <div class="pill"><span class="st">★</span>${totalStars(p)}</div>
+    </div>
   </div>
   <div class="scroll">
     <div class="hero">${chEl('kolobok')}<div class="bubble"><b>${hi}</b>Я Колобок. Мои друзья ждут тебя! Выбери, во что поиграем.</div></div>
@@ -361,6 +368,14 @@ function home() {
     ${verFoot()}
   </div></div>`);
   app.appendChild(el);
+  $('#musicBtn', el).onclick = e => {
+    settings.music = !settings.music;
+    saveSettings();
+    e.currentTarget.classList.toggle('music-on', settings.music);
+    e.currentTarget.innerHTML = settings.music ? IC.music : IC.musicOff;
+    if (window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(settings.music); }
+    sfx.tap();
+  };
   $('#profBtn', el).onclick = () => { sfx.tap(); go(profilePickerScreen); };
   el.querySelectorAll('.sec-card').forEach(b => b.onclick = () => { sfx.tap(); go(sectionScreen, b.dataset.s); });
   holdButton($('#par', el), 2000, () => go(parents));
@@ -1581,6 +1596,15 @@ function parents() {
   </div>
   <div class="p-card"><h3>Прогресс · ${esc(p.name)}</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars(p)}</b> · занятий: <b>${p.stats.lessons || 0}</b> · тренировок: <b>${p.stats.endless || 0}</b> · минут: <b>${p.stats.minutes || 0}</b></p></div>
   <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Голос берётся у синтезатора устройства. Нажми на голос — услышишь его и он станет выбранным.</p><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:#7A6552">Нет женского голоса? В настройках Android: «Синтез речи» → «Установить голосовые данные» → русский.</p></div>
+  <div class="p-card" id="mcard"><h3>Фоновая музыка (классика)</h3>
+    <p style="margin:0 0 8px">Мягкая музыкальная шкатулка, встроенная прямо в приложение (работает офлайн). Во время речи героев музыка сама становится тише.</p>
+    <div class="setting">Фоновая музыка<button class="toggle ${settings.music ? 'on' : ''}" data-k="music" aria-label="Фоновая музыка"></button></div>
+    <div class="setting">Громкость<div class="seg" id="volSeg">${[[0.12, 'Тихо'], [0.22, 'Средне'], [0.34, 'Ярко']].map(([v, lbl]) => `<button data-v="${v}" class="${Math.abs((settings.musicVol || 0.22) - v) < 0.05 ? 'on' : ''}">${lbl}</button>`).join('')}</div></div>
+    <div class="vlist" id="mlist" style="margin-top:8px">
+      <button type="button" class="vrow music-row ${settings.musicTrack === 'auto' ? 'on' : ''}" data-tr="auto"><b>Все по очереди</b><small>Моцарт, Чайковский, Брамс</small></button>
+      ${(window.KBMusic ? KBMusic.TRACKS : []).map(tr => `<button type="button" class="vrow music-row ${settings.musicTrack === tr.id ? 'on' : ''}" data-tr="${esc(tr.id)}"><b>${esc(tr.composer)} — ${esc(tr.title)}</b><small>${esc(tr.mood)}</small></button>`).join('')}
+    </div>
+  </div>
   <div class="p-card"><h3>Настройки</h3>
     <div class="setting">Режим тропинки<div class="seg" id="modeSeg"><button data-m="hybrid" class="${settings.trailMode !== 'autogen' ? 'on' : ''}">А: Гибрид</button><button data-m="autogen" class="${settings.trailMode === 'autogen' ? 'on' : ''}">Б: Авто</button></div></div>
     <div class="setting">Голос персонажей<button class="toggle ${settings.voice ? 'on' : ''}" data-k="voice" aria-label="Голос"></button></div>
@@ -1682,7 +1706,34 @@ function parents() {
     };
     cleanup = () => { speechSynthesis.onvoiceschanged = pickVoice; };
   }
-  el.querySelectorAll('.toggle').forEach(t => t.onclick = () => { settings[t.dataset.k] = !settings[t.dataset.k]; t.classList.toggle('on'); saveSettings(); });
+  el.querySelectorAll('.toggle').forEach(t => t.onclick = () => {
+    const k = t.dataset.k;
+    settings[k] = !settings[k];
+    t.classList.toggle('on');
+    saveSettings();
+    if (k === 'music' && window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(settings.music); }
+  });
+  el.querySelectorAll('#volSeg button').forEach(b => b.onclick = () => {
+    settings.musicVol = +b.dataset.v;
+    saveSettings();
+    el.querySelectorAll('#volSeg button').forEach(x => x.classList.toggle('on', x === b));
+    if (window.KBMusic) { KBMusic.unlock(); KBMusic.setVolume(settings.musicVol); }
+  });
+  el.querySelectorAll('#mlist .vrow').forEach(b => b.onclick = () => {
+    settings.musicTrack = b.dataset.tr;
+    if (!settings.music) {
+      settings.music = true;
+      const mt = el.querySelector('.toggle[data-k="music"]');
+      if (mt) mt.classList.add('on');
+    }
+    saveSettings();
+    el.querySelectorAll('#mlist .vrow').forEach(x => x.classList.toggle('on', x === b));
+    if (window.KBMusic) {
+      KBMusic.unlock();
+      KBMusic.setEnabled(true);
+      KBMusic.setTrack(settings.musicTrack);
+    }
+  });
   el.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { settings.trailMode = b.dataset.m; saveSettings(); el.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x === b)); });
   el.querySelectorAll('#limSeg button').forEach(b => b.onclick = () => { settings.limit = +b.dataset.l; saveSettings(); el.querySelectorAll('#limSeg button').forEach(x => x.classList.toggle('on', x === b)); });
   let armed = false;
@@ -1705,6 +1756,12 @@ window.appBack = () => { const b = $('#bk'); if (b) { b.click(); return true; } 
 document.addEventListener('gesturestart', e => e.preventDefault());
 ensureProfiles();
 if (curProfile()) { curProfile().stats.sessions = (curProfile().stats.sessions || 0) + 1; saveProfiles(); }
+if (window.KBMusic) {
+  KBMusic.init({ enabled: settings.music, volume: settings.musicVol, track: settings.musicTrack });
+  const unlockOnce = () => { KBMusic.unlock(); document.removeEventListener('pointerdown', unlockOnce); document.removeEventListener('keydown', unlockOnce); };
+  document.addEventListener('pointerdown', unlockOnce, { passive: true });
+  document.addEventListener('keydown', unlockOnce, { passive: true });
+}
 if (window.AndroidApp && window.AndroidApp.setVoice && settings.voiceName) { try { window.AndroidApp.setVoice(settings.voiceName); } catch (e) {} }
 if (!window.AndroidApp && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

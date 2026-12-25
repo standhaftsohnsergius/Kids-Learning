@@ -1,9 +1,10 @@
-const CACHE = 'kolobok-v1.6.1';
+const CACHE = 'kolobok-v1.7.0';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './engine.js',
+  './music.js',
   './app.js',
   './manifest.json',
   './icon.svg',
