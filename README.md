@@ -1,19 +1,22 @@
-# Школа Колобка — Web (PWA) и Android
+# Kids-Learning («Школа Колобка») — Web (PWA) и Android
 
-Единый проект детской обучающей игры (5 разделов, 54 занятия):
-- **Web / PWA:** `web/` — работает в браузере, устанавливается на главный экран и кешируется офлайн через Service Worker (`sw.js`).
-- **Android:** `app/` — лёгкая WebView-обёртка `org.kolobok.school` без внешних зависимостей (`SharedPreferences` для прогресса, выбор системного русского голоса и тембров персонажей, отступы Android 15, портрет на телефоне / поворот на планшете).
+Единый проект детской обучающей игры для **3–8 лет** (5 разделов, 54 занятия, локальные профили детей, прогнозируемый возраст и адаптивная автогенерация уровней):
+- **Web / PWA:** https://standhaftsohnsergius.github.io/Kids-Learning/ — работает в браузере, устанавливается на главный экран и кешируется офлайн через Service Worker (`sw.js`).
+- **Android:** `app/` — лёгкая WebView-обёртка `org.kolobok.school` без внешних зависимостей (`SharedPreferences` для профилей и прогресса, выбор системного русского голоса и тембров персонажей, отступы Android 15, портрет на телефоне / поворот на планшете).
 
-Текущая версия хранится в едином файле [`VERSION`](VERSION) (`1.5`, `versionCode 6`). Подробное методическое описание и скриншоты — в [`docs/ОПИСАНИЕ.md`](docs/ОПИСАНИЕ.md).
+Текущая версия: [`VERSION`](VERSION) (`1.6.0`, `versionCode 7`). История версий — в [`CHANGELOG.md`](CHANGELOG.md), правила версионирования и релизов — в [`AGENTS.md`](AGENTS.md), методическое описание и скриншоты — в [`docs/ОПИСАНИЕ.md`](docs/ОПИСАНИЕ.md).
 
 ## Структура
 
 ```text
-├── VERSION                  # Единый источник VERSION_CODE и VERSION_NAME
+├── VERSION                  # Единый источник VERSION_CODE и VERSION_NAME (SemVer X.Y.Z)
+├── CHANGELOG.md             # История релизов по SemVer (как в Garden-Book)
+├── AGENTS.md                # Правила разработки, проверок и релизов
 ├── web/                     # Единый исходник для веба и Android WebView
 │   ├── index.html
 │   ├── styles.css
-│   ├── app.js
+│   ├── engine.js            # Адаптивный движок, возрастные группы, генератор уровней
+│   ├── app.js               # Экраны, профили, тропинка уровней (А/Б), игры
 │   ├── sw.js                # Offline Service Worker для PWA
 │   ├── manifest.json
 │   ├── icon.svg
@@ -23,7 +26,7 @@
 │   └── src/main/
 ├── build.sh                 # Автономная сборка APK без Gradle и сети
 ├── docs/                    # Описание проекта и скриншоты
-└── .github/workflows/       # Сборка APK и публикация веб-версии
+└── .github/workflows/       # Сборка APK, релизы на тегах v* и деплой GitHub Pages
 ```
 
 ## Локальный запуск веб-версии
@@ -32,7 +35,7 @@
 python3 -m http.server 8080 --directory web
 ```
 
-Откройте `http://localhost:8080/`. Прогресс и настройки в браузере сохраняются в `localStorage`.
+Откройте `http://localhost:8080/`. Профили, прогресс и настройки в браузере сохраняются локально в `localStorage`.
 
 ## Сборка Android APK
 
@@ -42,7 +45,7 @@ python3 -m http.server 8080 --directory web
 bash build.sh --debug    # -> build/kolobok.apk (временный debug-ключ)
 ```
 
-### Релизная сборка (тем же ключом, что и v1.2)
+### Релизная сборка (тем же ключом, что и v1.2.0)
 
 Параметры подписи лежат **вне репозитория**: `~/.secrets/kolobok.env` (права `600`). `build.sh` читает их из окружения и падает, если переменных нет. Keystore `kolobok.keystore` в git не попадает.
 
@@ -56,40 +59,18 @@ bash build.sh            # -> build/kolobok.apk
 
 Откройте корень репозитория (с `settings.gradle`) в Android Studio и выполните `gradle :app:assembleDebug` (нужны Android SDK Platform 35 и JDK 17). `app/build.gradle` подключает папку `web/` напрямую через `assets.srcDirs`, без дублирования файлов.
 
-## GitHub Actions
+## GitHub Actions и релизы
 
-### 1. Сборка APK (`.github/workflows/android-apk.yml`)
+- **Сборка APK (`.github/workflows/android-apk.yml`)**: собирает `build/kolobok.apk` на каждый push/PR в `main` и тег `v*` (на тегах прикладывает APK к GitHub Release). Без секретов подписи (`KOLOBOK_KEYSTORE_B64`, `KOLOBOK_KS_PASS`, `KOLOBOK_KEY_PASS`) автоматически собирает debug-APK (`bash build.sh --debug`).
+- **Веб-версия (`.github/workflows/pages.yml`)**: автоматически публикует `web/` на [GitHub Pages](https://standhaftsohnsergius.github.io/Kids-Learning/) при каждом обновлении `main`.
+- **Версионирование**: строгий SemVer `X.Y.Z`, синхронный с `VERSION`, `web/sw.js` и `CHANGELOG.md`, и теги `vX.Y.Z` с описаниями на русском (подробнее — в [`AGENTS.md`](AGENTS.md)).
 
-Собирает `build/kolobok.apk` на каждый push/PR в `main` и тег `v*` (на тегах прикладывает APK к GitHub Release).
-Чтобы в CI подписывать релизным ключом (и ставить обновления поверх v1.2 без потери прогресса), добавьте в **Settings → Secrets and variables → Actions**:
-- `KOLOBOK_KEYSTORE_B64` — `base64 -w0 kolobok.keystore`
-- `KOLOBOK_KS_PASS` — пароль keystore
-- `KOLOBOK_KEY_PASS` — пароль ключа
-- `KOLOBOK_KEY_ALIAS` — alias ключа (необязательно, по умолчанию `kolobok`)
+## Последние релизы
 
-Без этих секретов CI автоматически собирает debug-APK (`bash build.sh --debug`).
+Подробный список изменений для каждой версии ведётся в [`CHANGELOG.md`](CHANGELOG.md) и в разделе [GitHub Releases](https://github.com/standhaftsohnsergius/Kids-Learning/releases).
 
-### 2. Публичный сайт через GitHub Pages при приватном репозитории (`.github/workflows/pages.yml`)
-
-На тарифе **GitHub Free** включить GitHub Pages напрямую у **приватного** репозитория нельзя (доступно только с GitHub Pro/Team, при этом сам сайт всё равно публичный).
-
-Рабочие варианты:
-- **Отдельный маленький публичный репозиторий только для статики `web/` (рекомендуется для Free):** задайте в настройках этого репозитория переменную `PAGES_REPO` (например, `standhaftsohnsergius/shkola-kolobka`) и секрет `PAGES_DEPLOY_TOKEN` (fine-grained token с правами `Contents: Read and write` только на тот публичный репо). Workflow автоматически выложит туда только `web/`, а исходники Android и история останутся приватными.
-- **Cloudflare Pages:** бесплатно подключается напрямую к приватному `kids-learning` (папка сборки `web`).
-- **Если репозиторий станет публичным:** сработает встроенная джоба `deploy-github-pages`.
-
-## История релизов
-
-`releases/` — готовые подписанные APK, в git не коммитятся. Контрольные суммы:
-
-- `kolobok-1.2.apk` — sha256 `4a6db65405f7c1a4f366e4f0c67be57443551486d72d2b3db4270bb059a64d9d`, 49 869 байт
-  (артефакт от 05.12.2026). Пересборка `build.sh` даёт тот же размер и проходит проверку подписи,
-  но файл не совпадает байт-в-байт: в zip попадают другие метки времени.
-- `1.3` (`versionCode 4`) — слияние v1.2 (`org.kolobok.school`) и архива «Школа Колобка»: единая папка `web/` с PWA (`manifest.json`, `sw.js`, локальный шрифт Nunito), адаптация вёрстки под маленькие экраны, активный таймер отдыха, `WindowInsets` / ориентация / очередь TTS / внешние ссылки в `MainActivity`, GitHub Actions.
-- `1.4` (`versionCode 5`) — редизайн «Игровой 3D» (Duolingo ABC / Toca Boca): объёмные 3D-карточки и кнопки, обновлённые SVG-персонажи, единые цвета Web/PWA и Android.
-- `1.5` (`versionCode 6`) — 5-й раздел «Счёт и математика» с Ёжиком (10 занятий), уроки 11–12 в «Ловких пальчиках» (буквы и цифры) и «Читаем по слогам» (новые согласные и слова), управление клавишами в «Две ладошки» на ПК (всего 54 занятия).
-
-## Где ведётся проект
-
-Карточка в Joplin: `02 Проекты/Детское приложение`; рабочая папка агента —
-`Tasks/Kolobok-app/` в рабочем пространстве.
+- `v1.6.0` (`versionCode 7`) — профили детей с говорящей русской клавиатурой, возрастные рекомендации (`3–4`, `5–6`, `7–8`), прогнозируемый возраст, динамическая сложность и оба режима автогенерации (**А: Гибрид**, **Б: Авто-путь**), переименование в `Kids-Learning`.
+- `v1.5.0` (`versionCode 6`) — 5-й раздел «Счёт и математика» с Ёжиком (10 занятий), тропинка уровней, уроки 11–12 в моторике и чтении, клавиатура в «Две ладошки» (всего 54 занятия).
+- `v1.4.0` (`versionCode 5`) — редизайн «Игровой 3D» (Duolingo ABC / Toca Boca).
+- `v1.3.0` (`versionCode 4`) — единая база Web (PWA) + Android `org.kolobok.school`.
+- `v1.2.0` — исходный подписанный APK (`kolobok-1.2.apk`, sha256 `4a6db65405f7c1a4f366e4f0c67be57443551486d72d2b3db4270bb059a64d9d`, 49 869 байт).
