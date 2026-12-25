@@ -1799,7 +1799,7 @@ function parents() {
     <div class="setting">Фоновая музыка<button class="toggle ${settings.music ? 'on' : ''}" data-k="music" aria-label="Фоновая музыка"></button></div>
     <div class="setting">Громкость<div class="seg" id="volSeg">${[[0.12, 'Тихо'], [0.22, 'Средне'], [0.34, 'Ярко']].map(([v, lbl]) => `<button data-v="${v}" class="${Math.abs((settings.musicVol || 0.22) - v) < 0.05 ? 'on' : ''}">${lbl}</button>`).join('')}</div></div>
     <div class="vlist" id="mlist" style="margin-top:8px">
-      <button type="button" class="vrow music-row ${settings.musicTrack === 'auto' ? 'on' : ''}" data-tr="auto"><b>Все по очереди</b><small>Моцарт, Чайковский, Брамс</small></button>
+      <button type="button" class="vrow music-row ${settings.musicTrack === 'auto' ? 'on' : ''}" data-tr="auto"><b>Все по очереди</b><small>Моцарт, Чайковский, Бах</small></button>
       ${(window.KBMusic ? KBMusic.TRACKS : []).map(tr => `<button type="button" class="vrow music-row ${settings.musicTrack === tr.id ? 'on' : ''}" data-tr="${esc(tr.id)}"><b>${esc(tr.composer)} — ${esc(tr.title)}</b><small>${esc(tr.mood)}</small></button>`).join('')}
     </div>
   </div>
