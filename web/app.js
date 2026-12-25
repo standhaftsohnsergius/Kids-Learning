@@ -372,8 +372,22 @@ const LESSONS = { motor: MOTOR.map(l => Object.assign({ type: 'trace' }, l)), ne
 
 /* ---------- navigation ---------- */
 let cleanup = null;
+let historyGuardPushed = false;
 function go(fn, ...a) {
-  if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; } stopSpeech(); app.innerHTML = ''; fn(...a); }
+  if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
+  stopSpeech();
+  if (!window.AndroidApp && fn !== home && !historyGuardPushed && window.history && typeof history.pushState === 'function') {
+    try { history.pushState({ kbGuard: true }, ''); historyGuardPushed = true; } catch (e) {}
+  }
+  app.innerHTML = '';
+  fn(...a);
+}
+if (!window.AndroidApp) {
+  window.addEventListener('popstate', () => {
+    historyGuardPushed = false;
+    if (typeof window.appBack === 'function') window.appBack();
+  });
+}
 const secById = id => SECTIONS.find(s => s.id === id);
 const starsOf = (sid, i, mode = 'hybrid', p = curProfile()) => {
   if (!p) return 0;
@@ -977,12 +991,13 @@ RUN.trace = (stage, L, api) => {
   const label = h('<div class="task-label"></div>'); stage.appendChild(label);
   const reset = h(`<button class="mini-btn">Заново</button>`); stage.appendChild(reset);
   const ctx = cv.getContext('2d');
-  let W, H, S, ox, oy, dpr, pi = 0, samples, covered, strokes = [], cur = null, offCount = 0, onCount = 0, complete = false, nextIdx = 0;
+  let W, H, S, ox, oy, dpr, pi = 0, samples, covered, strokes = [], cur = null, activeId = null, offCount = 0, onCount = 0, complete = false, nextIdx = 0;
   const finishEmoji = ['🥕', '🍓', '🌼', '🍎', '⭐', '🥕', '🐚', '❤️', '✏️', '🏆', '✏️', '🔢'];
   function size() { dpr = window.devicePixelRatio || 1; const r = stage.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); S = Math.min(W, H - 50) * .9; ox = (W - S) / 2; oy = 40 + (H - 40 - S) / 2; draw(); }
   const X = p => [ox + p[0] * S, oy + p[1] * S];
+  const toNorm = (px, py) => [(px - ox) / (S || 1), (py - oy) / (S || 1)];
   function load() {
-    const P0 = L.paths[pi]; samples = resample(P0.p); covered = new Array(samples.length).fill(false); strokes = []; complete = false; nextIdx = 0;
+    const P0 = L.paths[pi]; samples = resample(P0.p); covered = new Array(samples.length).fill(false); strokes = []; cur = null; activeId = null; complete = false; nextIdx = 0;
     label.textContent = P0.n; api.dots(L.paths.length, pi); draw();
   }
   function draw() {
@@ -998,9 +1013,9 @@ RUN.trace = (stage, L, api) => {
     // covered
     ctx.strokeStyle = complete ? '#22C55E' : api.color; ctx.lineWidth = lw * .55;
     for (let i = 1; i < samples.length; i++) if (covered[i] && covered[i - 1]) { const a = X(samples[i - 1]), b = X(samples[i]); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
-    // user strokes
+    // user strokes (normalized so resize/rotate keeps them aligned)
     ctx.strokeStyle = 'rgba(33,42,62,.32)'; ctx.lineWidth = 5;
-    strokes.forEach(st => { ctx.beginPath(); st.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); });
+    strokes.forEach(st => { ctx.beginPath(); st.forEach((np, i) => { const [x, y] = X(np); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); });
     // direction arrow + start / finish
     const [sx, sy] = X(samples[0]), last = samples[samples.length - 1], [ex, ey] = X(last);
     const closed = Math.hypot(last[0] - samples[0][0], last[1] - samples[0][1]) < .03;
@@ -1037,10 +1052,38 @@ RUN.trace = (stage, L, api) => {
       }
     }
   }
-  cv.addEventListener('pointerdown', e => { if (complete) return; cv.setPointerCapture(e.pointerId); const r = cv.getBoundingClientRect(); cur = [[e.clientX - r.left, e.clientY - r.top]]; strokes.push(cur); offCount = 0; onCount = 0; mark(...cur[0]); draw(); });
-  cv.addEventListener('pointermove', e => { if (!cur) return; const r = cv.getBoundingClientRect(); const p = [e.clientX - r.left, e.clientY - r.top]; cur.push(p); mark(...p); draw(); });
-  const up = () => { if (!cur) return; const total = offCount + onCount; if (total > 12 && offCount / total > .35) api.bad('Старайся вести пальчик по дорожке. Продолжай с того места, где остановился!'); cur = null; check(); draw(); };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerdown', e => {
+    if (complete || activeId !== null || (e.button && e.button !== 0)) return;
+    activeId = e.pointerId;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    const r = cv.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    cur = [toNorm(px, py)];
+    strokes.push(cur);
+    offCount = 0; onCount = 0;
+    mark(px, py);
+    draw();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!cur || e.pointerId !== activeId) return;
+    const r = cv.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    cur.push(toNorm(px, py));
+    mark(px, py);
+    draw();
+  });
+  const up = e => {
+    if (!cur || e.pointerId !== activeId) return;
+    activeId = null;
+    const total = offCount + onCount;
+    if (total > 12 && offCount / total > .35) api.bad('Старайся вести пальчик по дорожке. Продолжай с того места, где остановился!');
+    cur = null;
+    check();
+    draw();
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  cv.addEventListener('lostpointercapture', up);
   reset.onclick = () => load();
   api.onHint(() => { api.say('Начни с зелёного кружка. Зелёное колечко показывает, куда вести дальше.', { rate: RATE.hint }); });
   window.addEventListener('resize', size); load(); requestAnimationFrame(size);
@@ -1392,25 +1435,32 @@ RUN.jigsaw = (stage, L, api) => {
     } else { api.bad('Этот кусочек живёт в другом месте.'); return false; }
   }
   function drag(p) {
-    let sx, sy, moved = false, ph0;
+    let sx, sy, moved = false, ph0, dragId = null;
     p.addEventListener('pointerdown', e => {
-      if (p.classList.contains('placed')) return; e.preventDefault(); p.setPointerCapture(e.pointerId); sx = e.clientX; sy = e.clientY; moved = false;
+      if (p.classList.contains('placed') || dragId !== null || (e.button && e.button !== 0)) return;
+      e.preventDefault();
+      dragId = e.pointerId;
+      try { p.setPointerCapture(e.pointerId); } catch (err) {}
+      sx = e.clientX; sy = e.clientY; moved = false;
       ph0 = h(`<div style="width:${p.style.width};height:${p.style.height}"></div>`);
     });
     p.addEventListener('pointermove', e => {
-      if (sx == null) return;
+      if (sx == null || e.pointerId !== dragId) return;
       if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) { moved = true; p.parentNode.insertBefore(ph0, p); p.classList.add('drag'); p.style.width = ps.pw + 'px'; p.style.height = ps.ph + 'px'; }
       if (moved) { p.style.left = (e.clientX - ps.pw / 2) + 'px'; p.style.top = (e.clientY - ps.ph / 2) + 'px'; }
     });
     const end = e => {
-      if (sx == null) return; sx = null;
+      if (sx == null || e.pointerId !== dragId) return;
+      sx = null; dragId = null;
       if (!moved) { wrap.querySelectorAll('.piece.sel').forEach(x => x.classList.remove('sel')); sel = p; p.classList.add('sel'); sfx.tap(); api.say('Теперь нажми на место, куда положить кусочек.', { silent: true }); return; }
       const target = [...wrap.querySelectorAll('.jslot')].find(s => { const r = s.getBoundingClientRect(); return e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom; });
       const ok = target ? tryPlace(p, target) : false;
       if (!ok) { p.classList.remove('drag'); p.style.width = ps.tpw + 'px'; p.style.height = ps.tph + 'px'; p.style.left = p.style.top = ''; }
       if (ph0 && ph0.parentNode) ph0.parentNode.removeChild(ph0);
     };
-    p.addEventListener('pointerup', end); p.addEventListener('pointercancel', end);
+    p.addEventListener('pointerup', end);
+    p.addEventListener('pointercancel', end);
+    p.addEventListener('lostpointercapture', end);
   }
   api.dots(N, 0);
   api.onHint(() => { const g = wrap.querySelector('.ghost'); if (g) { g.style.opacity = .6; setTimeout(() => g.style.opacity = L.ghost, 1500); } api.say('Смотри, какая картинка должна получиться!', { silent: true }); });
@@ -1452,14 +1502,22 @@ RUN.maze = (stage, L, api) => {
     return true;
   }
   wrap.querySelectorAll('.arrows button').forEach(b => b.onclick = () => move(+b.dataset.d));
-  let dragging = false;
-  cv.addEventListener('pointerdown', e => { dragging = true; cv.setPointerCapture(e.pointerId); });
+  let dragId = null;
+  cv.addEventListener('pointerdown', e => {
+    if (dragId !== null || (e.button && e.button !== 0)) return;
+    dragId = e.pointerId;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
   cv.addEventListener('pointermove', e => {
-    if (!dragging) return; const r = cv.getBoundingClientRect(); const cx = Math.floor((e.clientX - r.left) / cell), cy = Math.floor((e.clientY - r.top) / cell);
+    if (e.pointerId !== dragId) return;
+    const r = cv.getBoundingClientRect(); const cx = Math.floor((e.clientX - r.left) / cell), cy = Math.floor((e.clientY - r.top) / cell);
     const dx = cx - pos[0], dy = cy - pos[1];
     if (Math.abs(dx) + Math.abs(dy) === 1) { const d = D.findIndex(v => v[0] === dx && v[1] === dy); move(d); }
   });
-  cv.addEventListener('pointerup', () => dragging = false);
+  const endDrag = e => { if (e.pointerId === dragId) dragId = null; };
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+  cv.addEventListener('lostpointercapture', endDrag);
   const key = e => { const m = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 }[e.key]; if (m != null) { e.preventDefault(); move(m); } };
   window.addEventListener('keydown', key); window.addEventListener('resize', size);
   api.dots(1, 0); requestAnimationFrame(size);
@@ -1943,7 +2001,19 @@ if (window.KBMusic) {
 }
 if (window.AndroidApp && window.AndroidApp.setVoice && settings.voiceName) { try { window.AndroidApp.setVoice(settings.voiceName); } catch (e) {} }
 if (!window.AndroidApp && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    const hadCtrl = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadCtrl && !reloaded) {
+        reloaded = true;
+        location.reload();
+      }
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then(reg => { reg.update().catch(() => {}); })
+      .catch(() => {});
+  });
 }
 if (!profiles.length) go(profileEditorScreen, { firstRun: true });
 else go(home);

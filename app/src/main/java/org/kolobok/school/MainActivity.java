@@ -131,6 +131,12 @@ public class MainActivity extends Activity {
         }));
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         web.loadUrl("file:///android_asset/index.html");
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    this::handleBack
+            );
+        }
     }
 
     private void sayNow(String text, float rate, float pitch) {
@@ -335,12 +341,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override
-    @SuppressWarnings("deprecation")
-    public void onBackPressed() {
+    private void handleBack() {
         web.evaluateJavascript("window.appBack ? window.appBack() : false", handled -> {
             if (!"true".equals(handled)) finish();
         });
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        handleBack();
     }
 
     @Override

@@ -17,7 +17,12 @@ const ASSETS = [
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)
-      .then(cache => cache.addAll(ASSETS))
+      .then(cache => Promise.all(
+        ASSETS.map(asset =>
+          fetch(new Request(asset, { cache: 'no-cache' }))
+            .then(res => (res && res.status === 200) ? cache.put(asset, res) : null)
+        )
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -125,7 +130,7 @@ self.addEventListener('fetch', event => {
   }
 
   event.respondWith(
-    fetch(req)
+    fetch(new Request(req, { cache: 'no-cache' }))
       .then(res => {
         if (res && res.status === 200) {
           const copy = res.clone();
