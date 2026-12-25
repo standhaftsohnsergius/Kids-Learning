@@ -261,12 +261,18 @@
   }
 
   /* ---------- Playback state ---------- */
-  const audioEls = {};
-  let unlocked = false;
+  const FRAME_DUR = 0.024; // 576 samples @ 24000 Hz (MPEG-2 Layer III CBR)
+  const MP3_BR_TBL = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0];
+  const MP3_SR_TBL = [22050, 24000, 16000, 0];
+
+  const voiceData = {};  // voiceId -> { bytes: Uint8Array, offsets: Int32Array }
+  const voiceLoads = {}; // voiceId -> Promise<{ bytes, offsets }>
+  let webCtx = null;
+  let ctxUnlocked = false;
   let playToken = 0;
   let clipTimer = null;
   let safetyTimer = null;
-  let activeAudio = null;
+  let activeNode = null; // { src, gain }
   let activeNativeCb = null;
   let activeDoneResolve = null;
 
@@ -286,43 +292,124 @@
     return !!(global.AndroidApp && typeof global.AndroidApp.playClip === 'function');
   }
 
-  function getAudioEl(voiceId) {
-    const v = VOICE_MAP[voiceId];
-    if (!v) return null;
-    if (!audioEls[voiceId]) {
-      const a = new Audio();
-      a.preload = 'auto';
-      a.src = v.file;
-      a.playsInline = true;
-      audioEls[voiceId] = a;
+  function ensureCtx() {
+    if (hasNativeClip()) return null;
+    if (!webCtx) {
+      const AC = global.AudioContext || global.webkitAudioContext;
+      if (!AC) return null;
+      try {
+        webCtx = new AC();
+      } catch (e) {
+        return null;
+      }
     }
-    return audioEls[voiceId];
+    return webCtx;
+  }
+
+  function unlock() {
+    if (hasNativeClip()) return;
+    const ctx = ensureCtx();
+    if (!ctx) return;
+    try {
+      if (ctx.state === 'suspended') {
+        const pr = ctx.resume();
+        if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+      }
+      if (!ctxUnlocked) {
+        // 1-sample silent buffer unlocks Web Audio inside user gesture on iOS Safari
+        const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+        const s = ctx.createBufferSource();
+        s.buffer = buf;
+        s.connect(ctx.destination);
+        s.start(0);
+        ctxUnlocked = true;
+      }
+    } catch (e) {}
+  }
+
+  if (typeof document !== 'undefined') {
+    const onGesture = () => {
+      if (!hasNativeClip() && (!webCtx || webCtx.state !== 'running')) unlock();
+    };
+    document.addEventListener('pointerdown', onGesture, { passive: true });
+    document.addEventListener('touchstart', onGesture, { passive: true });
+    document.addEventListener('click', onGesture, { passive: true });
+    document.addEventListener('keydown', onGesture, { passive: true });
+  }
+
+  function parseCbrMp3Frames(bytes) {
+    let pos = 0;
+    if (bytes.length >= 10 && bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+      const sz = ((bytes[6] & 0x7f) << 21) | ((bytes[7] & 0x7f) << 14) | ((bytes[8] & 0x7f) << 7) | (bytes[9] & 0x7f);
+      pos = 10 + sz;
+    }
+    const list = [];
+    let p = pos;
+    const len = bytes.length;
+    while (p + 4 <= len) {
+      if (bytes[p] !== 0xFF || (bytes[p + 1] & 0xE0) !== 0xE0) {
+        p++;
+        continue;
+      }
+      const ver = (bytes[p + 1] >> 3) & 3;
+      const layer = (bytes[p + 1] >> 1) & 3;
+      const brIdx = (bytes[p + 2] >> 4) & 0xF;
+      const srIdx = (bytes[p + 2] >> 2) & 3;
+      const pad = (bytes[p + 2] >> 1) & 1;
+      if (ver !== 2 || layer !== 1 || brIdx === 0 || brIdx === 15 || srIdx === 3) {
+        p++;
+        continue;
+      }
+      const flen = Math.floor((72 * MP3_BR_TBL[brIdx] * 1000) / MP3_SR_TBL[srIdx]) + pad;
+      if (p + flen > len) break;
+      list.push(p);
+      p += flen;
+    }
+    list.push(p);
+    return Int32Array.from(list);
+  }
+
+  function loadVoiceBytes(voiceId) {
+    const vid = VOICE_MAP[voiceId] ? voiceId : 'xenia';
+    if (voiceData[vid]) return Promise.resolve(voiceData[vid]);
+    if (voiceLoads[vid]) return voiceLoads[vid];
+    const meta = VOICE_MAP[vid];
+    const p = fetch(meta.file)
+      .then(res => {
+        if (!res || !res.ok) throw new Error('HTTP ' + (res && res.status));
+        return res.arrayBuffer();
+      })
+      .then(ab => {
+        const bytes = new Uint8Array(ab);
+        const offsets = parseCbrMp3Frames(bytes);
+        if (offsets.length <= 10) throw new Error('Invalid MP3 frame table');
+        const data = { bytes, offsets };
+        voiceData[vid] = data;
+        delete voiceLoads[vid];
+        return data;
+      })
+      .catch(err => {
+        delete voiceLoads[vid];
+        throw err;
+      });
+    voiceLoads[vid] = p;
+    return p;
   }
 
   function warmup(voiceId) {
     if (hasNativeClip()) return;
-    const a = getAudioEl(voiceId);
-    if (!a) return;
-    if (a.readyState === 0) {
-      try { a.load(); } catch (e) {}
-    }
+    loadVoiceBytes(voiceId).catch(() => {});
   }
 
-  function unlock() {
-    if (unlocked || hasNativeClip()) return;
-    unlocked = true;
-    // Прогреваем только уже созданные элементы при первом жесте пользователя
-    Object.values(audioEls).forEach(a => {
+  function decodeBuffer(ctx, arrayBuf) {
+    return new Promise((resolve, reject) => {
       try {
-        if (a.readyState === 0) a.load();
-      } catch (e) {}
+        const pr = ctx.decodeAudioData(arrayBuf, resolve, reject);
+        if (pr && typeof pr.then === 'function') pr.then(resolve, reject);
+      } catch (e) {
+        reject(e);
+      }
     });
-  }
-
-  if (typeof document !== 'undefined') {
-    const onFirstGesture = () => { unlock(); };
-    document.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
-    document.addEventListener('keydown', onFirstGesture, { once: true, passive: true });
   }
 
   global.__kbClipDone = function (token) {
@@ -340,9 +427,11 @@
       clearTimeout(clipTimer);
       clipTimer = null;
     }
-    if (activeAudio) {
-      try { activeAudio.pause(); } catch (e) {}
-      activeAudio = null;
+    if (activeNode) {
+      const { src, gain } = activeNode;
+      activeNode = null;
+      try { src.onended = null; src.stop(); } catch (e) {}
+      try { src.disconnect(); gain.disconnect(); } catch (e) {}
     }
     if (hasNativeClip() && typeof global.AndroidApp.stopClip === 'function') {
       try { global.AndroidApp.stopClip(); } catch (e) {}
@@ -351,93 +440,69 @@
     resolveDone();
   }
 
-  function playWebClip(audio, startSec, durSec, speed, token, onDone) {
-    const startPlay = () => {
+  function playWebSlice(data, startSec, durSec, token, onDone) {
+    const ctx = ensureCtx();
+    if (!ctx) { onDone(false); return; }
+    try {
+      if (ctx.state === 'suspended') {
+        const pr = ctx.resume();
+        if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+      }
+    } catch (e) {}
+
+    const totalFrames = data.offsets.length - 1;
+    const f0 = Math.max(0, Math.floor(startSec / FRAME_DUR) - 6);
+    const f1 = Math.min(totalFrames, Math.ceil((startSec + durSec) / FRAME_DUR) + 6);
+    const slice = data.bytes.slice(data.offsets[f0], data.offsets[f1]);
+
+    decodeBuffer(ctx, slice.buffer).then(audioBuf => {
       if (token !== playToken) return;
+      const offset = Math.max(0, startSec - f0 * FRAME_DUR);
+      const maxAvail = Math.max(0.05, audioBuf.duration - offset);
+      const playDur = Math.max(0.05, Math.min(durSec + 0.04, maxAvail));
+
+      let src, gain;
       try {
-        audio.pause();
-        audio.playbackRate = speed;
-        if ('preservesPitch' in audio) audio.preservesPitch = true;
-        audio.currentTime = startSec;
+        src = ctx.createBufferSource();
+        gain = ctx.createGain();
+        src.buffer = audioBuf;
+        src.playbackRate.value = 1.0;
+
+        const now = ctx.currentTime;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(1.0, now + 0.005);
+        const fadeStart = now + Math.max(0.01, playDur - 0.01);
+        gain.gain.setValueAtTime(1.0, fadeStart);
+        gain.gain.linearRampToValueAtTime(0.001, now + playDur);
+
+        src.connect(gain);
+        gain.connect(ctx.destination);
       } catch (e) {
         onDone(false);
         return;
       }
 
-      activeAudio = audio;
-      const playMs = Math.max(80, Math.round((durSec / speed) * 1000)) + 55;
-      let started = false;
-
+      activeNode = { src, gain };
+      let finished = false;
       const finish = ok => {
-        if (token !== playToken) return;
+        if (finished || token !== playToken) return;
+        finished = true;
         if (clipTimer) { clearTimeout(clipTimer); clipTimer = null; }
-        try { audio.pause(); } catch (e) {}
-        if (activeAudio === audio) activeAudio = null;
+        if (activeNode && activeNode.src === src) activeNode = null;
+        try { src.onended = null; src.disconnect(); gain.disconnect(); } catch (e) {}
         onDone(ok);
       };
 
-      const scheduleStop = () => {
-        if (started || token !== playToken) return;
-        started = true;
-        if (clipTimer) clearTimeout(clipTimer);
-        clipTimer = setTimeout(() => finish(true), playMs);
-      };
-
-      const startTimerAfterSeek = () => {
-        if (token !== playToken) return;
-        if (!audio.seeking) {
-          scheduleStop();
-          return;
-        }
-        const onSeeked = () => {
-          audio.removeEventListener('seeked', onSeeked);
-          scheduleStop();
-        };
-        audio.addEventListener('seeked', onSeeked);
-        clipTimer = setTimeout(() => {
-          audio.removeEventListener('seeked', onSeeked);
-          scheduleStop();
-        }, 400);
-      };
-
-      const p = audio.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => startTimerAfterSeek()).catch(() => finish(false));
-      } else {
-        startTimerAfterSeek();
+      src.onended = () => finish(true);
+      clipTimer = setTimeout(() => finish(true), Math.round(playDur * 1000) + 350);
+      try {
+        src.start(0, offset, playDur);
+      } catch (e) {
+        finish(false);
       }
-    };
-
-    if (audio.readyState >= 1) {
-      startPlay();
-      return;
-    }
-
-    let waited = false;
-    const onReady = () => {
-      if (waited) return;
-      waited = true;
-      audio.removeEventListener('loadedmetadata', onReady);
-      audio.removeEventListener('canplay', onReady);
-      audio.removeEventListener('error', onErr);
-      startPlay();
-    };
-    const onErr = () => {
-      if (waited) return;
-      waited = true;
-      audio.removeEventListener('loadedmetadata', onReady);
-      audio.removeEventListener('canplay', onReady);
-      audio.removeEventListener('error', onErr);
-      onDone(false);
-    };
-    audio.addEventListener('loadedmetadata', onReady);
-    audio.addEventListener('canplay', onReady);
-    audio.addEventListener('error', onErr);
-    try { audio.load(); } catch (e) { onErr(); }
-    // Защита от зависания загрузки
-    clipTimer = setTimeout(() => {
-      if (!waited && token === playToken) onErr();
-    }, 2500);
+    }).catch(() => {
+      if (token === playToken) onDone(false);
+    });
   }
 
   function gapAfterClip(prevKey, nextKey) {
@@ -452,8 +517,10 @@
     if (!keys || !map) return { handled: false, done: Promise.resolve() };
 
     const meta = VOICE_MAP[vid];
-    const speed = mapRate(opts && opts.rate);
+    const isNative = hasNativeClip();
+    const speed = isNative ? mapRate(opts && opts.rate) : 1.0;
 
+    if (!isNative) unlock();
     stop();
     const token = playToken;
 
@@ -467,63 +534,86 @@
       totalMs += Math.round((pair[1] / speed) * 1000) + 55;
       if (i < keys.length - 1) totalMs += gapAfterClip(k, keys[i + 1]);
     });
-    if (global.KBMusic) global.KBMusic.duck(totalMs + 260);
-    // Страховочный таймер, чтобы ожидание речи никогда не зависло
-    safetyTimer = setTimeout(() => {
-      if (token === playToken) {
-        if (global.KBMusic) global.KBMusic.unduck();
-        resolveDone();
-      }
-    }, totalMs + 1500);
 
-    let idx = 0;
-    const next = () => {
-      if (token !== playToken) return;
-      if (idx >= keys.length) {
-        if (global.KBMusic) global.KBMusic.unduck();
-        resolveDone();
-        return;
-      }
-      const key = keys[idx++];
-      const [startSec, durSec] = map[key];
-
-      const afterOne = ok => {
-        if (token !== playToken) return;
-        if (!ok) {
-          stop();
-          return;
+    const armSafety = extraMs => {
+      if (safetyTimer) clearTimeout(safetyTimer);
+      safetyTimer = setTimeout(() => {
+        if (token === playToken) {
+          if (global.KBMusic) global.KBMusic.unduck();
+          resolveDone();
         }
+      }, totalMs + extraMs);
+    };
+
+    const startPlayback = data => {
+      if (token !== playToken) return;
+      if (global.KBMusic) global.KBMusic.duck(totalMs + 260);
+      armSafety(1500);
+
+      let idx = 0;
+      const next = () => {
+        if (token !== playToken) return;
         if (idx >= keys.length) {
           if (global.KBMusic) global.KBMusic.unduck();
           resolveDone();
           return;
         }
-        const gap = gapAfterClip(key, keys[idx]);
-        clipTimer = setTimeout(next, gap);
+        const key = keys[idx++];
+        const [startSec, durSec] = map[key];
+
+        const afterOne = ok => {
+          if (token !== playToken) return;
+          if (!ok) {
+            stop();
+            return;
+          }
+          if (idx >= keys.length) {
+            if (global.KBMusic) global.KBMusic.unduck();
+            resolveDone();
+            return;
+          }
+          const gap = gapAfterClip(key, keys[idx]);
+          clipTimer = setTimeout(next, gap);
+        };
+
+        if (isNative) {
+          activeNativeCb = () => afterOne(true);
+          const ok = global.AndroidApp.playClip(
+            meta.file,
+            Math.round(startSec * 1000),
+            Math.round(durSec * 1000),
+            speed,
+            token
+          );
+          if (!ok) {
+            activeNativeCb = null;
+            stop();
+          }
+          return;
+        }
+
+        playWebSlice(data, startSec, durSec, token, afterOne);
       };
 
-      if (hasNativeClip()) {
-        activeNativeCb = () => afterOne(true);
-        const ok = global.AndroidApp.playClip(
-          meta.file,
-          Math.round(startSec * 1000),
-          Math.round(durSec * 1000),
-          speed,
-          token
-        );
-        if (!ok) {
-          activeNativeCb = null;
-          stop();
-        }
-        return;
-      }
-
-      const audio = getAudioEl(vid);
-      if (!audio) { stop(); return; }
-      playWebClip(audio, startSec, durSec, speed, token, afterOne);
+      next();
     };
 
-    next();
+    if (isNative) {
+      startPlayback(null);
+    } else if (voiceData[vid]) {
+      startPlayback(voiceData[vid]);
+    } else {
+      armSafety(15000);
+      loadVoiceBytes(vid)
+        .then(data => {
+          if (token !== playToken) return;
+          startPlayback(data);
+        })
+        .catch(() => {
+          if (token === playToken) stop();
+        });
+    }
+
     return { handled: true, keys, done };
   }
 
@@ -536,6 +626,6 @@
     warmup,
     unlock,
     hasVoice: id => !!VOICE_MAP[id],
-    getAudioEl
+    isLoaded: id => !!voiceData[id]
   };
 })(window);

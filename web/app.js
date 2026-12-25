@@ -2001,6 +2001,9 @@ if (window.KBMusic) {
   document.addEventListener('pointerdown', unlockOnce, { passive: true });
   document.addEventListener('keydown', unlockOnce, { passive: true });
 }
+if (window.KBVoices && settings.voice && settings.voicePack !== 'tts') {
+  KBVoices.warmup(settings.voicePack || 'xenia');
+}
 if (window.AndroidApp && window.AndroidApp.setVoice && settings.voiceName) { try { window.AndroidApp.setVoice(settings.voiceName); } catch (e) {} }
 if (!window.AndroidApp && location.protocol === 'https:') {
   const gc = document.createElement('script');
