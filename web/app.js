@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.8.2';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 /* ---------- analytics (GoatCounter, Web HTTPS only, cookie-free, no PII) ---------- */
 function trackEvent(path, title) {
@@ -43,8 +43,16 @@ const store = {
     } catch (e) {}
   }
 };
-const settings = Object.assign({ voice: true, voicePack: 'xenia', sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'autogen' }, store.get('settings', {}));
+const settings = Object.assign({ voice: true, voicePack: 'xenia', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'autogen' }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
+function applyVoiceVolume() {
+  const v = Math.max(0.1, Math.min(1.0, Number(settings.voiceVol ?? 1.0)));
+  settings.voiceVol = v;
+  if (window.KBVoices && typeof KBVoices.setVolume === 'function') KBVoices.setVolume(v);
+  if (window.AndroidApp && typeof window.AndroidApp.setVoiceVolume === 'function') {
+    try { window.AndroidApp.setVoiceVolume(v); } catch (e) {}
+  }
+}
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const makeId = () => 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
 function makeProfile(name, avatar, ageGroup) {
@@ -116,10 +124,73 @@ function deleteProfileById(id) {
   saveProfiles();
   return true;
 }
-let activeSec = 0;
-setInterval(() => { if (!document.hidden) activeSec++; }, 1000);
-let restUnlockedUntil = 0;
-setInterval(() => { if (!document.hidden && curProfile()) { curProfile().stats.minutes++; saveProfiles(); } }, 60000);
+const SESSION_BREAK_RESET_MS = 10 * 60 * 1000;
+function loadSessionTimer() {
+  const raw = store.get('session', null);
+  const now = Date.now();
+  if (!raw || typeof raw !== 'object' || !raw.lastAt || (now - raw.lastAt) >= SESSION_BREAK_RESET_MS) {
+    return { sec: 0, lastAt: now, unlockedUntil: 0 };
+  }
+  return {
+    sec: Math.max(0, Number(raw.sec) || 0),
+    lastAt: Number(raw.lastAt) || now,
+    unlockedUntil: Number(raw.unlockedUntil) || 0
+  };
+}
+const sessionTimer = loadSessionTimer();
+const saveSessionTimer = () => store.set('session', sessionTimer);
+let lastTickAt = Date.now();
+let saveTickAcc = 0;
+let minuteTickAcc = 0;
+let currentScreenFn = null;
+
+function resetSessionTimer() {
+  sessionTimer.sec = 0;
+  sessionTimer.lastAt = Date.now();
+  sessionTimer.unlockedUntil = 0;
+  saveSessionTimer();
+}
+function tickSessionTimer() {
+  const now = Date.now();
+  if (document.hidden) {
+    lastTickAt = now;
+    return;
+  }
+  // Если приложение было свёрнуто ≥ 10 мин — считаем, что ребёнок отдохнул
+  if (sessionTimer.lastAt && (now - sessionTimer.lastAt) >= SESSION_BREAK_RESET_MS) {
+    sessionTimer.sec = 0;
+    sessionTimer.unlockedUntil = 0;
+  }
+  const dt = Math.min(5, Math.max(0, (now - lastTickAt) / 1000));
+  lastTickAt = now;
+  if (currentScreenFn !== restScreen && currentScreenFn !== parents && currentScreenFn !== profileEditorScreen) {
+    sessionTimer.sec += dt;
+    sessionTimer.lastAt = now;
+    saveTickAcc += dt;
+    minuteTickAcc += dt;
+    if (saveTickAcc >= 5) { saveTickAcc = 0; saveSessionTimer(); }
+    if (minuteTickAcc >= 60) {
+      const mins = Math.floor(minuteTickAcc / 60);
+      minuteTickAcc -= mins * 60;
+      if (curProfile()) { curProfile().stats.minutes = (curProfile().stats.minutes || 0) + mins; saveProfiles(); }
+    }
+    if (needRest()) {
+      saveSessionTimer();
+      go(restScreen, () => go(home));
+    }
+  }
+}
+setInterval(tickSessionTimer, 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    saveSessionTimer();
+    lastTickAt = Date.now();
+  } else {
+    lastTickAt = Date.now();
+    tickSessionTimer();
+  }
+});
+window.addEventListener('pagehide', saveSessionTimer);
 
 /* ---------- audio ---------- */
 let actx;
@@ -208,6 +279,7 @@ function speak(text, rate = RATE.talk, pitch = curPitch) {
       if (ruVoice) u.voice = ruVoice;
       u.rate = rate;
       u.pitch = pitch;
+      u.volume = Math.max(0.1, Math.min(1.0, Number(settings.voiceVol ?? 1.0)));
       u.onend = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
       u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
       speechSynthesis.speak(u);
@@ -397,12 +469,17 @@ function go(fn, ...a) {
   if (!window.AndroidApp && fn !== home && !historyGuardPushed && window.history && typeof history.pushState === 'function') {
     try { history.pushState({ kbGuard: true }, ''); historyGuardPushed = true; } catch (e) {}
   }
+  currentScreenFn = fn;
   app.innerHTML = '';
   fn(...a);
 }
 if (!window.AndroidApp) {
   window.addEventListener('popstate', () => {
     historyGuardPushed = false;
+    if ($('#restScreen')) {
+      try { history.pushState({ kbGuard: true }, ''); historyGuardPushed = true; } catch (e) {}
+      return;
+    }
     if (typeof window.appBack === 'function') window.appBack();
   });
 }
@@ -860,13 +937,23 @@ function sectionScreen(sid) {
 }
 
 /* ---------- REST (screen-time limit) ---------- */
-function needRest() { return settings.limit > 0 && Date.now() > restUnlockedUntil && activeSec / 60 >= settings.limit; }
+function needRest() {
+  return settings.limit > 0 && Date.now() > (sessionTimer.unlockedUntil || 0) && sessionTimer.sec >= settings.limit * 60;
+}
 function restScreen(after) {
+  currentScreenFn = restScreen;
   curPitch = PITCH.kolobok;
-  const el = h(`<div class="screen"><div class="scroll" style="display:flex;align-items:center;justify-content:center"><div class="modal" style="margin-top:60px">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p>Ты отлично позанимался! Глазкам нужен отдых. Давай сделаем зарядку «Котик проснулся»: потянись, покрути плечиками и посмотри в окно.</p><div class="row"><button class="big-btn hold" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff"><span class="fillbar"></span>Взрослый: удерживать 3 с</button></div></div></div></div>`);
+  const mins = Math.max(1, Math.round(sessionTimer.sec / 60));
+  const el = h(`<div class="screen" id="restScreen"><div class="scroll" style="display:flex;align-items:center;justify-content:center"><div class="modal" style="margin-top:60px">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p>Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых. Давай сделаем зарядку «Котик проснулся»: потянись, покрути плечиками и посмотри в окно.</p><div class="row"><button class="big-btn hold" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff"><span class="fillbar"></span>Взрослый: удерживать 3 с</button></div></div></div></div>`);
   app.appendChild(el);
   speak('Ты отлично позанимался! Пора отдохнуть. Потянись, как котик, и посмотри в окно.');
-  holdButton($('#un', el), 3000, () => { restUnlockedUntil = Date.now() + 10 * 60000; go(after); });
+  holdButton($('#un', el), 3000, () => {
+    sessionTimer.unlockedUntil = Date.now() + 10 * 60 * 1000;
+    sessionTimer.lastAt = Date.now();
+    saveSessionTimer();
+    if (typeof after === 'function') after();
+    else go(home);
+  });
 }
 
 /* ---------- LESSON SHELL ---------- */
@@ -875,7 +962,7 @@ function lesson(sid, idx, opts = {}) {
   if (!p) return go(profileEditorScreen, { firstRun: true });
   const mode = opts.mode || 'hybrid';
   const customList = opts.customList || null;
-  if (needRest()) return restScreen(() => lesson(sid, idx, opts));
+  if (needRest()) return restScreen(() => go(lesson, sid, idx, opts));
 
   const s = secById(sid);
   const skillVal = KBEngine.getSkill(p, sid);
@@ -1858,7 +1945,7 @@ function parents() {
     <p style="margin:8px 0 0;font-size:12.5px;color:var(--ink2)">Оценка строится локально по точности, числу подсказок, сложности и времени выполнения последних занятий.</p>
   </div>
   <div class="p-card"><h3>Прогресс · ${esc(p.name)}</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars(p)}</b> · занятий: <b>${p.stats.lessons || 0}</b> · тренировок: <b>${p.stats.endless || 0}</b> · минут: <b>${p.stats.minutes || 0}</b></p></div>
-  <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Встроенные голоса работают сразу и без интернета. Нажми на любой — услышишь пример и он станет основным.</p><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:var(--ink2);display:none">Голос устройства (TTS) используется как запасной — например, чтобы прочитать необычное имя ребёнка.</p></div>
+  <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Встроенные голоса работают сразу и без интернета. Нажми на любой — услышишь пример и он станет основным.</p><div class="setting" style="margin-bottom:8px">Громкость<div class="seg" id="voiceVolSeg">${[[0.4, 'Тихо'], [0.7, 'Средне'], [1.0, 'Громко']].map(([v, lbl]) => `<button data-vv="${v}" class="${Math.abs((settings.voiceVol ?? 1.0) - v) < 0.12 ? 'on' : ''}">${lbl}</button>`).join('')}</div></div><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:var(--ink2);display:none">Голос устройства (TTS) используется как запасной — например, чтобы прочитать необычное имя ребёнка.</p></div>
   <div class="p-card" id="mcard"><h3>Фоновая музыка (классика)</h3>
     <p style="margin:0 0 8px">Мягкая музыкальная шкатулка, встроенная прямо в приложение (работает офлайн). Во время речи героев музыка сама становится тише.</p>
     <div class="setting">Фоновая музыка<button class="toggle ${settings.music ? 'on' : ''}" data-k="music" aria-label="Фоновая музыка"></button></div>
@@ -1871,7 +1958,8 @@ function parents() {
   <div class="p-card"><h3>Настройки</h3>
     <div class="setting">Голос персонажей<button class="toggle ${settings.voice ? 'on' : ''}" data-k="voice" aria-label="Голос"></button></div>
     <div class="setting">Звуки<button class="toggle ${settings.sound ? 'on' : ''}" data-k="sound" aria-label="Звуки"></button></div>
-    <div class="setting">Лимит за сеанс<div class="seg" id="limSeg">${[10, 15, 20, 0].map(v => `<button data-l="${v}" class="${settings.limit === v ? 'on' : ''}">${v ? v + ' мин' : 'нет'}</button>`).join('')}</div></div>
+    <div class="setting">Лимит за сеанс<div class="seg" id="limSeg">${[5, 10, 15, 20, 0].map(v => `<button data-l="${v}" class="${settings.limit === v ? 'on' : ''}">${v ? v + ' мин' : 'нет'}</button>`).join('')}</div></div>
+    <div class="setting"><span id="sessInfo">В этом сеансе: <b>${Math.floor(sessionTimer.sec / 60)} мин</b></span><button type="button" class="big-btn ghost" id="rsTimer" style="font-size:13px;padding:6px 12px">Сбросить таймер</button></div>
     <div class="setting">Сбросить прогресс (${esc(p.name)})<button class="big-btn ghost" id="rs" style="font-size:14px;padding:8px 14px">Сбросить</button></div>
   </div>
   <div class="p-card"><h3>Как устроено приложение</h3><p>Пять разделов и адаптивная авто-тропинка из 8 свежих сгенерированных заданий на каждый раздел (с опорой на банк из ${totalLessons}+ шаблонов). Сложность автоматически подстраивается под возраст и успехи ребёнка, а заработанные звёзды сохраняются при обновлении маршрута. Персонажи (Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик) озвучивают задания встроенными HD-голосами, хвалят и подсказывают.</p>
@@ -1999,6 +2087,13 @@ function parents() {
     saveSettings();
     if (k === 'music' && window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(settings.music); }
   });
+  el.querySelectorAll('#voiceVolSeg button').forEach(b => b.onclick = () => {
+    settings.voiceVol = +b.dataset.vv;
+    saveSettings();
+    applyVoiceVolume();
+    el.querySelectorAll('#voiceVolSeg button').forEach(x => x.classList.toggle('on', x === b));
+    speak('Привет! Это Колобок. Давай играть.');
+  });
   el.querySelectorAll('#volSeg button').forEach(b => b.onclick = () => {
     settings.musicVol = +b.dataset.v;
     saveSettings();
@@ -2020,7 +2115,19 @@ function parents() {
       KBMusic.setTrack(settings.musicTrack);
     }
   });
-  el.querySelectorAll('#limSeg button').forEach(b => b.onclick = () => { settings.limit = +b.dataset.l; saveSettings(); el.querySelectorAll('#limSeg button').forEach(x => x.classList.toggle('on', x === b)); });
+  el.querySelectorAll('#limSeg button').forEach(b => b.onclick = () => {
+    settings.limit = +b.dataset.l;
+    saveSettings();
+    sessionTimer.unlockedUntil = 0;
+    saveSessionTimer();
+    el.querySelectorAll('#limSeg button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  if ($('#rsTimer', el)) $('#rsTimer', el).onclick = () => {
+    resetSessionTimer();
+    sfx.tap();
+    const si = $('#sessInfo', el);
+    if (si) si.innerHTML = 'В этом сеансе: <b>0 мин</b>';
+  };
   let armed = false;
   $('#rs', el).onclick = e => {
     if (!armed) { armed = true; e.target.textContent = 'Точно сбросить?'; return; }
@@ -2038,7 +2145,13 @@ function parents() {
 }
 
 /* кнопка «Назад» на Android */
-window.appBack = () => { const b = $('#bk'); if (b) { b.click(); return true; } if (profiles.length && !$('#par')) { go(home); return true; } return false; };
+window.appBack = () => {
+  if ($('#restScreen')) return true;
+  const b = $('#bk');
+  if (b) { b.click(); return true; }
+  if (profiles.length && !$('#par')) { go(home); return true; }
+  return false;
+};
 
 /* start */
 document.addEventListener('gesturestart', e => e.preventDefault());
@@ -2050,6 +2163,7 @@ if (window.KBMusic) {
   document.addEventListener('pointerdown', unlockOnce, { passive: true });
   document.addEventListener('keydown', unlockOnce, { passive: true });
 }
+applyVoiceVolume();
 if (window.KBVoices && settings.voice && settings.voicePack !== 'tts') {
   KBVoices.warmup(settings.voicePack || 'xenia');
 }
