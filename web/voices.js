@@ -123,6 +123,23 @@
     }
 
     // 5. Чтение: шаблоны фраз
+    m = low.match(/^читаем вместе:\s*([а-яё]+)[!.?,]*\s+([а-яё]+)[!.?,]*$/);
+    if (m) return allKeys(map, ['читаем вместе', m[1], m[2]]);
+
+    m = low.match(/^собери слово:\s*([а-яё]+(?:\s*[—–-]\s*[а-яё]+)+)\.\s*([а-яё]+)[.!?]*$/);
+    if (m) {
+      const syls = m[1].split(/\s*[—–-]\s*/).map(x => x.trim()).filter(Boolean);
+      const r = allKeys(map, ['собери слово', ...syls, m[2]]);
+      if (r) return r;
+    }
+
+    m = low.match(/^([а-яё]+(?:\s*[—–-]\s*[а-яё]+)+)\.\s*([а-яё]+)!\s*молодец!?$/);
+    if (m) {
+      const syls = m[1].split(/\s*[—–-]\s*/).map(x => x.trim()).filter(Boolean);
+      const r = allKeys(map, [...syls, m[2], 'молодец']);
+      if (r) return r;
+    }
+
     m = low.match(/^найди букву ([а-яё]+)[.!?]*$/);
     if (m) return allKeys(map, ['найди букву ' + m[1]]);
 
@@ -245,8 +262,22 @@
   let unlocked = false;
   let playToken = 0;
   let clipTimer = null;
+  let safetyTimer = null;
   let activeAudio = null;
   let activeNativeCb = null;
+  let activeDoneResolve = null;
+
+  function resolveDone() {
+    if (safetyTimer) {
+      clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    if (activeDoneResolve) {
+      const r = activeDoneResolve;
+      activeDoneResolve = null;
+      r();
+    }
+  }
 
   function hasNativeClip() {
     return !!(global.AndroidApp && typeof global.AndroidApp.playClip === 'function');
@@ -314,6 +345,7 @@
       try { global.AndroidApp.stopClip(); } catch (e) {}
     }
     if (global.KBMusic) global.KBMusic.unduck();
+    resolveDone();
   }
 
   function playWebClip(audio, startSec, durSec, speed, token, onDone) {
@@ -405,11 +437,16 @@
     }, 2500);
   }
 
+  function gapAfterClip(prevKey, nextKey) {
+    const isShort = k => /^[а-яё]{1,3}$/.test(k || '');
+    return (isShort(prevKey) && isShort(nextKey)) ? 150 : INTER_CLIP_GAP_MS;
+  }
+
   function speak(text, voiceId, opts) {
     const vid = VOICE_MAP[voiceId] ? voiceId : 'xenia';
     const map = getMap(vid);
     const keys = resolve(text, vid);
-    if (!keys || !map) return { handled: false };
+    if (!keys || !map) return { handled: false, done: Promise.resolve() };
 
     const meta = VOICE_MAP[vid];
     const speed = mapRate(opts && opts.rate);
@@ -417,19 +454,31 @@
     stop();
     const token = playToken;
 
+    let doneResolve;
+    const done = new Promise(res => { doneResolve = res; });
+    activeDoneResolve = doneResolve;
+
     let totalMs = 0;
     keys.forEach((k, i) => {
       const pair = map[k];
       totalMs += Math.round((pair[1] / speed) * 1000) + 55;
-      if (i < keys.length - 1) totalMs += INTER_CLIP_GAP_MS;
+      if (i < keys.length - 1) totalMs += gapAfterClip(k, keys[i + 1]);
     });
     if (global.KBMusic) global.KBMusic.duck(totalMs + 260);
+    // Страховочный таймер, чтобы ожидание речи никогда не зависло
+    safetyTimer = setTimeout(() => {
+      if (token === playToken) {
+        if (global.KBMusic) global.KBMusic.unduck();
+        resolveDone();
+      }
+    }, totalMs + 1500);
 
     let idx = 0;
     const next = () => {
       if (token !== playToken) return;
       if (idx >= keys.length) {
         if (global.KBMusic) global.KBMusic.unduck();
+        resolveDone();
         return;
       }
       const key = keys[idx++];
@@ -443,9 +492,11 @@
         }
         if (idx >= keys.length) {
           if (global.KBMusic) global.KBMusic.unduck();
+          resolveDone();
           return;
         }
-        clipTimer = setTimeout(next, INTER_CLIP_GAP_MS);
+        const gap = gapAfterClip(key, keys[idx]);
+        clipTimer = setTimeout(next, gap);
       };
 
       if (hasNativeClip()) {
@@ -470,7 +521,7 @@
     };
 
     next();
-    return { handled: true, keys };
+    return { handled: true, keys, done };
   }
 
   global.KBVoices = {

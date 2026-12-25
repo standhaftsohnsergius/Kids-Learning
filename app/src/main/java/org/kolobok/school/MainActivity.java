@@ -113,6 +113,19 @@ public class MainActivity extends Activity {
             if (v == null) v = defaultVoice();
             if (v != null) tts.setVoice(v);
             tts.setPitch(1.03f); // базовый тон; на каждую фразу JS присылает тон персонажа
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String utteranceId) {}
+                @Override public void onDone(String utteranceId) {
+                    runOnUiThread(() -> {
+                        if (web != null) web.evaluateJavascript("window.__kbTtsDone && window.__kbTtsDone()", null);
+                    });
+                }
+                @Override public void onError(String utteranceId) {
+                    runOnUiThread(() -> {
+                        if (web != null) web.evaluateJavascript("window.__kbTtsDone && window.__kbTtsDone()", null);
+                    });
+                }
+            });
             ready = true;
             if (pendingText != null) sayNow(pendingText, pendingRate, pendingPitch);
         }));

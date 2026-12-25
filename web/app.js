@@ -131,7 +131,17 @@ function pickVoice() {
     || null;
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+let curSpeechPromise = Promise.resolve();
+let curSpeechResolve = null;
+let curSpeechTimer = null;
+function resolveCurSpeech() {
+  if (curSpeechTimer) { clearTimeout(curSpeechTimer); curSpeechTimer = null; }
+  if (curSpeechResolve) { const r = curSpeechResolve; curSpeechResolve = null; r(); }
+}
+window.__kbTtsDone = resolveCurSpeech;
 function stopSpeech() {
+  resolveCurSpeech();
+  curSpeechPromise = Promise.resolve();
   if (window.KBVoices) KBVoices.stop();
   if (window.KBMusic) KBMusic.unduck();
   if (window.AndroidApp && typeof window.AndroidApp.stop === 'function') window.AndroidApp.stop();
@@ -142,17 +152,52 @@ const RATE = { talk: .85, praise: .95, hint: .76, listen: .78, syl: .68 };
 const PITCH = { kolobok: 1.0, bunny: 1.18, fox: 1.1, owl: 1.06, hedgehog: 1.12, bear: .9 };
 let curPitch = PITCH.kolobok;
 function speak(text, rate = RATE.talk, pitch = curPitch) {
-  if (!settings.voice) return;
+  if (!settings.voice) {
+    resolveCurSpeech();
+    curSpeechPromise = Promise.resolve();
+    return curSpeechPromise;
+  }
   const sText = String(text);
+  resolveCurSpeech();
   if (settings.voicePack !== 'tts' && window.KBVoices) {
     const res = KBVoices.speak(sText, settings.voicePack || 'xenia', { rate });
-    if (res && res.handled) return;
+    if (res && res.handled) {
+      curSpeechPromise = res.done || Promise.resolve();
+      return curSpeechPromise;
+    }
     KBVoices.stop();
   }
   if (window.KBMusic) KBMusic.duck(Math.max(1400, sText.length * 75));
-  if (window.AndroidApp && typeof window.AndroidApp.say === 'function') { window.AndroidApp.say(sText.toLowerCase(), rate, pitch); return; }
-  if (!('speechSynthesis' in window)) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(sText.toLowerCase()); u.lang = 'ru-RU'; if (ruVoice) u.voice = ruVoice; u.rate = rate; u.pitch = pitch; u.onend = () => { if (window.KBMusic) KBMusic.unduck(); }; u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); }; speechSynthesis.speak(u); } catch (e) {}
+  if (window.AndroidApp && typeof window.AndroidApp.say === 'function') {
+    curSpeechPromise = new Promise(r => {
+      curSpeechResolve = r;
+      curSpeechTimer = setTimeout(resolveCurSpeech, Math.max(1200, sText.length * 95 + 700));
+    });
+    window.AndroidApp.say(sText.toLowerCase(), rate, pitch);
+    return curSpeechPromise;
+  }
+  if (!('speechSynthesis' in window)) {
+    curSpeechPromise = Promise.resolve();
+    return curSpeechPromise;
+  }
+  curSpeechPromise = new Promise(r => {
+    curSpeechResolve = r;
+    curSpeechTimer = setTimeout(resolveCurSpeech, Math.max(1400, sText.length * 105 + 800));
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(sText.toLowerCase());
+      u.lang = 'ru-RU';
+      if (ruVoice) u.voice = ruVoice;
+      u.rate = rate;
+      u.pitch = pitch;
+      u.onend = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
+      u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
+      speechSynthesis.speak(u);
+    } catch (e) {
+      resolveCurSpeech();
+    }
+  });
+  return curSpeechPromise;
 }
 
 /* ---------- icons ---------- */
@@ -285,9 +330,9 @@ const NEURO = [
 const READ = [
   { t: 'Поющие буквы', s: 'А, У, О', type: 'letters', intro: ['А', 'У', 'О'], pool: ['А', 'У', 'О'], extra: ['М', 'С'], hint: 'Гласные буквы поют! Послушай и найди нужную.' },
   { t: 'Ещё певуньи', s: 'Ы, И, Э', type: 'letters', intro: ['Ы', 'И', 'Э'], pool: ['Ы', 'И', 'Э', 'А', 'У', 'О'], extra: [], hint: 'Буква Ы — как толстячок с палочкой. Найди её!' },
-  { t: 'Буква бежит к букве', s: 'МА, МО, ПА, ПУ', type: 'syll', intro: ['МА', 'МУ', 'ПА', 'ПО'], pool: ['МА', 'МО', 'МУ', 'МЫ', 'ПА', 'ПО', 'ПУ'], hint: 'Согласная бежит к гласной, и они поют вместе: «Мммаа».' },
-  { t: 'Слоги с Л и Н', s: 'ЛА, ЛУ, НА, НО', type: 'syll', intro: ['ЛА', 'ЛУ', 'НА', 'НО'], pool: ['ЛА', 'ЛО', 'ЛУ', 'ЛЫ', 'НА', 'НО', 'НУ', 'НЫ'], hint: 'Тяни первую букву: «Лллаа», «Нннаа».' },
-  { t: 'Слоги с С, Т, К', s: 'СА, ТО, КУ', type: 'syll', intro: ['СА', 'ТУ', 'КО'], pool: ['СА', 'СО', 'СУ', 'ТА', 'ТО', 'ТУ', 'КА', 'КО', 'КУ'], hint: 'Звук «С» свистит, как ветерок: «Сссаа».' },
+  { t: 'Буква бежит к букве', s: 'МА, МО, ПА, ПУ', type: 'syll', intro: ['МА', 'МУ', 'ПА', 'ПО'], pool: ['МА', 'МО', 'МУ', 'МЫ', 'ПА', 'ПО', 'ПУ'], hint: 'Согласная дружит с гласной — они поют вместе в один слог!' },
+  { t: 'Слоги с Л и Н', s: 'ЛА, ЛУ, НА, НО', type: 'syll', intro: ['ЛА', 'ЛУ', 'НА', 'НО'], pool: ['ЛА', 'ЛО', 'ЛУ', 'ЛЫ', 'НА', 'НО', 'НУ', 'НЫ'], hint: 'Читай плавно, без паузы между буквами: ла, лу, на, но!' },
+  { t: 'Слоги с С, Т, К', s: 'СА, ТО, КУ', type: 'syll', intro: ['СА', 'ТУ', 'КО'], pool: ['СА', 'СО', 'СУ', 'ТА', 'ТО', 'ТУ', 'КА', 'КО', 'КУ'], hint: 'Соединяй буквы в один слог: са, то, ку!' },
   { t: 'Собери слово', s: 'Из двух слогов', type: 'build', words: [['МА', 'МА', '👩'], ['ЛУ', 'НА', '🌙'], ['РЫ', 'БА', '🐟'], ['СО', 'ВА', '🦉'], ['КО', 'ЗА', '🐐']], decoys: ['ПУ', 'НО', 'ТЫ', 'КИ', 'ЛО'], hint: 'Посмотри на картинку и собери слово из слогов по порядку.' },
   { t: 'Слово и картинка', s: 'КОТ, ДОМ, СОК', type: 'wordpic', items: [['КОТ', '🐱', ['🐶', '🐟']], ['ДОМ', '🏠', ['🌳', '🚗']], ['СОК', '🧃', ['🍞', '⚽']], ['ЛЕС', '🌲', ['🌊', '🏠']], ['МАК', '🌺', ['🍄', '🐝']], ['СЫР', '🧀', ['🍎', '🥕']]], hint: 'Прочитай слово по буквам и найди, что оно означает.' },
   { t: 'Первый звук', s: 'С какой буквы?', type: 'first', items: [['УТКА', '🦆', 'У', ['А', 'О']], ['МЯЧ', '⚽', 'М', ['Н', 'П']], ['ЛУНА', '🌙', 'Л', ['М', 'С']], ['СЛОН', '🐘', 'С', ['К', 'Т']], ['РЫБА', '🐟', 'Р', ['Л', 'Б']], ['ДОМ', '🏠', 'Д', ['Т', 'М']]], hint: 'Скажи слово медленно-медленно. Какой звук первый?' },
@@ -833,13 +878,25 @@ function lesson(sid, idx, opts = {}) {
    <div class="guide">${chEl(s.guide)}<div class="say" id="say"></div><div class="tools"><button class="icon-btn" id="hint" aria-label="Подсказка" style="color:${icColor}">${IC.bulb}</button><button class="icon-btn" id="rep" aria-label="Повторить" style="color:${icColor}">${IC.sound}</button></div></div></div>`);
   app.appendChild(el);
   const stage = $('#stage', el), sayEl = $('#say', el), chr = $('.guide .ch', el);
-  let mistakes = 0, hints = 0, lastSay = '', hintFn = null, finished = false;
+  let mistakes = 0, hints = 0, lastSay = '', hintFn = null, finished = false, lessonAlive = true;
   const startedAt = Date.now();
   const api = {
     color: s.hex,
-    say(t, o = {}) { sayEl.textContent = t; lastSay = o.speak || t; if (!o.silent) speak(lastSay, o.rate ?? RATE.talk); },
-    good(t) { sfx.ok(); chr.classList.remove('happy'); void chr.offsetWidth; chr.classList.add('happy'); if (t) api.say(t, { rate: RATE.praise }); },
-    bad(t) { mistakes++; sfx.bad(); chr.classList.remove('sad'); void chr.offsetWidth; chr.classList.add('sad'); if (t) api.say(t); },
+    say(t, o = {}) {
+      sayEl.textContent = t;
+      lastSay = o.speak || t;
+      return o.silent ? Promise.resolve() : speak(lastSay, o.rate ?? RATE.talk);
+    },
+    good(t, o = {}) {
+      sfx.ok();
+      chr.classList.remove('happy'); void chr.offsetWidth; chr.classList.add('happy');
+      return t ? api.say(t, Object.assign({ rate: RATE.praise }, o)) : Promise.resolve();
+    },
+    bad(t, o = {}) {
+      mistakes++; sfx.bad();
+      chr.classList.remove('sad'); void chr.offsetWidth; chr.classList.add('sad');
+      return t ? api.say(t, o) : Promise.resolve();
+    },
     dots(n, k) { if (n > 8) { $('#dots', el).innerHTML = `<span class="pill" style="font-size:14px;padding:6px 12px">${k} / ${n}</span>`; return; } $('#dots', el).innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join(''); },
     onHint(fn) { hintFn = fn; },
     done(tol = 2) {
@@ -858,15 +915,23 @@ function lesson(sid, idx, opts = {}) {
       const upd = KBEngine.recordAttempt(p, { sid, type: L.type, diff, mistakes, hints, durationSec, stars: st, mode });
       const leveledUp = KBEngine.tierOf(upd.nextSkill) > KBEngine.tierOf(upd.prevSkill);
       saveProfiles();
-      setTimeout(() => result(el, s, sid, idx, st, { mode, customList, listLen, leveledUp }), 700);
+      (async () => {
+        await curSpeechPromise;
+        if (!lessonAlive) return;
+        await sleep(settings.voice ? 280 : 600);
+        if (!lessonAlive) return;
+        result(el, s, sid, idx, st, { mode, customList, listLen, leveledUp });
+      })();
     }
   };
   $('#bk', el).onclick = () => go(sectionScreen, sid);
   $('#rep', el).onclick = () => speak(lastSay);
   $('#hint', el).onclick = () => { hints++; if (hintFn) hintFn(); else api.say(L.hint, { rate: RATE.hint }); };
-  api.say(L.hint, { rate: RATE.hint });
+  const autoSpeakHint = ['trace', 'memory', 'simon', 'whack', 'bihand', 'mirror', 'jigsaw', 'maze'].includes(L.type);
+  api.say(L.hint, { rate: RATE.hint, silent: !autoSpeakHint });
   const runner = RUN[L.type];
-  cleanup = runner(stage, L, api) || null;
+  const innerCleanup = runner(stage, L, api) || null;
+  cleanup = () => { lessonAlive = false; if (typeof innerCleanup === 'function') innerCleanup(); };
 }
 function result(el, s, sid, idx, st, meta = {}) {
   sfx.win();
@@ -953,12 +1018,23 @@ RUN.trace = (stage, L, api) => {
     let near = hit; if (!near) for (let i = 0; i < samples.length; i += 2) { const [x, y] = X(samples[i]); if (Math.hypot(x - px, y - py) < tol * 1.5) { near = true; break; } }
     near ? onCount++ : offCount++;
   }
-  function check() {
+  let alive = true;
+  async function check() {
     const ratio = covered.filter(Boolean).length / covered.length;
     if (ratio > .92 && !complete) {
       complete = true; draw();
-      if (pi < L.paths.length - 1) { api.good('Отлично! Следующая дорожка.'); setTimeout(() => { pi++; load(); }, 900); }
-      else { api.dots(L.paths.length, L.paths.length); api.good('Ура! Все дорожки пройдены!'); api.done(2); }
+      if (pi < L.paths.length - 1) {
+        await api.good('Отлично! Следующая дорожка.');
+        if (!alive) return;
+        await sleep(settings.voice ? 250 : 750);
+        if (!alive) return;
+        pi++; load();
+      } else {
+        api.dots(L.paths.length, L.paths.length);
+        await api.good('Ура! Все дорожки пройдены!');
+        if (!alive) return;
+        api.done(2);
+      }
     }
   }
   cv.addEventListener('pointerdown', e => { if (complete) return; cv.setPointerCapture(e.pointerId); const r = cv.getBoundingClientRect(); cur = [[e.clientX - r.left, e.clientY - r.top]]; strokes.push(cur); offCount = 0; onCount = 0; mark(...cur[0]); draw(); });
@@ -968,12 +1044,12 @@ RUN.trace = (stage, L, api) => {
   reset.onclick = () => load();
   api.onHint(() => { api.say('Начни с зелёного кружка. Зелёное колечко показывает, куда вести дальше.', { rate: RATE.hint }); });
   window.addEventListener('resize', size); load(); requestAnimationFrame(size);
-  return () => window.removeEventListener('resize', size);
+  return () => { alive = false; window.removeEventListener('resize', size); };
 };
 
 /* ---- generic choice tasks ---- */
 function choiceTasks(stage, api, tasks, { tol = 2, onDone } = {}) {
-  let k = 0, busy = false, cur;
+  let k = 0, busy = false, cur, alive = true;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     const t = tasks[k]; cur = t; busy = false; api.dots(tasks.length, k);
@@ -982,13 +1058,28 @@ function choiceTasks(stage, api, tasks, { tol = 2, onDone } = {}) {
     api.say(t.prompt, { speak: t.speak || t.prompt });
     wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
       if (busy) return; const o = opts[+b.dataset.i];
-      if (o.correct) { busy = true; b.classList.add('right'); api.good(t.praise || ['Верно!', 'Правильно!', 'Молодец!'][rnd(3)]); if (t.after) setTimeout(() => speak(t.after), 700); await sleep(t.after ? 2200 : 1200); k++; if (k < tasks.length) show(); else { api.dots(tasks.length, tasks.length); onDone ? onDone() : api.done(tol); } }
-      else { b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); api.bad(t.retry || 'Почти! Попробуй ещё.'); }
+      if (o.correct) {
+        busy = true; b.classList.add('right');
+        await api.good(t.praise || ['Верно!', 'Правильно!', 'Молодец!'][rnd(3)]);
+        if (!alive) return;
+        if (t.after) {
+          await sleep(180);
+          if (!alive) return;
+          await speak(t.after);
+          if (!alive) return;
+        }
+        await sleep(settings.voice ? 320 : 750);
+        if (!alive) return;
+        k++;
+        if (k < tasks.length) show();
+        else { api.dots(tasks.length, tasks.length); onDone ? onDone() : api.done(tol); }
+      } else { b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); api.bad(t.retry || 'Почти! Попробуй ещё.'); }
     });
     const ls = wrap.querySelector('.listen'); if (ls) ls.onclick = () => speak(t.listen || t.speak || t.prompt, RATE.listen);
   }
   api.onHint(() => { const els = wrap.querySelectorAll('.opt'); els.forEach(x => x.classList.remove('pulse')); const right = [...els].find(x => x.dataset.ok === '1'); if (right) { void right.offsetWidth; right.classList.add('pulse'); } api.say(cur.hint || 'Посмотри внимательно, я подсвечу правильный ответ.', { rate: RATE.hint }); });
   show();
+  return () => { alive = false; };
 }
 const listenBtn = (txt = 'Послушать') => `<button class="listen">${IC.sound}${txt}</button>`;
 
@@ -996,18 +1087,20 @@ const listenBtn = (txt = 'Послушать') => `<button class="listen">${IC.s
 const LETTER_SAY = { 'А': 'а', 'У': 'у', 'О': 'о', 'Ы': 'ы', 'И': 'и', 'Э': 'э', 'М': 'м', 'С': 'с', 'Л': 'л', 'Н': 'н', 'П': 'п', 'Т': 'т', 'К': 'к', 'Р': 'р', 'В': 'в', 'Б': 'б', 'Д': 'д', 'Г': 'г', 'З': 'з', 'Ш': 'ш' };
 const LETTER_TALE = { 'А': 'А — как домик с крылечком. Поёт: ааа!', 'У': 'У — как веточка. Гудит, как поезд: ууу!', 'О': 'О — круглая, как бублик. Удивляется: ооо!', 'Ы': 'Ы — толстячок с палочкой: ыыы!', 'И': 'И — как лесенка набок: иии!', 'Э': 'Э — как ушко: эээ!' };
 function introCards(stage, api, items, render, sayFn, onEnd) {
-  let i = 0; const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
+  let i = 0, innerStop = null;
+  const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function step() {
     api.dots(items.length, i);
     wrap.innerHTML = render(items[i]) + `<div class="row" style="display:flex;gap:10px">${listenBtn('Ещё раз')}<button class="big-btn" id="nx">${i < items.length - 1 ? 'Дальше' : 'Играем!'}</button></div>`;
     const t = sayFn(items[i]); api.say(t.text, { speak: t.speak });
     wrap.querySelector('.listen').onclick = () => speak(t.speak, RATE.listen);
-    wrap.querySelector('#nx').onclick = () => { sfx.tap(); i++; if (i < items.length) step(); else { wrap.remove(); onEnd(); } };
+    wrap.querySelector('#nx').onclick = () => { sfx.tap(); i++; if (i < items.length) step(); else { wrap.remove(); innerStop = onEnd() || null; } };
   }
   step();
+  return () => { if (typeof innerStop === 'function') innerStop(); };
 }
 RUN.letters = (stage, L, api) => {
-  introCards(stage, api, L.intro, l => `<div class="letter-big">${l}</div>`, l => ({ text: LETTER_TALE[l] || l, speak: (LETTER_TALE[l] || l) }), () => {
+  return introCards(stage, api, L.intro, l => `<div class="letter-big">${l}</div>`, l => ({ text: LETTER_TALE[l] || l, speak: (LETTER_TALE[l] || l) }), () => {
     const tasks = [];
     const tCnt = L.taskCount || 6;
     const dCnt = (L.optCount || 3) - 1;
@@ -1017,64 +1110,81 @@ RUN.letters = (stage, L, api) => {
       const others = shuffle([...L.pool, ...L.extra].filter(x => x !== t)).slice(0, dCnt);
       tasks.push({ prompt: `Найди букву ${t}`, speak: `Найди букву ${LETTER_SAY[t] || t}`, top: listenBtn(), display: '', options: [{ html: t, correct: true }, ...others.map(o => ({ html: o }))] });
     }
-    choiceTasks(stage, api, tasks);
+    return choiceTasks(stage, api, tasks);
   });
 };
 /* ---- READ: syllables ---- */
 const sylSpeak = s => s.toLowerCase();
 RUN.syll = (stage, L, api) => {
-  introCards(stage, api, L.intro, s => `<div class="merge"><span class="c">${s[0]}</span><span class="v">${s[1]}</span></div>`, s => ({ text: `${s[0]} бежит к ${s[1]}: ${s}!`, speak: `${s[0].toLowerCase()}${s[0].toLowerCase()}${s[0].toLowerCase()}${s[1].toLowerCase()}. ${sylSpeak(s)}!` }), () => {
+  return introCards(stage, api, L.intro, s => `<div class="merge"><span class="c">${s[0]}</span><span class="v">${s[1]}</span></div>`, s => ({ text: `${s[0]} и ${s[1]} вместе: ${s}!`, speak: `Читаем вместе: ${sylSpeak(s)}! ${sylSpeak(s)}!` }), () => {
     const tCnt = L.taskCount || 6;
     const dCnt = (L.optCount || 3) - 1;
     const order = shuffle(L.pool).slice(0, tCnt);
     const tasks = order.map(t => ({ prompt: `Где слог ${t}?`, speak: `Найди слог ${sylSpeak(t)}`, listen: sylSpeak(t), top: listenBtn(), options: [{ html: t, correct: true, txt: 1 }, ...shuffle(L.pool.filter(x => x !== t)).slice(0, dCnt).map(o => ({ html: o, txt: 1 }))] }));
-    choiceTasks(stage, api, tasks);
+    return choiceTasks(stage, api, tasks);
   });
 };
 /* ---- READ: build word ---- */
 RUN.build = (stage, L, api) => {
-  let k = 0; const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
+  let k = 0, alive = true, busy = false;
+  const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
+    busy = false;
     const w = L.words[k], syl = w.slice(0, -1), pic = w[w.length - 1], word = syl.join('');
+    const sylChain = syl.map(sylSpeak).join(' - ');
     let pos = 0; api.dots(L.words.length, k);
     const opts = shuffle([...syl.map((s, i) => ({ s, i })), ...shuffle(L.decoys.filter(d => !syl.includes(d))).slice(0, 2).map(s => ({ s, i: -1 }))]);
     wrap.innerHTML = `<div class="display">${pic}</div><div class="slots">${syl.map(() => '<div class="slot"></div>').join('')}</div><div class="options" style="${opts.length === 4 ? 'display:grid;grid-template-columns:repeat(2,minmax(106px,1fr));width:min(260px,100%)' : ''}">${opts.map((o, i) => `<button class="opt txt" data-i="${i}">${o.s}</button>`).join('')}</div>`;
-    api.say(`Собери слово: ${word}`, { speak: `Собери слово ${word.toLowerCase()}` });
+    api.say(`Собери слово: ${syl.join('-')}`, { speak: `Собери слово: ${sylChain}. ${word.toLowerCase()}` });
     const slots = wrap.querySelectorAll('.slot');
     wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
+      if (busy) return;
       const o = opts[+b.dataset.i];
-      if (o.s === syl[pos]) { sfx.ok(); speak(sylSpeak(o.s), RATE.syl); slots[pos].textContent = o.s; slots[pos].classList.add('filled'); b.style.visibility = 'hidden'; pos++;
-        if (pos === syl.length) { api.good(`${word}! Молодец!`); setTimeout(() => speak(syl.map(sylSpeak).join(' - ') + '. ' + word.toLowerCase(), RATE.syl), 500); await sleep(2300); k++; if (k < L.words.length) show(); else { api.dots(L.words.length, L.words.length); api.done(3); } } }
-      else { b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); api.bad(`Нужен слог ${syl[pos]}`); }
+      if (o.s === syl[pos]) {
+        slots[pos].textContent = o.s; slots[pos].classList.add('filled'); b.style.visibility = 'hidden'; pos++;
+        if (pos < syl.length) {
+          sfx.ok(); speak(sylSpeak(o.s), RATE.syl);
+        } else {
+          busy = true;
+          await api.good(`${word}! Молодец!`, { speak: `${sylChain}. ${word.toLowerCase()}! Молодец!`, rate: RATE.syl });
+          if (!alive) return;
+          await sleep(settings.voice ? 320 : 850);
+          if (!alive) return;
+          k++;
+          if (k < L.words.length) show();
+          else { api.dots(L.words.length, L.words.length); api.done(3); }
+        }
+      } else { b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); api.bad(`Нужен слог ${syl[pos]}`); }
     });
   }
   api.onHint(() => { const w = L.words[k]; const s = w.slice(0, -1); speak(s.map(sylSpeak).join(' - '), RATE.syl); api.say('Слушай: ' + s.join(' - '), { silent: true }); });
   show();
+  return () => { alive = false; };
 };
 /* ---- READ: word -> picture ---- */
 RUN.wordpic = (stage, L, api) => {
   const sylHtml = w => w.split(' ').map(x => `<span class="syl-word"><span>${x}</span></span>`).join(' ');
   const tasks = shuffle(L.items).slice(0, 5).map(([w, pic, bad]) => ({ prompt: `Прочитай: ${w}`, speak: 'Прочитай слово и найди картинку', small: true, display: sylHtml(w), top: '', options: [{ html: pic, correct: true }, ...bad.map(b => ({ html: b }))], after: w.toLowerCase(), hint: 'Читай по буквам и слогам: ' + w }));
-  choiceTasks(stage, api, tasks, { tol: 2 });
+  return choiceTasks(stage, api, tasks, { tol: 2 });
 };
 /* ---- READ: first sound ---- */
 RUN.first = (stage, L, api) => {
   const tasks = shuffle(L.items).slice(0, 5).map(([w, pic, l, bad]) => ({ prompt: `С какой буквы начинается слово «${w.toLowerCase()}»?`, display: pic, top: listenBtn('Слово'), listen: w.toLowerCase(), options: [{ html: l, correct: true }, ...bad.map(b => ({ html: b }))], after: `${w.toLowerCase()} начинается на ${l.toLowerCase()}` }));
-  choiceTasks(stage, api, tasks);
+  return choiceTasks(stage, api, tasks);
 };
 /* ---- PUZZLE: pattern / shadow / odd ---- */
 RUN.pattern = (stage, L, api) => {
   const seg = s => [...new Intl.Segmenter('ru', { granularity: 'grapheme' }).segment(s)].map(x => x.segment);
   const tasks = L.tasks.map(([seq, ans, bad]) => ({ prompt: 'Что будет дальше?', small: true, display: seg(seq).map(e => `<span>${e}</span>`).join('') + '<span class="q">?</span>', options: [{ html: ans, correct: true }, ...bad.map(b => ({ html: b }))] }));
-  choiceTasks(stage, api, tasks);
+  return choiceTasks(stage, api, tasks);
 };
 RUN.shadow = (stage, L, api) => {
   const tasks = L.tasks.map(([a, bad]) => ({ prompt: 'Чья это тень?', display: `<span class="shadow-img">${a}</span>`, options: [{ html: a, correct: true }, ...bad.map(b => ({ html: b }))] }));
-  choiceTasks(stage, api, tasks);
+  return choiceTasks(stage, api, tasks);
 };
 RUN.odd = (stage, L, api) => {
   const tasks = L.tasks.map(([group, odd, why]) => ({ prompt: 'Что здесь лишнее?', display: '', options: [...group.map(g => ({ html: g })), { html: odd, correct: true }], praise: 'Верно!', after: why }));
-  choiceTasks(stage, api, tasks);
+  return choiceTasks(stage, api, tasks);
 };
 
 /* ---- NEURO: exercise ---- */
@@ -1126,7 +1236,10 @@ RUN.simon = (stage, L, api) => {
   const total = L.max - 1;
   async function play() {
     accept = false; input = []; sc.textContent = `Запомни ${len} огонька`; api.dots(total, len - 2);
-    api.say('Смотри внимательно!'); await sleep(1100);
+    await api.say('Смотри внимательно!');
+    if (!alive) return;
+    await sleep(settings.voice ? 250 : 900);
+    if (!alive) return;
     for (const i of seq.slice(0, len)) { if (!alive) return; els[i].classList.add('lit'); sfx.pad(i); await sleep(550); els[i].classList.remove('lit'); await sleep(250); }
     accept = true; api.say('Теперь твоя очередь!');
   }
@@ -1134,12 +1247,28 @@ RUN.simon = (stage, L, api) => {
   els.forEach(b => b.onpointerdown = async () => {
     if (!accept) return; const i = +b.dataset.i; b.classList.add('lit'); sfx.pad(i); setTimeout(() => b.classList.remove('lit'), 220);
     input.push(i);
-    if (seq[input.length - 1] !== i) { accept = false; api.bad('Ой, другой огонёк. Смотрим ещё раз!'); await sleep(1200); play(); return; }
-    if (input.length === len) { accept = false; api.good('Верно!'); await sleep(900); if (len >= L.max) { api.dots(total, total); api.done(2); } else { len++; play(); } }
+    if (seq[input.length - 1] !== i) {
+      accept = false;
+      await api.bad('Ой, другой огонёк. Смотрим ещё раз!');
+      if (!alive) return;
+      await sleep(settings.voice ? 250 : 900);
+      if (!alive) return;
+      play();
+      return;
+    }
+    if (input.length === len) {
+      accept = false;
+      await api.good('Верно!');
+      if (!alive) return;
+      await sleep(settings.voice ? 280 : 750);
+      if (!alive) return;
+      if (len >= L.max) { api.dots(total, total); api.done(2); }
+      else { len++; play(); }
+    }
   });
   api.onHint(() => { if (accept) { const i = seq[input.length]; els[i].classList.add('lit'); setTimeout(() => els[i].classList.remove('lit'), 500); api.say('Вот этот огонёк!', { silent: true }); } });
-  newSeq(); setTimeout(play, 1500);
-  return () => { alive = false; };
+  newSeq(); const startT = setTimeout(() => { if (alive) play(); }, 1500);
+  return () => { alive = false; clearTimeout(startT); };
 };
 /* ---- NEURO: go/no-go ---- */
 RUN.whack = (stage, L, api) => {
@@ -1169,7 +1298,7 @@ RUN.whack = (stage, L, api) => {
 /* ---- NEURO: two hands ---- */
 RUN.bihand = (stage, L, api) => {
   const bi = h('<div class="bi"><div></div><div></div></div>'); stage.appendChild(bi);
-  const sides = bi.children; let round = 0, hits = [false, false], firstAt = 0, wait, tgs = [];
+  const sides = bi.children; let round = 0, hits = [false, false], firstAt = 0, wait, tgs = [], alive = true;
   const pairs = [['🍎', '#FFE1D6'], ['⭐', '#FFF0C2'], ['🐟', '#D3F3EE'], ['🌸', '#FFE0EE'], ['🍄', '#E6E2FF']];
   api.dots(L.rounds, 0);
   function place() {
@@ -1177,10 +1306,16 @@ RUN.bihand = (stage, L, api) => {
     [0, 1].forEach(s => { sides[s].innerHTML = ''; const x = round < 4 ? 50 : 30 + rnd(40); const tg = h(`<button class="tgt" style="left:${x}%;top:${round < 4 ? y : 20 + rnd(60)}%;background:${bg}">${e}<span class="key-hint">${s === 0 ? 'A / ←' : 'L / →'}</span></button>`);
       tg.onpointerdown = ev => { ev.preventDefault(); hit(s, tg); }; sides[s].appendChild(tg); tgs[s] = tg; });
   }
-  function hit(s, tg) {
+  async function hit(s, tg) {
     if (hits[s] || !tg) return; hits[s] = true; tg.classList.add('hit'); sfx.tap();
-    if (!firstAt) { firstAt = Date.now(); wait = setTimeout(() => { if (!(hits[0] && hits[1])) { api.say('Нужно нажать двумя руками сразу! Ещё раз.'); place(); } }, L.syncMs || 1300); }
-    if (hits[0] && hits[1]) { clearTimeout(wait); round++; api.dots(L.rounds, round); api.good(round < L.rounds ? 'Вместе! Отлично!' : 'Две ладошки — молодцы!'); if (round >= L.rounds) api.done(2); else setTimeout(place, 700); }
+    if (!firstAt) { firstAt = Date.now(); wait = setTimeout(() => { if (alive && !(hits[0] && hits[1])) { api.say('Нужно нажать двумя руками сразу! Ещё раз.'); place(); } }, L.syncMs || 1300); }
+    if (hits[0] && hits[1]) {
+      clearTimeout(wait); round++; api.dots(L.rounds, round);
+      await api.good(round < L.rounds ? 'Вместе! Отлично!' : 'Две ладошки — молодцы!');
+      if (!alive) return;
+      if (round >= L.rounds) api.done(2);
+      else { await sleep(settings.voice ? 180 : 500); if (alive) place(); }
+    }
   }
   const onKey = e => {
     if (e.repeat) return;
@@ -1190,26 +1325,36 @@ RUN.bihand = (stage, L, api) => {
   window.addEventListener('keydown', onKey);
   place();
   api.onHint(() => api.say('Левая рука — на левый кружок, правая — на правый. Жми в одну секунду!', { rate: RATE.hint }));
-  return () => { clearTimeout(wait); window.removeEventListener('keydown', onKey); };
+  return () => { alive = false; clearTimeout(wait); window.removeEventListener('keydown', onKey); };
 };
 /* ---- NEURO: mirror ---- */
 RUN.mirror = (stage, L, api) => {
-  const R = L.rows, Hf = L.half, C = Hf * 2; let round = 0, target, filled;
+  const R = L.rows, Hf = L.half, C = Hf * 2; let round = 0, target, filled, alive = true, locked = false;
   const box = h('<div style="flex:1;display:flex;align-items:center"></div>'); stage.appendChild(box);
   function gen() { const cells = new Set(); const n = 3 + round * 2; while (cells.size < n) cells.add(rnd(R) * Hf + rnd(Hf)); return [...cells]; }
   function show() {
+    locked = false;
     api.dots(L.rounds, round); const left = gen(); target = new Set(left.map(v => { const r = Math.floor(v / Hf), c = v % Hf; return r * C + (C - 1 - c); })); filled = new Set();
     const g = h(`<div class="mirror" style="grid-template-columns:repeat(${C},1fr)"></div>`);
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const id = r * C + c; const isL = c < Hf; const on = isL && left.includes(r * Hf + c); const d = h(`<button class="mc ${isL ? 'l' : ''} ${on ? 'fill' : ''} ${c === Hf ? 'sep' : ''}"></button>`); if (!isL) d.onclick = () => tap(d, id); g.appendChild(d); }
     box.innerHTML = ''; box.appendChild(g);
   }
-  function tap(d, id) {
-    if (filled.has(id)) return;
-    if (target.has(id)) { filled.add(id); d.classList.add('fill'); sfx.tap(); if (filled.size === target.size) { round++; api.good('Точное отражение!'); if (round >= L.rounds) { api.dots(L.rounds, round); api.done(3); } else setTimeout(show, 900); } }
-    else { d.classList.add('err'); setTimeout(() => d.classList.remove('err'), 400); api.bad('В зеркале эта клеточка пустая. Посмотри на левую сторону.'); }
+  async function tap(d, id) {
+    if (locked || filled.has(id)) return;
+    if (target.has(id)) {
+      filled.add(id); d.classList.add('fill'); sfx.tap();
+      if (filled.size === target.size) {
+        locked = true; round++;
+        await api.good('Точное отражение!');
+        if (!alive) return;
+        if (round >= L.rounds) { api.dots(L.rounds, round); api.done(3); }
+        else { await sleep(settings.voice ? 250 : 750); if (alive) show(); }
+      }
+    } else { d.classList.add('err'); setTimeout(() => d.classList.remove('err'), 400); api.bad('В зеркале эта клеточка пустая. Посмотри на левую сторону.'); }
   }
   show();
   api.onHint(() => { const rest = [...target].filter(x => !filled.has(x)); if (!rest.length) return; const cells = box.querySelectorAll('.mc'); const d = cells[rest[0]]; d.style.outline = '4px solid ' + api.color; setTimeout(() => d.style.outline = '', 1200); api.say('Вот одна клеточка!', { silent: true }); });
+  return () => { alive = false; };
 };
 
 /* ---- PUZZLE: jigsaw ---- */
@@ -1357,7 +1502,7 @@ function mathChoices(ans, min, max) {
 }
 RUN.numintro = (stage, L, api) => {
   const em = MATH_EMOJI[rnd(MATH_EMOJI.length)];
-  introCards(stage, api, L.nums, n => {
+  return introCards(stage, api, L.nums, n => {
     const items = Array.from({ length: n }, () => `<span>${em}</span>`).join('');
     const box = n > 5 ? `<div class="ten-frame">${Array.from({ length: 10 }, (_, i) => `<div class="tf-cell ${i < n ? 'filled' : ''}">${i < n ? em : ''}</div>`).join('')}</div>` : `<div class="math-group">${items}</div>`;
     return `<div class="letter-big">${n}</div>${box}`;
@@ -1367,7 +1512,7 @@ RUN.numintro = (stage, L, api) => {
       const opts = mathChoices(n, Math.min(...L.nums), Math.max(...L.nums));
       return { prompt: `Найди цифру ${n}`, speak: `Найди цифру ${n}`, top: listenBtn(), listen: `${n}`, options: opts.map(v => ({ html: v, txt: 1, correct: v === n })) };
     });
-    choiceTasks(stage, api, tasks);
+    return choiceTasks(stage, api, tasks);
   });
 };
 RUN.count = (stage, L, api) => {
@@ -1390,7 +1535,7 @@ RUN.count = (stage, L, api) => {
       hint: `Давай посчитаем вместе: их ${n}!`
     };
   });
-  choiceTasks(stage, api, tasks);
+  const stopChoice = choiceTasks(stage, api, tasks);
   const origHint = api.onHint;
   let countTimers = [];
   const clearCount = () => { countTimers.forEach(clearTimeout); countTimers = []; };
@@ -1413,7 +1558,7 @@ RUN.count = (stage, L, api) => {
     if (els.length) api.say(`Считаем вместе! Всего ${els.length}.`, { rate: RATE.hint });
   };
   origHint(prevOnHint);
-  return clearCount;
+  return () => { clearCount(); if (stopChoice) stopChoice(); };
 };
 RUN.compare = (stage, L, api) => {
   const kinds = shuffle(['>', '<', '=', '>', '<']).slice(0, L.rounds);
@@ -1438,7 +1583,7 @@ RUN.compare = (stage, L, api) => {
       hint: `Слева ${a}, а справа ${b}. Клювик знака смотрит туда, где меньше!`
     };
   });
-  choiceTasks(stage, api, tasks);
+  return choiceTasks(stage, api, tasks);
 };
 RUN.neighbors = (stage, L, api) => {
   const tasks = Array.from({ length: L.rounds }, () => {
@@ -1457,7 +1602,7 @@ RUN.neighbors = (stage, L, api) => {
       hint: `Назови числа по порядку: ${seq.map((v, i) => i === missIdx ? 'сколько' : v).join(', ')}?`
     };
   });
-  choiceTasks(stage, api, tasks);
+  return choiceTasks(stage, api, tasks);
 };
 RUN.mathops = (stage, L, api) => {
   const tasks = Array.from({ length: L.rounds }, (_, ri) => {
@@ -1498,10 +1643,10 @@ RUN.mathops = (stage, L, api) => {
       hint: a > 10 ? `Отсчитай от ${a} назад ${b} раза: получится ${ans}.` : `Посчитай только те картинки, которые НЕ зачёркнуты: их ${ans}.`
     };
   });
-  choiceTasks(stage, api, tasks);
+  return choiceTasks(stage, api, tasks);
 };
 RUN.compose = (stage, L, api) => {
-  let k = 0, busy = false;
+  let k = 0, busy = false, alive = true;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     busy = false;
@@ -1521,8 +1666,10 @@ RUN.compose = (stage, L, api) => {
         b.classList.add('right');
         const q = $('#cq', wrap); if (q) { q.textContent = need; q.style.borderStyle = 'solid'; }
         wrap.querySelectorAll('.tf-cell:not(.filled)').forEach(cell => { cell.classList.add('added'); cell.textContent = em; });
-        api.good(`Умница! ${have} и ${need} — это ${target}!`);
-        await sleep(1600);
+        await api.good(`Умница! ${have} и ${need} — это ${target}!`);
+        if (!alive) return;
+        await sleep(settings.voice ? 320 : 800);
+        if (!alive) return;
         k++;
         if (k < L.targets.length) show();
         else { api.dots(L.targets.length, L.targets.length); api.done(2); }
@@ -1539,6 +1686,7 @@ RUN.compose = (stage, L, api) => {
     api.say(`Посчитай пустые клеточки: их ${empty}.`, { rate: RATE.hint });
   });
   show();
+  return () => { alive = false; };
 };
 
 /* ---------- PARENTS ---------- */

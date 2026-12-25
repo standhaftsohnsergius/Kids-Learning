@@ -363,13 +363,6 @@ def build_clip_table(data: dict) -> dict[str, str]:
     for sy in data["sylls"]:
         add(sy, stress_syll(sy))
 
-    # Syllable merge intros
-    for sy in data["syllIntros"]:
-        c, v = sy[0].lower(), sy[1].lower()
-        key = f"{c}{c}{c}{v} {sy.lower()}"
-        c_pron = letter_pron.get(c, c)
-        add(key, f"{c_pron}, {v}! {stress_syll(sy)}")
-
     # 6. Words & phrases from READ and engine.js
     word_tts_override = {
         "ЛИСА ИДЕТ": "Лиса идёт.",
@@ -406,6 +399,7 @@ def build_clip_table(data: dict) -> dict[str, str]:
 
     # 8. Composable template fragments for reading & math
     fragments = [
+        ("читаем вместе", "Читаем вместе"),
         ("найди слог", "Найди слог"),
         ("собери слово", "Собери слово"),
         ("нужен слог", "Нужен слог"),
