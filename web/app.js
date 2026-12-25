@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.8.2';
+const APP_VERSION = '1.8.3';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 /* ---------- analytics (GoatCounter, Web HTTPS only, cookie-free, no PII) ---------- */
 function trackEvent(path, title) {

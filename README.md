@@ -4,7 +4,7 @@
 - **Web / PWA:** https://standhaftsohnsergius.github.io/Kids-Learning/ — работает в браузере, устанавливается на главный экран и кешируется офлайн через Service Worker (`sw.js`).
 - **Android:** `app/` — лёгкая WebView-обёртка `org.kolobok.school` без внешних зависимостей (`SharedPreferences` для профилей и прогресса, нативный `MediaPlayer` для встроенных HD-голосов и fallback на системный TTS, отступы Android 15, портрет на телефоне / поворот на планшете).
 
-Текущая версия: [`VERSION`](VERSION) (`1.8.2`, `versionCode 12`). История версий — в [`CHANGELOG.md`](CHANGELOG.md), правила версионирования и релизов — в [`AGENTS.md`](AGENTS.md), методическое описание и скриншоты — в [`docs/ОПИСАНИЕ.md`](docs/ОПИСАНИЕ.md).
+Текущая версия: [`VERSION`](VERSION) (`1.8.3`, `versionCode 13`). История версий — в [`CHANGELOG.md`](CHANGELOG.md), правила версионирования и релизов — в [`AGENTS.md`](AGENTS.md), методическое описание и скриншоты — в [`docs/ОПИСАНИЕ.md`](docs/ОПИСАНИЕ.md).
 
 ## Структура
 

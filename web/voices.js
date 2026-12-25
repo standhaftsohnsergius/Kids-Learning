@@ -461,14 +461,14 @@
 
     const totalFrames = data.offsets.length - 1;
     const f0 = Math.max(0, Math.floor(startSec / FRAME_DUR) - 6);
-    const f1 = Math.min(totalFrames, Math.ceil((startSec + durSec) / FRAME_DUR) + 6);
+    const f1 = Math.min(totalFrames, Math.ceil((startSec + durSec) / FRAME_DUR) + 8);
     const slice = data.bytes.slice(data.offsets[f0], data.offsets[f1]);
 
     decodeBuffer(ctx, slice.buffer).then(audioBuf => {
       if (token !== playToken) return;
       const offset = Math.max(0, startSec - f0 * FRAME_DUR);
       const maxAvail = Math.max(0.05, audioBuf.duration - offset);
-      const playDur = Math.max(0.05, Math.min(durSec + 0.04, maxAvail));
+      const playDur = Math.max(0.05, Math.min(durSec + 0.01, maxAvail));
 
       let src, gain;
       try {
@@ -480,8 +480,8 @@
         const targetVol = Math.max(0.1, Math.min(1.0, voiceVol));
         const now = ctx.currentTime;
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(targetVol, now + 0.005);
-        const fadeStart = now + Math.max(0.01, playDur - 0.01);
+        gain.gain.linearRampToValueAtTime(targetVol, now + 0.004);
+        const fadeStart = now + Math.max(0.01, playDur - 0.012);
         gain.gain.setValueAtTime(targetVol, fadeStart);
         gain.gain.linearRampToValueAtTime(0.001, now + playDur);
 

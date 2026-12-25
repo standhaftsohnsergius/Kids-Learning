@@ -376,7 +376,7 @@ def build_clip_table(data: dict) -> dict[str, str]:
 
     # 6. Words & phrases from READ and engine.js
     word_tts_override = {
-        "ЛИСА ИДЕТ": "Лиса идёт.",
+        "ЛИСА ИДЕТ": "Лис+а ид+ёт.",
         "ЛУНА": "Лун+а.",
         "КОЗА": "Коз+а.",
         "ГОРА": "Гор+а.",
@@ -400,6 +400,26 @@ def build_clip_table(data: dict) -> dict[str, str]:
         "РЫБА": "Р+ыба.",
         "ЛИСА": "Лис+а.",
         "МАМА": "М+ама.",
+        "УТКА": "+Утка.",
+        "МЯЧ": "М+яч.",
+        "СЛОН": "Сл+он.",
+        "ДОМ": "Д+ом.",
+        "КОТ": "К+от.",
+        "СОК": "С+ок.",
+        "ЛЕС": "Л+ес.",
+        "МАК": "М+ак.",
+        "СЫР": "С+ыр.",
+        "ЖУК": "Ж+ук.",
+        "СУП": "С+уп.",
+        "НОС": "Н+ос.",
+        "ТИГР": "Т+игр.",
+        "ШАР": "Ш+ар.",
+        "ВОЛК": "В+олк.",
+        "КОТ СПИТ": "К+от сп+ит.",
+        "МАМА И Я": "М+ама и +я.",
+        "РЫБА В ВОДЕ": "Р+ыба в вод+е.",
+        "ДОМ И ЛЕС": "Д+ом и л+ес.",
+        "ЛУНА НА НЕБЕ": "Лун+а на н+ебе.",
     }
     for w in set(data["words"]) | set(data["firstWords"]):
         add(w, word_tts_override.get(w, w.capitalize() + "."))
@@ -515,6 +535,77 @@ def process_and_trim(raw_wav: pathlib.Path, out_wav: pathlib.Path) -> float:
     return dur
 
 
+def realign_mp3_timing_map(
+    mp3_path: pathlib.Path,
+    old_map: dict[str, list[float]],
+) -> tuple[dict[str, list[float]], int, int]:
+    """Realign clip [startSec, durSec] against actual decoded MP3 PCM to eliminate LAME encoder delay."""
+    import array
+    import math
+
+    cmd = [
+        "ffmpeg", "-v", "error",
+        "-i", str(mp3_path),
+        "-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE),
+        "pipe:1",
+    ]
+    out = subprocess.check_output(cmd)
+    pcm = array.array("h")
+    pcm.frombytes(out)
+    total_len = len(pcm)
+    total_sec = total_len / float(SAMPLE_RATE)
+    edge = int(0.02 * SAMPLE_RATE)
+
+    def tail_rms(s0: int, s1: int) -> float:
+        seg = pcm[max(0, s0):min(total_len, s1)]
+        sub = seg[-edge:] if len(seg) > edge else seg
+        if not sub:
+            return 0.0
+        return math.sqrt(sum(x * x for x in sub) / len(sub)) / 32768.0
+
+    items = sorted(old_map.items(), key=lambda kv: kv[1][0])
+    new_map: dict[str, list[float]] = {}
+    tail_cuts_before = 0
+    tail_cuts_after = 0
+    prev_end = 0.0
+
+    for idx, (key, (st, dur)) in enumerate(items):
+        if tail_rms(int(st * SAMPLE_RATE), int((st + dur) * SAMPLE_RATE)) > 0.05:
+            tail_cuts_before += 1
+
+        next_st = items[idx + 1][1][0] if idx + 1 < len(items) else total_sec
+        w0 = max(0, int((st + 0.015) * SAMPLE_RATE))
+        w1 = min(total_len, int(min(next_st + 0.030, st + dur + 0.140) * SAMPLE_RATE))
+        wseg = pcm[w0:w1]
+
+        nz = [i for i, x in enumerate(wseg) if abs(x) > 120]
+        if not nz:
+            nz = [i for i, x in enumerate(wseg) if abs(x) > 40]
+
+        if nz:
+            speech_start = (w0 + nz[0]) / float(SAMPLE_RATE)
+            speech_end = (w0 + nz[-1]) / float(SAMPLE_RATE)
+            rs = max(prev_end, max(0.0, speech_start - 0.028))
+            re_ = min(total_sec, min(next_st + 0.030, speech_end + 0.055))
+            ndur = max(0.12, re_ - rs)
+        else:
+            rs = max(prev_end, st)
+            ndur = max(0.12, dur)
+
+        rs_r = round(rs, 3)
+        dur_r = round(ndur, 3)
+        if idx + 1 < len(items) and rs_r + dur_r > next_st + 0.030:
+            dur_r = round(max(0.12, (next_st + 0.030) - rs_r), 3)
+
+        if tail_rms(int(rs_r * SAMPLE_RATE), int((rs_r + dur_r) * SAMPLE_RATE)) > 0.05:
+            tail_cuts_after += 1
+
+        new_map[key] = [rs_r, dur_r]
+        prev_end = rs_r + dur_r
+
+    return new_map, tail_cuts_before, tail_cuts_after
+
+
 def build_voice(model, voice_id: str, speaker: str, clips: dict[str, str]) -> dict[str, list[float]]:
     print(f"\n=== Building voice: {voice_id} (Silero v4 speaker='{speaker}', {len(clips)} clips) ===", flush=True)
     pad_frames = int(SAMPLE_RATE * PAD_MS / 1000)
@@ -588,8 +679,13 @@ def build_voice(model, voice_id: str, speaker: str, clips: dict[str, str]) -> di
             str(out_mp3),
         ]
         subprocess.run(cmd_enc, check=True)
+        timing_map, before_cuts, after_cuts = realign_mp3_timing_map(out_mp3, timing_map)
         size_mb = out_mp3.stat().st_size / (1024 * 1024)
-        print(f"  [{voice_id}] DONE: {out_mp3.name} ({size_mb:.2f} MB, {total_sec:.1f}s, {len(timing_map)} clips)", flush=True)
+        print(
+            f"  [{voice_id}] DONE: {out_mp3.name} ({size_mb:.2f} MB, {total_sec:.1f}s, "
+            f"{len(timing_map)} clips, tail_cuts {before_cuts}->{after_cuts})",
+            flush=True,
+        )
 
     return timing_map
 
@@ -608,11 +704,27 @@ def write_voices_data(maps: dict[str, dict[str, list[float]]]):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--voice", choices=list(VOICES.keys()), help="Build only one voice")
+    ap.add_argument("--realign", action="store_true", help="Realign web/voices-data.js to existing MP3 PCM without resynthesis")
     args = ap.parse_args()
 
     if not shutil.which("ffmpeg"):
         print("ffmpeg is required", file=sys.stderr)
         sys.exit(1)
+
+    if args.realign:
+        raw = OUT_DATA.read_text(encoding="utf-8")
+        m = re.search(r"window\.KBVoiceMaps\s*=\s*(\{.*\});", raw, re.S)
+        if not m:
+            raise RuntimeError(f"Could not parse {OUT_DATA}")
+        maps = json.loads(m.group(1))
+        targets = [args.voice] if args.voice else list(VOICES.keys())
+        for vid in targets:
+            mp3_path = OUT_AUDIO / f"{vid}.mp3"
+            new_map, before_cuts, after_cuts = realign_mp3_timing_map(mp3_path, maps[vid])
+            maps[vid] = new_map
+            print(f"[{vid}] realigned {len(new_map)} clips: tail_cuts {before_cuts} -> {after_cuts}")
+        write_voices_data(maps)
+        return
 
     data = extract_js_data()
     clips = build_clip_table(data)
