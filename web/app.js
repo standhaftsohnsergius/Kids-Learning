@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -1442,14 +1442,35 @@ RUN.exercise = (stage, L, api) => {
 /* ---- NEURO: memory ---- */
 RUN.memory = (stage, L, api) => {
   const icons = shuffle(L.set).slice(0, L.pairs); const cards = shuffle([...icons, ...icons]);
-  const cols = cards.length <= 6 ? 3 : 4;
-  const grid = h(`<div class="grid-cards" style="grid-template-columns:repeat(${cols},1fr);max-width:${cols * 130}px"></div>`);
-  stage.appendChild(h('<div style="flex:1;display:flex;align-items:center"></div>')).appendChild(grid);
+  const grid = h(`<div class="grid-cards"></div>`);
+  stage.appendChild(h('<div style="flex:1;display:flex;align-items:center;min-height:0"></div>')).appendChild(grid);
   let open = [], found = 0, lock = false, alive = true;
   const timers = [];
   const later = (fn, ms) => { const id = setTimeout(() => { if (alive) fn(); }, ms); timers.push(id); return id; };
+  function sizeGrid() {
+    if (!alive) return;
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const isWide = rect.width > rect.height * 1.25;
+    const cols = isWide
+      ? (cards.length <= 6 ? 3 : cards.length <= 8 ? 4 : 6)
+      : (cards.length <= 6 ? 3 : 4);
+    const rows = Math.ceil(cards.length / cols);
+    const gap = isWide ? 8 : 12;
+    const pad = isWide ? 14 : 24;
+    const maxByH = Math.floor((rect.height - pad - (rows - 1) * gap) / rows) * cols + (cols - 1) * gap;
+    const maxW = Math.max(180, Math.min(cols * 130, rect.width - 20, maxByH));
+    grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    grid.style.gap = gap + 'px';
+    grid.style.padding = isWide ? '6px 10px' : '14px';
+    grid.style.maxWidth = maxW + 'px';
+  }
   api.dots(L.pairs, 0);
   cards.forEach((ic, i) => { const c = h(`<button class="mcard" aria-label="карточка"><div class="in"><div class="f"></div><div class="b">${ic}</div></div></button>`); c.onclick = () => flip(c, ic); grid.appendChild(c); });
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(sizeGrid) : null;
+  if (ro) ro.observe(stage);
+  window.addEventListener('resize', sizeGrid);
+  requestAnimationFrame(sizeGrid);
   // показываем все карточки на 2 секунды, чтобы запомнить
   lock = true; later(() => grid.querySelectorAll('.mcard').forEach(c => c.classList.add('open')), 300);
   later(() => { grid.querySelectorAll('.mcard').forEach(c => c.classList.remove('open')); lock = false; api.say('Запомнил? Теперь найди пары!'); }, L.peekMs || 2600);
@@ -1464,7 +1485,7 @@ RUN.memory = (stage, L, api) => {
     }
   }
   api.onHint(() => { if (lock || !alive) return; lock = true; open = []; const all = grid.querySelectorAll('.mcard:not(.done)'); all.forEach(c => c.classList.add('open')); later(() => { all.forEach(c => c.classList.remove('open')); lock = false; }, 1000); api.say('Подсмотри одну секундочку!', { rate: RATE.hint }); });
-  return () => { alive = false; timers.forEach(clearTimeout); };
+  return () => { alive = false; timers.forEach(clearTimeout); if (ro) ro.disconnect(); window.removeEventListener('resize', sizeGrid); };
 };
 /* ---- NEURO: simon ---- */
 RUN.simon = (stage, L, api) => {
@@ -1604,6 +1625,19 @@ RUN.jigsaw = (stage, L, api) => {
   let placed = 0, sel = null, ps, alive = true, hintT = null;
   function calcSizes() {
     const rect = stage.getBoundingClientRect();
+    const isWide = rect.width > rect.height * 1.25;
+    wrap.classList.toggle('wide', isWide);
+    if (isWide) {
+      const B = Math.max(100, Math.min(rect.height - 20, rect.width * 0.46));
+      const pw = B / Cc, ph = B / R;
+      const trayW = Math.max(100, rect.width - B - 44);
+      const trayH = Math.max(80, rect.height - 20);
+      const colsT = Math.max(1, Math.ceil(Math.sqrt(N * (trayW / trayH))));
+      const rowsT = Math.max(1, Math.ceil(N / colsT));
+      const tpw = Math.max(28, Math.min(pw * 0.85, (trayW - 8 * (colsT - 1)) / colsT, ((trayH - 8 * (rowsT - 1)) / rowsT) * (pw / ph)));
+      const tph = tpw * (ph / pw);
+      return { B, pw, ph, tpw, tph };
+    }
     const trayRows = N <= 4 ? 1 : 2;
     const avH = Math.max(80, rect.height - 40), avW = Math.max(120, rect.width - 24);
     // доска квадратная, поднос под ней
@@ -1684,9 +1718,11 @@ RUN.jigsaw = (stage, L, api) => {
   }
   api.dots(N, 0);
   api.onHint(() => { const g = wrap.querySelector('.ghost'); if (g) { g.style.opacity = .6; if (hintT) clearTimeout(hintT); hintT = setTimeout(() => { if (alive) g.style.opacity = L.ghost; }, 1500); } api.say('Смотри, какая картинка должна получиться!', { silent: true }); });
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(layout) : null;
+  if (ro) ro.observe(stage);
   window.addEventListener('resize', layout);
   requestAnimationFrame(build);
-  return () => { alive = false; if (hintT) clearTimeout(hintT); window.removeEventListener('resize', layout); };
+  return () => { alive = false; if (hintT) clearTimeout(hintT); if (ro) ro.disconnect(); window.removeEventListener('resize', layout); };
 };
 
 /* ---- PUZZLE: maze ---- */
@@ -1716,7 +1752,19 @@ RUN.maze = (stage, L, api) => {
   })();
   let pos = [0, 0], trail = [[0, 0]], steps = 0, S, cell, won = false;
   const imgs = {}; ['fox', 'kolobok'].forEach(k => { const im = new Image(); im.onload = draw; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(CH[k].svg); imgs[k] = im; });
-  function size() { const r = stage.getBoundingClientRect(); S = Math.min(r.width - 24, r.height - 210); S = Math.max(220, S); const dpr = window.devicePixelRatio || 1; cv.width = S * dpr; cv.height = S * dpr; cv.style.width = cv.style.height = S + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cell = S / n; draw(); }
+  function size() {
+    const r = stage.getBoundingClientRect();
+    const isWide = r.width > r.height * 1.25;
+    wrap.classList.toggle('wide', isWide);
+    S = isWide
+      ? Math.max(140, Math.min(460, Math.floor(Math.min(r.width - 190, r.height - 16))))
+      : Math.max(160, Math.min(460, Math.floor(Math.min(r.width - 24, r.height - 200))));
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = S * dpr; cv.height = S * dpr;
+    cv.style.width = cv.style.height = S + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cell = S / n; draw();
+  }
   function draw() {
     if (!cell) return; ctx.fillStyle = '#E9F7E4'; ctx.fillRect(0, 0, S, S);
     ctx.strokeStyle = 'rgba(242,169,0,.45)'; ctx.lineWidth = cell * .3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); trail.forEach(([x, y], i) => { const px = (x + .5) * cell, py = (y + .5) * cell; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke();
@@ -1755,6 +1803,8 @@ RUN.maze = (stage, L, api) => {
   cv.addEventListener('pointercancel', endDrag);
   cv.addEventListener('lostpointercapture', endDrag);
   const key = e => { const m = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 }[e.key]; if (m != null) { e.preventDefault(); move(m); } };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
+  if (ro) ro.observe(stage);
   window.addEventListener('keydown', key); window.addEventListener('resize', size);
   api.dots(1, 0); requestAnimationFrame(size);
   // подсказка: показываем правильный следующий шаг (BFS)
@@ -1765,7 +1815,7 @@ RUN.maze = (stage, L, api) => {
     draw(); ctx.fillStyle = 'rgba(122,108,240,.5)'; path.slice(0, 3).forEach(([x, y]) => { ctx.beginPath(); ctx.arc((x + .5) * cell, (y + .5) * cell, cell * .16, 0, 7); ctx.fill(); });
     api.say('Фиолетовые точки показывают дорогу!', { silent: true });
   });
-  return () => { window.removeEventListener('keydown', key); window.removeEventListener('resize', size); };
+  return () => { if (ro) ro.disconnect(); window.removeEventListener('keydown', key); window.removeEventListener('resize', size); };
 };
 
 /* ---- MATH runners (Ёжик) ---- */
@@ -2360,6 +2410,10 @@ if (!window.AndroidApp && 'serviceWorker' in navigator && (location.protocol ===
       .catch(() => {});
   });
 }
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 120);
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 320);
+});
 if (!profiles.length) go(profileEditorScreen, { firstRun: true });
 else if (needRest()) go(restScreen, () => go(home));
 else go(home);
