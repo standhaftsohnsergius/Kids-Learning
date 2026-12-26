@@ -470,8 +470,8 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 }
 .listen:active{transform:translateY(3px);box-shadow:0 2px 0 var(--cd)}
 .listen svg{width:20px;height:20px}
-.syl-word{display:flex;gap:4px}
-.syl-word span{border-bottom:5px solid var(--c);border-radius:0 0 40% 40%/0 0 20px 20px;padding:0 4px}
+.syl-word{display:inline-flex;gap:4px;align-items:baseline}
+.syl-word > span{border-bottom:4px solid var(--c);border-radius:0 0 12px 12px;padding:0 3px}
 
 /* intro letters */
 .letter-big{font-size:clamp(120px,36vw,220px);font-weight:900;color:var(--c);line-height:1;animation:pop .5s;text-shadow:0 6px 0 var(--cl)}
@@ -1414,4 +1414,115 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   .clap-word{min-height:40px;font-size:26px}
   .lmap-grid{grid-template-columns:repeat(11,minmax(0,1fr));gap:6px}
 }
+
+/* ===================== v1.12.0: Чтение — Этап 2 и Книжная полка ===================== */
+.la-sub{font-size:15px;font-weight:800;color:var(--ink2);text-align:center}
+.la-opts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;width:min(100%,460px)}
+.la-opts.four{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,380px)}
+.la-opt{
+  min-width:108px;min-height:66px;padding:10px 18px;
+  font-size:clamp(22px,5.5vw,30px);font-weight:900;border-radius:18px;
+  background:#fff;color:var(--ink);border:3px solid #D9CBFF;
+  box-shadow:0 5px 0 #D9CBFF, 0 8px 16px rgba(125,82,255,.10);
+}
+.la-opt.right{color:#fff}
+
+/* Правда или небылица */
+.tf-wrap{gap:18px}
+.tf-card{
+  width:min(100%,460px);padding:20px 18px;border-radius:26px;
+  background:linear-gradient(180deg,#FFFFFF 0%,#FAF7FF 100%);
+  border:3px solid #E2D9FF;text-align:center;
+  box-shadow:0 10px 24px rgba(125,82,255,.12);
+}
+.tf-tip{font-size:12.5px;font-weight:800;color:#7C3AED;margin-bottom:10px}
+.tf-text{font-size:clamp(22px,5.6vw,32px);font-weight:900;color:var(--ink);line-height:1.45}
+.tf-btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,400px)}
+.tf-btn{
+  display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 10px;
+  border-radius:22px;color:#fff;font-size:18px;font-weight:900;
+  border:2px solid rgba(255,255,255,.35);
+  transition:transform .1s ease, box-shadow .1s ease;
+}
+.tf-btn span{font-size:32px;line-height:1}
+.tf-btn.yes{background:linear-gradient(180deg,#2BD6AB,#0E9F7B);box-shadow:0 6px 0 #0B7B60, 0 10px 20px rgba(14,159,123,.25)}
+.tf-btn.no{background:linear-gradient(180deg,#FF7E5F,#EB475B);box-shadow:0 6px 0 #B92B3D, 0 10px 20px rgba(235,71,91,.25)}
+.tf-btn:active{transform:translateY(4px)}
+
+/* Допиши фразу */
+.fp-card{
+  width:min(100%,460px);padding:16px;border-radius:22px;
+  background:#fff;border:3px solid #D9CBFF;text-align:center;
+  font-size:clamp(20px,5vw,28px);font-weight:900;color:var(--ink);line-height:1.5;
+  box-shadow:0 8px 18px rgba(125,82,255,.10);
+}
+.fp-blank{
+  display:inline-block;min-width:96px;padding:2px 12px;margin:0 4px;border-radius:12px;
+  background:#FFF8D6;border:3px dashed #F59E0B;color:#B45309;
+}
+.fp-blank.filled{background:#ECFDF5;border-style:solid;border-color:#10B981;color:#047857}
+
+/* Кликабельные слова */
+.rd-w{
+  display:inline-block;padding:1px 4px;margin:1px 0;border-radius:10px;
+  cursor:pointer;white-space:nowrap;
+  transition:background .12s ease, transform .12s ease;
+}
+.rd-w:hover,.rd-w:active{background:#EDE9FE}
+.rd-w.ping{background:#DDD6FE;transform:scale(1.06)}
+.tf-text .syl-word > span,.reader-text .syl-word > span,.fp-card .syl-word > span,.la-opt .syl-word > span{
+  border-bottom:none;border-radius:0;padding:0;
+}
+
+/* Книжная полка и читалка */
+.shelf-grid{
+  max-width:680px;margin:6px auto 14px;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;
+}
+.book-card{
+  position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;
+  background:#fff;border:3px solid #E2E8F0;border-radius:20px;padding:12px 12px 12px 18px;
+  overflow:hidden;box-shadow:0 6px 0 #DCE6F5, 0 10px 20px rgba(31,42,68,.08);
+  transition:transform .12s ease;
+}
+.book-card:active{transform:translateY(3px);box-shadow:0 3px 0 #DCE6F5}
+.book-card.done{border-color:#A7F3D0;background:linear-gradient(180deg,#FFFFFF 0%,#F0FDF8 100%)}
+.book-spine{position:absolute;left:0;top:0;bottom:0;width:10px;background:var(--bc,#7D52FF)}
+.book-cover{font-size:40px;text-align:center;padding:10px 0 6px;line-height:1.1}
+.book-meta{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.book-meta b{font-size:15.5px;font-weight:900;color:var(--ink);line-height:1.2}
+.book-meta small{font-size:12px;font-weight:700;color:var(--ink2)}
+.book-stars{font-size:12.5px;font-weight:900;color:#D97706;margin-top:2px}
+
+.syl-tog{font-size:12px;padding:6px 10px}
+.syl-tog.on{background:linear-gradient(180deg,#FFE978,#FFC416);border-color:#EAB308;color:#4A2E00;box-shadow:0 3px 0 #C78E00}
+.reader-scroll{display:flex;flex-direction:column;align-items:center}
+.reader-card{
+  width:min(100%,520px);margin:8px auto 14px;padding:22px 18px;border-radius:28px;
+  background:linear-gradient(180deg,#FFFDF9 0%,#FFF8EC 100%);
+  border:3px solid #F3E5CC;border-top:8px solid var(--bc,#7D52FF);text-align:center;
+  box-shadow:0 10px 26px rgba(92,64,20,.10);
+}
+.reader-pic{font-size:clamp(54px,13vw,74px);line-height:1.15;margin-bottom:14px}
+.reader-text{font-size:clamp(22px,5.6vw,30px);font-weight:900;color:var(--ink);line-height:1.55;margin-bottom:14px}
+.reader-hint{font-size:13px;font-weight:700;color:#8B6E47;margin-bottom:12px}
+.reader-acts{display:flex;justify-content:center}
+.reader-nav{display:flex;gap:10px;justify-content:center;width:min(100%,520px);margin:0 auto 12px;flex-wrap:wrap}
+.reader-nav .big-btn{flex:1;min-width:130px}
+.quiz-q{font-size:clamp(20px,5vw,26px);font-weight:900;color:var(--ink);margin-bottom:16px}
+.quiz-opts{display:flex;flex-direction:column;gap:10px;width:100%}
+.quiz-opt{width:100%;font-size:19px;padding:12px 16px}
+
+@media (orientation: landscape) and (max-height: 520px){
+  .tf-wrap{gap:10px}
+  .tf-card{padding:12px 14px}
+  .tf-btn{flex-direction:row;justify-content:center;padding:10px 14px}
+  .tf-btn span{font-size:24px}
+  .shelf-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .book-cover{font-size:30px;padding:4px 0}
+  .reader-card{padding:12px 16px;margin:4px auto 8px}
+  .reader-pic{font-size:40px;margin-bottom:6px}
+  .reader-text{font-size:20px;line-height:1.35;margin-bottom:8px}
+}
+
 

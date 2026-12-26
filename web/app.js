@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -909,7 +909,7 @@ function sectionScreen(sid) {
   }).join('');
 
   const readToolsHtml = (sid === 'read' && window.KBReading)
-    ? `<div class="read-tools"><button type="button" class="read-chip" id="openLMap">🔤 Карта букв (${KBReading.masteredCount(p)}/33)</button></div>`
+    ? `<button type="button" class="read-chip" id="openLMap">🔤 Карта букв (${KBReading.masteredCount(p)}/33)</button><button type="button" class="read-chip" id="openShelf">📖 Книги (${KBReading.booksDoneCount(p)}/${KBReading.BOOKS.length})</button>`
     : '';
   const modeSubHtml = `<div class="mode-sub">
       <span class="lvl-pill">Автомаршрут: <b>${skillLbl}</b></span>
@@ -998,6 +998,12 @@ function sectionScreen(sid) {
     $('#openLMap', el).onclick = () => {
       sfx.tap();
       go(() => KBReading.openLetterMap({ app, h, $, IC, go, backScreen: () => sectionScreen('read'), verFoot, speak, sfx, RATE, curProfile, setHero }));
+    };
+  }
+  if ($('#openShelf', el)) {
+    $('#openShelf', el).onclick = () => {
+      sfx.tap();
+      go(() => KBReading.openBookshelf({ app, h, $, IC, go, backScreen: () => sectionScreen('read'), verFoot, speak, sfx, RATE, settings, curProfile, saveProfiles, setHero, starStr }));
     };
   }
   const regen = () => {
