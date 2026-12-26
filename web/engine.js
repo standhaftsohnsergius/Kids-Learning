@@ -428,6 +428,72 @@
     { word: 'РАДУГА', syls: ['РА', 'ДУ', 'ГА'], pic: '🌈' },
     { word: 'БАНАНЫ', syls: ['БА', 'НА', 'НЫ'], pic: '🍌' }
   ];
+  const READ_LOOKALIKE = [
+    { word: 'КИТ', pic: '🐋', bad: ['КОТ', 'КРОТ', 'КИНО'] },
+    { word: 'КОТ', pic: '🐱', bad: ['КИТ', 'РОТ', 'КРОТ'] },
+    { word: 'ДОМ', pic: '🏠', bad: ['ДЫМ', 'СОМ', 'ТОМ'] },
+    { word: 'МЫШКА', pic: '🐭', bad: ['МИШКА', 'МИСКА', 'МОШКА'] },
+    { word: 'МИШКА', pic: '🐻', bad: ['МЫШКА', 'МИСКА', 'ШИШКА'] },
+    { word: 'КОЗА', pic: '🐐', bad: ['КОСА', 'РОЗА', 'ГРОЗА'] },
+    { word: 'РОЗА', pic: '🌹', bad: ['КОЗА', 'КОСА', 'ГРОЗА'] },
+    { word: 'ЛУК', pic: '🧅', bad: ['ЖУК', 'СУК', 'ЛУГ'] },
+    { word: 'ЖУК', pic: '🪲', bad: ['ЛУК', 'СУК', 'СТУК'] },
+    { word: 'МАК', pic: '🌺', bad: ['РАК', 'ЛАК', 'БАК'] },
+    { word: 'ШАР', pic: '🎈', bad: ['ЖАР', 'ПАР', 'ДАР'] },
+    { word: 'ЛИСА', pic: '🦊', bad: ['ЛЕС', 'ЛИСТ', 'ЛИПА'] },
+    { word: 'СЫР', pic: '🧀', bad: ['СЫН', 'СОР', 'МИР'] },
+    { word: 'СОК', pic: '🧃', bad: ['СОН', 'СОМ', 'БОК'] },
+    { word: 'ВОЛК', pic: '🐺', bad: ['ПОЛК', 'ТОЛК', 'ШЁЛК'] },
+    { word: 'УТКА', pic: '🦆', bad: ['ШУТКА', 'УЛИТКА', 'БУДКА'] }
+  ];
+  const READ_TRUEFALSE = [
+    // Правда (12)
+    { text: 'КОТ ПЬЁТ МОЛОКО.', isTrue: true, pic: '🐱🥛' },
+    { text: 'РЫБА ПЛАВАЕТ В ВОДЕ.', isTrue: true, pic: '🐟🌊' },
+    { text: 'СОЛНЦЕ СВЕТИТ ДНЁМ.', isTrue: true, pic: '☀️' },
+    { text: 'ЗИМОЙ ИДЁТ СНЕГ.', isTrue: true, pic: '❄️⛄' },
+    { text: 'ПТИЦЫ ЛЕТАЮТ В НЕБЕ.', isTrue: true, pic: '🐦☁️' },
+    { text: 'У КОРОВЫ ЕСТЬ РОГА.', isTrue: true, pic: '🐄' },
+    { text: 'ЗАЯЦ ЛЮБИТ МОРКОВКУ.', isTrue: true, pic: '🐰🥕' },
+    { text: 'ЛЕТОМ ТЕПЛО И ЗЕЛЕНО.', isTrue: true, pic: '🌻🌳' },
+    { text: 'ЛУНА ВИДНА НОЧЬЮ.', isTrue: true, pic: '🌙✨' },
+    { text: 'СЛОН БОЛЬШОЙ И СИЛЬНЫЙ.', isTrue: true, pic: '🐘' },
+    { text: 'МЕДВЕДЬ ЛЮБИТ МЁД.', isTrue: true, pic: '🐻🍯' },
+    { text: 'ТРАВА РАСТЁТ НА ПОЛЯНЕ.', isTrue: true, pic: '🌿' },
+    // Небылицы (12)
+    { text: 'РЫБА ЕДЕТ НА МАШИНЕ.', isTrue: false, pic: '🐟🚗' },
+    { text: 'КОТ ЛЕТАЕТ НА ЛУНУ.', isTrue: false, pic: '🐱🚀' },
+    { text: 'СУП ЕДЯТ ВИЛКОЙ.', isTrue: false, pic: '🍲' },
+    { text: 'АРБУЗ РАСТЁТ НА ЁЛКЕ.', isTrue: false, pic: '🍉🌲' },
+    { text: 'СОБАКА СПИТ В ЧАЙНИКЕ.', isTrue: false, pic: '🐶🫖' },
+    { text: 'СЛОН ПОМЕЩАЕТСЯ В КАРМАН.', isTrue: false, pic: '🐘' },
+    { text: 'ЗИМОЙ ЦВЕТУТ ТЮЛЬПАНЫ.', isTrue: false, pic: '❄️🌷' },
+    { text: 'ЛЯГУШКА ГОВОРИТ ГАВ-ГАВ.', isTrue: false, pic: '🐸' },
+    { text: 'ХЛЕБ РАСТЁТ НА ЯБЛОНЕ.', isTrue: false, pic: '🍞🌳' },
+    { text: 'МЫШЬ ГОНИТСЯ ЗА КОТОМ.', isTrue: false, pic: '🐭🐱' },
+    { text: 'НОЧЬЮ СВЕТИТ ГОРЯЧЕЕ СОЛНЦЕ.', isTrue: false, pic: '🌙☀️' },
+    { text: 'КОРОВА ПОЁТ, КАК СОЛОВЕЙ.', isTrue: false, pic: '🐄🎵' }
+  ];
+  const READ_FILLPHRASE = [
+    { before: 'НА НЕБЕ СВЕТИТ', ans: 'ЛУНА', after: '', bad: ['КАША', 'ШУБА', 'СТОЛ'], pic: '🌙' },
+    { before: 'КОТ ЛЮБИТ', ans: 'МОЛОКО', after: '', bad: ['МОЛОТОК', 'САПОГ', 'КАМЕНЬ'], pic: '🐱' },
+    { before: 'ЗИМОЙ ПАДАЕТ', ans: 'СНЕГ', after: '', bad: ['АРБУЗ', 'СОК', 'МЯЧ'], pic: '❄️' },
+    { before: 'В ЛЕСУ РАСТУТ', ans: 'ГРИБЫ', after: '', bad: ['ЛОЖКИ', 'НОСКИ', 'ЧАСЫ'], pic: '🍄' },
+    { before: 'РЫБА ЖИВЁТ В', ans: 'ВОДЕ', after: '', bad: ['ШКАФУ', 'ШАПКЕ', 'СУПЕ'], pic: '🐟' },
+    { before: 'ЗАЙКА ГРЫЗЁТ', ans: 'МОРКОВКУ', after: '', bad: ['КНИЖКУ', 'ПОДУШКУ', 'ТАПКУ'], pic: '🐰' },
+    { before: 'ПТИЦА ВЬЁТ', ans: 'ГНЕЗДО', after: '', bad: ['ВЕДРО', 'КОЛЕСО', 'ПИРОГ'], pic: '🐦' },
+    { before: 'МЕДВЕДЬ СПИТ В', ans: 'БЕРЛОГЕ', after: '', bad: ['ТАРЕЛКЕ', 'КОРОБКЕ', 'ЛОДКЕ'], pic: '🐻' },
+    { before: 'МЫ МОЕМ РУКИ', ans: 'МЫЛОМ', after: '', bad: ['МЁДОМ', 'СУПОМ', 'КРАСКОЙ'], pic: '🧼' },
+    { before: 'УТРОМ ПОЁТ', ans: 'ПЕТУХ', after: '', bad: ['КИТ', 'КРОТ', 'РАК'], pic: '🐓' },
+    { before: 'ДЕТИ ИГРАЮТ В', ans: 'МЯЧ', after: '', bad: ['ШКАФ', 'МОСТ', 'ДОЖДЬ'], pic: '⚽' },
+    { before: 'ЛИСА ЖИВЁТ В', ans: 'НОРЕ', after: '', bad: ['НЕБЕ', 'ЧАШКЕ', 'РЕКЕ'], pic: '🦊' },
+    { before: 'НА ДЕРЕВЕ ПОСПЕЛО', ans: 'ЯБЛОКО', after: '', bad: ['КОЛЕСО', 'ОДЕЯЛО', 'ОКНО'], pic: '🍎' },
+    { before: 'В ДОЖДЬ МЫ БЕРЁМ', ans: 'ЗОНТ', after: '', bad: ['ТОРТ', 'СЫР', 'ШАРФ'], pic: '☂️' },
+    { before: 'ЧАЙ НАЛИВАЮТ В', ans: 'ЧАШКУ', after: '', bad: ['ШАПКУ', 'ЛОДКУ', 'СУМКУ'], pic: '🍵' },
+    { before: 'РАКЕТА ЛЕТИТ К', ans: 'ЗВЁЗДАМ', after: '', bad: ['ЛУЖАМ', 'ПАРТАМ', 'ТУФЛЯМ'], pic: '🚀' },
+    { before: 'ЁЖИК СОБИРАЕТ', ans: 'ЛИСТЬЯ', after: '', bad: ['КАСТРЮЛИ', 'ЛАМПЫ', 'ЗОНТЫ'], pic: '🦔' },
+    { before: 'ЛЕТОМ ЯРКО СВЕТИТ', ans: 'СОЛНЦЕ', after: '', bad: ['МЫЛО', 'ВЕДРО', 'СТЕНА'], pic: '☀️' }
+  ];
   const READ_BUILD_2 = [['МА', 'МА', '👩'], ['ЛУ', 'НА', '🌙'], ['РЫ', 'БА', '🐟'], ['СО', 'ВА', '🦉'], ['КО', 'ЗА', '🐐'], ['ШУ', 'БА', '🧥'], ['ВО', 'ДА', '💧'], ['ГО', 'РА', '⛰️'], ['РО', 'ЗА', '🌹'], ['ЛИ', 'СА', '🦊'], ['КА', 'ША', '🥣'], ['ТУ', 'ЧА', '☁️']];
   const READ_BUILD_3 = [['КО', 'РО', 'ВА', '🐄'], ['МА', 'ШИ', 'НА', '🚗'], ['СО', 'БА', 'КА', '🐕'], ['РА', 'КЕ', 'ТА', '🚀'], ['БА', 'НА', 'НЫ', '🍌'], ['ДО', 'РО', 'ГА', '🛣️'], ['МО', 'ЛО', 'КО', '🥛'], ['РА', 'ДУ', 'ГА', '🌈']];
   const READ_WORDPIC_1 = [['КОТ', '🐱', ['🐶', '🐟']], ['ДОМ', '🏠', ['🌳', '🚗']], ['СОК', '🧃', ['🍞', '⚽']], ['ЛЕС', '🌲', ['🌊', '🏠']], ['МАК', '🌺', ['🍄', '🐝']], ['СЫР', '🧀', ['🍎', '🥕']], ['МЯЧ', '⚽', ['🚗', '📚']], ['ЖУК', '🪲', ['🦋', '🐟']], ['СУП', '🍲', ['🍦', '🍪']], ['НОС', '👃', ['👂', '👀']]];
@@ -541,8 +607,8 @@
 
     if (sid === 'read') {
       const types = tier === 0 ? ['letters', 'first', 'fusion', 'clapsyll']
-        : tier === 1 ? ['fusion', 'syll', 'clapsyll', 'missing', 'build', 'wordpic', 'first']
-          : ['missing', 'build', 'wordpic', 'clapsyll', 'syll', 'first'];
+        : tier === 1 ? ['fusion', 'syll', 'clapsyll', 'missing', 'build', 'wordpic', 'lookalike', 'truefalse']
+          : ['lookalike', 'truefalse', 'fillphrase', 'missing', 'build', 'wordpic', 'clapsyll'];
       const type = preferredType === 'letters' ? 'letters' : chooseType(types);
       const lStats = (opts && opts.profile && opts.profile.letterStats) || {};
       const letterPriority = ch => {
@@ -552,6 +618,41 @@
         if (s.ok >= 2 && s.ok >= s.bad * 2) return 3; // mastered
         return 2; // learning
       };
+
+      if (type === 'lookalike') {
+        const count = tier === 2 ? 6 : 5;
+        const badCnt = tier === 2 ? 3 : 2;
+        const items = seededShuffle(READ_LOOKALIKE, rng).slice(0, count).map(it => ({
+          word: it.word, pic: it.pic, bad: seededShuffle(it.bad, rng).slice(0, badCnt)
+        }));
+        return Object.assign(base, {
+          t: 'Ловушка для глаз', s: `${count} слов · читай до конца`, type: 'lookalike', items,
+          hint: 'Не торопись! Дочитай каждую букву слова до конца.'
+        });
+      }
+      if (type === 'truefalse') {
+        const count = tier === 2 ? 6 : 4;
+        const half = Math.floor(count / 2);
+        const trues = seededShuffle(READ_TRUEFALSE.filter(x => x.isTrue), rng).slice(0, half);
+        const falses = seededShuffle(READ_TRUEFALSE.filter(x => !x.isTrue), rng).slice(0, count - half);
+        const items = seededShuffle([...trues, ...falses], rng);
+        return Object.assign(base, {
+          t: 'Правда или небылица?', s: `${count} фраз · читай сам`, type: 'truefalse', items,
+          hint: 'Прочитай предложение. Так бывает на самом деле или это шутка?'
+        });
+      }
+      if (type === 'fillphrase') {
+        const count = tier === 2 ? 5 : 4;
+        const badCnt = tier === 2 ? 3 : 2;
+        const items = seededShuffle(READ_FILLPHRASE, rng).slice(0, count).map(it => ({
+          before: it.before, ans: it.ans, after: it.after, pic: it.pic,
+          bad: seededShuffle(it.bad, rng).slice(0, badCnt)
+        }));
+        return Object.assign(base, {
+          t: 'Допиши фразу', s: `${count} предложений`, type: 'fillphrase', items,
+          hint: 'Выбери слово, которое подходит по смыслу!'
+        });
+      }
 
       if (type === 'letters') {
         const maxStage = tier === 0 ? 3 : tier === 1 ? 5 : READ_LETTERS.length;
@@ -864,8 +965,8 @@
     },
     read: {
       0: ['letters', 'first', 'fusion', 'clapsyll'],
-      1: ['fusion', 'syll', 'clapsyll', 'missing', 'build', 'wordpic', 'first'],
-      2: ['missing', 'build', 'wordpic', 'clapsyll', 'syll', 'first']
+      1: ['fusion', 'syll', 'clapsyll', 'missing', 'build', 'wordpic', 'lookalike', 'truefalse'],
+      2: ['lookalike', 'truefalse', 'fillphrase', 'missing', 'build', 'wordpic', 'clapsyll']
     },
     puzzle: {
       0: ['jigsaw', 'shadow', 'pattern'],

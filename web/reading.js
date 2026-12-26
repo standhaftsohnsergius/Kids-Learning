@@ -571,6 +571,486 @@
       render();
       return () => { alive = false; };
     };
+
+    /* ---- 4. ЛОВУШКА ДЛЯ ГЛАЗ (похожие слова, Этап 2) ---- */
+    RUN.lookalike = (stage, L, api) => {
+      const items = L.items || [];
+      let k = 0, alive = true, busy = false;
+      const wrap = h('<div class="center la-wrap"></div>');
+      stage.appendChild(wrap);
+
+      function render() {
+        busy = false;
+        const p = curProfile();
+        const it = items[k]; // { word, pic, bad }
+        const opts = shuffle([it.word, ...(it.bad || [])]);
+        api.dots(items.length, k);
+        wrap.innerHTML = `
+          <div class="display">${it.pic}</div>
+          <div class="la-sub">Дочитай каждое слово до конца!</div>
+          <div class="la-opts ${opts.length >= 4 ? 'four' : ''}">
+            ${opts.map((w, i) => `<button type="button" class="opt la-opt" data-i="${i}" data-w="${escHtml(w)}">${formatWordHtml(w, p, settings)}</button>`).join('')}
+          </div>
+        `;
+        // НЕ озвучиваем правильное слово заранее — ребёнок читает глазами сам!
+        api.say('Найди слово, которое подходит к картинке!', { speak: 'Прочитай слово и найди картинку' });
+        wrap.querySelectorAll('.la-opt').forEach(b => b.onclick = async () => {
+          if (busy) return;
+          const w = b.dataset.w;
+          if (w === it.word) {
+            busy = true;
+            b.classList.add('right');
+            await api.good(`Точно! Это «${it.word}»!`, { speak: `${it.word.toLowerCase()}! Молодец!`, rate: RATE.talk });
+            if (!alive) return;
+            await sleep(settings.voice ? 340 : 800);
+            if (!alive) return;
+            k++;
+            if (k < items.length) render();
+            else { api.dots(items.length, items.length); api.done(0); }
+          } else {
+            b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+            api.bad(`Это «${w.toLowerCase()}», посмотри на все буквы!`, { speak: w.toLowerCase(), rate: RATE.listen });
+          }
+        });
+      }
+
+      api.onHint(() => {
+        const it = items[k];
+        if (!it) return;
+        const right = [...wrap.querySelectorAll('.la-opt')].find(x => x.dataset.w === it.word);
+        if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
+        api.say(`Подсказка: слушай слово «${it.word.toLowerCase()}»`, { speak: it.word.toLowerCase(), rate: RATE.hint });
+      });
+
+      render();
+      return () => { alive = false; };
+    };
+
+    /* ---- 5. ПРАВДА ИЛИ НЕБЫЛИЦА? (Этап 2) ---- */
+    RUN.truefalse = (stage, L, api) => {
+      const items = L.items || [];
+      let k = 0, alive = true, busy = false;
+      const wrap = h('<div class="center tf-wrap"></div>');
+      stage.appendChild(wrap);
+
+      function clickableSentence(text) {
+        const p = curProfile();
+        return String(text).split(/(\s+)/).map(tok => {
+          if (!tok || /^\s+$/.test(tok)) return tok;
+          const clean = tok.replace(/[.,!?;:«»"']/g, '');
+          return `<span class="rd-w" data-w="${escHtml(clean)}">${formatWordHtml(tok, p, settings)}</span>`;
+        }).join('');
+      }
+
+      function render() {
+        busy = false;
+        const it = items[k]; // { text, isTrue, pic }
+        api.dots(items.length, k);
+        wrap.innerHTML = `
+          <div class="tf-card">
+            <div class="tf-tip">Нажми на трудное слово — Совушка подскажет</div>
+            <div class="tf-text">${clickableSentence(it.text)}</div>
+          </div>
+          <div class="tf-btns">
+            <button type="button" class="tf-btn yes" data-v="1"><span>👍</span><b>Правда!</b></button>
+            <button type="button" class="tf-btn no" data-v="0"><span>😂</span><b>Небылица!</b></button>
+          </div>
+        `;
+        api.say('Прочитай сам: это правда или шутка?', { silent: true });
+        wrap.querySelectorAll('.rd-w').forEach(sp => sp.onclick = () => {
+          sp.classList.remove('ping'); void sp.offsetWidth; sp.classList.add('ping');
+          speak(sp.dataset.w.toLowerCase(), RATE.listen);
+        });
+        wrap.querySelectorAll('.tf-btn').forEach(b => b.onclick = async () => {
+          if (busy) return;
+          const pickedTrue = b.dataset.v === '1';
+          if (pickedTrue === !!it.isTrue) {
+            busy = true;
+            b.classList.add('right');
+            const msg = it.isTrue ? `Верно! ${it.pic} Так бывает!` : `Ха-ха, точно! ${it.pic} Это шутка!`;
+            await api.good(msg, { speak: it.isTrue ? 'Правильно! Молодец!' : 'Супер! Это небылица!' });
+            if (!alive) return;
+            await sleep(settings.voice ? 360 : 880);
+            if (!alive) return;
+            k++;
+            if (k < items.length) render();
+            else { api.dots(items.length, items.length); api.done(0); }
+          } else {
+            b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+            api.bad('Перечитай предложение — так бывает на самом деле?', { speak: 'Почти! Попробуй ещё.' });
+          }
+        });
+      }
+
+      api.onHint(() => {
+        const it = items[k];
+        if (!it) return;
+        api.say(it.text, { speak: it.text, rate: RATE.hint });
+      });
+
+      render();
+      return () => { alive = false; };
+    };
+
+    /* ---- 6. ДОПИШИ ФРАЗУ (Этап 2) ---- */
+    RUN.fillphrase = (stage, L, api) => {
+      const items = L.items || [];
+      let k = 0, alive = true, busy = false;
+      const wrap = h('<div class="center fp-wrap"></div>');
+      stage.appendChild(wrap);
+
+      function render() {
+        busy = false;
+        const p = curProfile();
+        const it = items[k]; // { before, ans, after, bad, pic }
+        const opts = shuffle([it.ans, ...(it.bad || [])]);
+        api.dots(items.length, k);
+        wrap.innerHTML = `
+          <div class="display">${it.pic || '💬'}</div>
+          <div class="fp-card">
+            ${it.before ? formatWordHtml(it.before, p, settings) + ' ' : ''}<span class="fp-blank" id="fpBlank">___</span>${it.after ? ' ' + formatWordHtml(it.after, p, settings) : ''}
+          </div>
+          <div class="la-opts ${opts.length >= 4 ? 'four' : ''}">
+            ${opts.map((w, i) => `<button type="button" class="opt la-opt" data-i="${i}" data-w="${escHtml(w)}">${formatWordHtml(w, p, settings)}</button>`).join('')}
+          </div>
+        `;
+        api.say('Выбери слово, которое подходит по смыслу!', { silent: true });
+        wrap.querySelectorAll('.la-opt').forEach(b => b.onclick = async () => {
+          if (busy) return;
+          const w = b.dataset.w;
+          if (w === it.ans) {
+            busy = true;
+            b.classList.add('right');
+            const blank = wrap.querySelector('#fpBlank');
+            blank.innerHTML = formatWordHtml(it.ans, p, settings);
+            blank.classList.add('filled');
+            const full = [it.before, it.ans, it.after].filter(Boolean).join(' ');
+            await api.good(full, { speak: full, rate: RATE.talk });
+            if (!alive) return;
+            await sleep(settings.voice ? 360 : 900);
+            if (!alive) return;
+            k++;
+            if (k < items.length) render();
+            else { api.dots(items.length, items.length); api.done(0); }
+          } else {
+            b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+            api.bad('Не подходит по смыслу. Попробуй другое слово!', { speak: 'Почти! Попробуй ещё.' });
+          }
+        });
+      }
+
+      api.onHint(() => {
+        const it = items[k];
+        if (!it) return;
+        const right = [...wrap.querySelectorAll('.la-opt')].find(x => x.dataset.w === it.ans);
+        if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
+        const full = [it.before, it.ans, it.after].filter(Boolean).join(' ');
+        api.say('Подсказка: слушай фразу!', { speak: full, rate: RATE.hint });
+      });
+
+      render();
+      return () => { alive = false; };
+    };
+  }
+
+  /* ---------- «Книжная полка Колобка» — 6 мини-сказок ---------- */
+  const BOOKS = [
+    {
+      id: 'kolobok_hedgie',
+      title: 'Колобок и ёжик',
+      age: '5–6',
+      cover: '🟡🦔',
+      color: '#FFB703',
+      pages: [
+        { pic: '🟡🌲', text: 'КОЛОБОК КАТИЛСЯ ПО ЛЕСУ.' },
+        { pic: '🦔🍎', text: 'НА ТРОПИНКЕ СИДЕЛ ЁЖИК. ОН НЁС ЯБЛОКО.' },
+        { pic: '😄🤝', text: 'КОЛОБОК ПОМОГ ДРУГУ ДОЙТИ ДО ДОМА.' },
+        { pic: '🍵🍪', text: 'ДОМА ОНИ ПИЛИ ТЁПЛЫЙ ЧАЙ С ПИРОГОМ.' }
+      ],
+      quiz: [
+        { q: 'Кого встретил Колобок в лесу?', opts: ['Ёжика', 'Льва', 'Акулу'], ans: 0 },
+        { q: 'Что нёс ёжик?', opts: ['Мячик', 'Яблоко', 'Зонтик'], ans: 1 }
+      ]
+    },
+    {
+      id: 'cat_milk',
+      title: 'Кот и молоко',
+      age: '5–6',
+      cover: '🐱🥛',
+      color: '#60A5FA',
+      pages: [
+        { pic: '🐱🏠', text: 'ПУШИСТЫЙ КОТ ЖИЛ В ТЁПЛОМ ДОМЕ.' },
+        { pic: '🥣🥛', text: 'УТРОМ ЕМУ НАЛИЛИ МИСКУ МОЛОКА.' },
+        { pic: '😋✨', text: 'КОТ ВЫПИЛ ВСЁ И СКАЗАЛ: МУР-МУР!' },
+        { pic: '😴☀️', text: 'ПОТОМ ОН СЛАДКО УСНУЛ НА СОЛНЫШКЕ.' }
+      ],
+      quiz: [
+        { q: 'Что выпил кот утром?', opts: ['Сок', 'Молоко', 'Суп'], ans: 1 },
+        { q: 'Где уснул кот?', opts: ['На солнышке', 'В речке', 'На дереве'], ans: 0 }
+      ]
+    },
+    {
+      id: 'bunny_carrot',
+      title: 'Зайка и морковка',
+      age: '5–6',
+      cover: '🐰🥕',
+      color: '#FF6B35',
+      pages: [
+        { pic: '🐰🌱', text: 'ЗАЙКА ПОСАДИЛ СЕМЕЧКО НА ГРЯДКЕ.' },
+        { pic: '🚿💧', text: 'КАЖДЫЙ ДЕНЬ ОН ПОЛИВАЛ ЕГО ВОДОЙ.' },
+        { pic: '☀️🌿', text: 'СОЛНЫШКО ГРЕЛО, И ВЫРОСЛА БОТВА.' },
+        { pic: '🥕😲', text: 'ЗАЙКА ПОТЯНУЛ И ВЫТАЩИЛ БОЛЬШУЮ МОРКОВЬ.' },
+        { pic: '🐰🐻', text: 'ОН УГОСТИЛ СВОЕГО ДРУГА МИШУТКУ.' }
+      ],
+      quiz: [
+        { q: 'Что выросло на грядке у Зайки?', opts: ['Тыква', 'Морковь', 'Банан'], ans: 1 },
+        { q: 'Кого угостил Зайка?', opts: ['Мишутку', 'Тигра', 'Кита'], ans: 0 }
+      ]
+    },
+    {
+      id: 'rocket_flight',
+      title: 'Полёт на ракете',
+      age: '7–8',
+      cover: '🚀🌙',
+      color: '#7D52FF',
+      pages: [
+        { pic: '🛠️🚀', text: 'РЕБЯТА СОБРАЛИ БОЛЬШУЮ КРАСНУЮ РАКЕТУ.' },
+        { pic: '🔢🔥', text: 'ТРИ, ДВА, ОДИН — ПУСК! РАКЕТА ВЗЛЕТЕЛА В НЕБО.' },
+        { pic: '☁️✨', text: 'ОНА ПРОЛЕТЕЛА СКВОЗЬ ОБЛАКА К ЯРКИМ ЗВЁЗДАМ.' },
+        { pic: '🌙🚩', text: 'НА ЛУНЕ ДРУЗЬЯ ПОСТАВИЛИ СВОЙ ФЛАГ.' },
+        { pic: '🌍🏡', text: 'А ПОТОМ ВЕРНУЛИСЬ ДОМОЙ НА ЗЕМЛЮ.' }
+      ],
+      quiz: [
+        { q: 'Какого цвета была ракета?', opts: ['Зелёной', 'Красной', 'Жёлтой'], ans: 1 },
+        { q: 'Что друзья поставили на Луне?', opts: ['Палатку', 'Стол', 'Флаг'], ans: 2 }
+      ]
+    },
+    {
+      id: 'fox_detective',
+      title: 'Лисичка-сыщик',
+      age: '7–8',
+      cover: '🦊🔍',
+      color: '#F59E0B',
+      pages: [
+        { pic: '🦊❓', text: 'ОДНАЖДЫ В ЛЕСУ ПРОПАЛА КОРЗИНКА С ЯГОДАМИ.' },
+        { pic: '🐾👀', text: 'ЛИСИЧКА ВЗЯЛА ЛУПУ И НАШЛА МАЛЕНЬКИЕ СЛЕДЫ.' },
+        { pic: '🌳🐦', text: 'СЛЕДЫ ВЕЛИ К СТАРОМУ ДУБУ НА ПОЛЯНЕ.' },
+        { pic: '🐿️🍓', text: 'ПОД ДУБОМ СИДЕЛА БЕЛКА И ЩИПАЛА МАЛИНУ.' },
+        { pic: '😅🧺', text: 'ОНА ПЕРЕПУТАЛА КОРЗИНКУ И ПОПРОСИЛА ПРОЩЕНИЯ.' },
+        { pic: '🎉🍓', text: 'ВСЕ ВМЕСТЕ УСТРОИЛИ ЯГОДНЫЙ ПРАЗДНИК!' }
+      ],
+      quiz: [
+        { q: 'Что искала Лисичка?', opts: ['Шляпу', 'Корзинку с ягодами', 'Книгу'], ans: 1 },
+        { q: 'Кто перепутал корзинку?', opts: ['Белка', 'Волк', 'Ёжик'], ans: 0 }
+      ]
+    },
+    {
+      id: 'owl_secret',
+      title: 'Секрет Совушки',
+      age: '7–8',
+      cover: '🦉📚',
+      color: '#10B981',
+      pages: [
+        { pic: '🦉🌙', text: 'СОВУШКА ОЧЕНЬ ЛЮБИЛА ЧИТАТЬ КНИГИ ВЕЧЕРОМ.' },
+        { pic: '✨📖', text: 'КАЖДАЯ СТРАНИЦА ОТКРЫВАЛА НОВЫЙ МИР.' },
+        { pic: '🐻🐰', text: 'ДРУЗЬЯ СПРОСИЛИ: ОТКУДА ТЫ СТОЛЬКО ЗНАЕШЬ?' },
+        { pic: '😊🔑', text: 'СОВУШКА УЛЫБНУЛАСЬ: СЕКРЕТ ПРОСТОЙ — Я ЧИТАЮ!' },
+        { pic: '📝⭐', text: 'С ТЕХ ПОР ЗВЕРИ ЧИТАЮТ СКАЗКИ КАЖДЫЙ ВЕЧЕР.' },
+        { pic: '🏆📚', text: 'КНИГА — ЛУЧШИЙ ДРУГ ДЛЯ КАЖДОГО РЕБЁНКА!' }
+      ],
+      quiz: [
+        { q: 'Когда Совушка любила читать?', opts: ['Вечером', 'На уроке', 'В воде'], ans: 0 },
+        { q: 'В чём был секрет Совушки?', opts: ['В магии', 'Она много читает', 'В конфетах'], ans: 1 }
+      ]
+    }
+  ];
+
+  function booksDoneCount(p) {
+    const br = (p && p.booksRead) || {};
+    return BOOKS.filter(b => (Number(br[b.id]) || 0) > 0).length;
+  }
+
+  function openBookshelf(ctx) {
+    const { app, h, $, IC, go, backScreen, verFoot, sfx, curProfile, setHero, starStr } = ctx;
+    const p = curProfile();
+    setHero('owl');
+    const br = (p && p.booksRead) || {};
+    const done = booksDoneCount(p);
+
+    const cards = BOOKS.map(b => {
+      const st = Number(br[b.id]) || 0;
+      return `<button type="button" class="book-card ${st > 0 ? 'done' : ''}" data-b="${b.id}" style="--bc:${b.color}">
+        <div class="book-spine" aria-hidden="true"></div>
+        <div class="book-cover">${b.cover}</div>
+        <div class="book-meta">
+          <span class="t-age ${b.age === p.ageGroup ? 'match' : ''}">${b.age} лет</span>
+          <b>${escHtml(b.title)}</b>
+          <small>${b.pages.length} стр. · 2 вопроса</small>
+          <span class="book-stars">${st > 0 ? starStr(st) : 'Новая книга'}</span>
+        </div>
+      </button>`;
+    }).join('');
+
+    const el = h(`<div class="screen shelf-screen" style="--c:var(--read);--cd:var(--read-d);--cl:var(--read-l);--fg:#fff">
+      <div class="top">
+        <button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
+        <h1>Книжная полка<small>Прочитано ${done} из ${BOOKS.length}</small></h1>
+        <div class="pill"><span class="st">📖</span>${done}/${BOOKS.length}</div>
+      </div>
+      <div class="scroll">
+        <div class="shelf-grid">${cards}</div>
+        ${verFoot()}
+      </div>
+    </div>`);
+    app.appendChild(el);
+    $('#bk', el).onclick = () => { sfx.tap(); go(backScreen); };
+    el.querySelectorAll('.book-card').forEach(btn => btn.onclick = () => {
+      const book = BOOKS.find(x => x.id === btn.dataset.b);
+      if (book) { sfx.tap(); go(() => openBookReader(book, ctx)); }
+    });
+  }
+
+  function openBookReader(book, ctx) {
+    const { app, h, $, IC, go, verFoot, speak, sfx, RATE, settings, curProfile, saveProfiles, setHero, starStr } = ctx;
+    const p = curProfile();
+    setHero('owl');
+    let pageIdx = 0; // 0..pages.length-1 reading, pages.length.. quiz, then done
+    let sylOn = isSyllableHighlightOn(p, settings);
+    let mistakes = 0;
+    let quizBusy = false;
+
+    const el = h(`<div class="screen reader-screen" style="--c:var(--read);--cd:var(--read-d);--cl:var(--read-l);--fg:#fff;--bc:${book.color}">
+      <div class="top">
+        <button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
+        <h1>${escHtml(book.title)}<small id="rdSub"></small></h1>
+        <button type="button" class="read-chip syl-tog ${sylOn ? 'on' : ''}" id="sylTog" aria-label="Слоги">МА·ША</button>
+      </div>
+      <div class="scroll reader-scroll" id="rdBody"></div>
+    </div>`);
+    app.appendChild(el);
+    $('#bk', el).onclick = () => { sfx.tap(); go(() => openBookshelf(ctx)); };
+    const sylBtn = $('#sylTog', el);
+    const body = $('#rdBody', el);
+    const sub = $('#rdSub', el);
+
+    function clickableText(txt) {
+      return String(txt).split(/(\s+)/).map(tok => {
+        if (!tok || /^\s+$/.test(tok)) return tok;
+        const clean = tok.replace(/[.,!?;:«»"']/g, '');
+        return `<span class="rd-w" data-w="${escHtml(clean)}">${formatWordHtml(tok, p, settings, sylOn)}</span>`;
+      }).join('');
+    }
+
+    function renderReadPage() {
+      const pg = book.pages[pageIdx];
+      sub.textContent = `Страница ${pageIdx + 1} из ${book.pages.length}`;
+      body.innerHTML = `
+        <div class="reader-card">
+          <div class="reader-pic">${pg.pic}</div>
+          <div class="reader-text">${clickableText(pg.text)}</div>
+          <div class="reader-hint">Нажми на любое слово, чтобы услышать его!</div>
+          <div class="reader-acts">
+            <button type="button" class="listen" id="rdReadAll">${IC.sound}Прочитать страницу</button>
+          </div>
+        </div>
+        <div class="reader-nav">
+          <button type="button" class="big-btn ghost" id="rdPrev" ${pageIdx === 0 ? 'disabled' : ''}>← Назад</button>
+          <button type="button" class="big-btn" id="rdNext">${pageIdx < book.pages.length - 1 ? 'Дальше →' : 'К вопросам! ❓'}</button>
+        </div>
+        ${verFoot()}
+      `;
+      body.querySelectorAll('.rd-w').forEach(sp => sp.onclick = () => {
+        sp.classList.remove('ping'); void sp.offsetWidth; sp.classList.add('ping');
+        speak(sp.dataset.w.toLowerCase(), RATE.listen);
+      });
+      $('#rdReadAll', body).onclick = () => speak(pg.text, RATE.listen);
+      $('#rdPrev', body).onclick = () => { if (pageIdx > 0) { sfx.tap(); pageIdx--; renderReadPage(); } };
+      $('#rdNext', body).onclick = () => {
+        sfx.tap();
+        pageIdx++;
+        if (pageIdx < book.pages.length) renderReadPage();
+        else renderQuiz(0);
+      };
+    }
+
+    function renderQuiz(qi) {
+      quizBusy = false;
+      const q = book.quiz[qi];
+      sub.textContent = `Вопрос ${qi + 1} из ${book.quiz.length}`;
+      body.innerHTML = `
+        <div class="reader-card quiz">
+          <div class="reader-pic">${book.cover}</div>
+          <div class="quiz-q">${escHtml(q.q)}</div>
+          <div class="quiz-opts">
+            ${q.opts.map((opt, idx) => `<button type="button" class="opt txt quiz-opt" data-i="${idx}">${escHtml(opt)}</button>`).join('')}
+          </div>
+        </div>
+      `;
+      speak(q.q, RATE.talk);
+      body.querySelectorAll('.quiz-opt').forEach(btn => btn.onclick = async () => {
+        if (quizBusy) return;
+        const idx = +btn.dataset.i;
+        if (idx === q.ans) {
+          quizBusy = true;
+          btn.classList.add('right');
+          sfx.ok();
+          speak('Молодец!', RATE.praise);
+          await new Promise(r => setTimeout(r, 650));
+          if (!el.isConnected) return;
+          if (qi + 1 < book.quiz.length) renderQuiz(qi + 1);
+          else finishBook();
+        } else {
+          mistakes++;
+          sfx.bad();
+          btn.classList.remove('wrong'); void btn.offsetWidth; btn.classList.add('wrong');
+          speak('Почти! Попробуй ещё.', RATE.talk);
+        }
+      });
+    }
+
+    function finishBook() {
+      const st = mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1;
+      if (!p.booksRead || typeof p.booksRead !== 'object') p.booksRead = {};
+      const prev = Number(p.booksRead[book.id]) || 0;
+      p.booksRead[book.id] = Math.max(prev, st);
+      const delta = Math.max(0, st - prev);
+      if (delta > 0) {
+        p.bankedStars = (Number(p.bankedStars) || 0) + delta;
+        if (global.KBModules && typeof global.KBModules.onLessonDone === 'function') {
+          global.KBModules.onLessonDone(p, { sid: 'read', type: 'book', stars: delta, mode: 'book' });
+        }
+      }
+      saveProfiles();
+      sfx.win();
+      sub.textContent = 'Книга прочитана!';
+      const note = delta > 0
+        ? `Получено +${delta} ★ ${settings.featRocket ? 'и топлива в ракету!' : 'в копилку!'}`
+        : 'Ты уже получил все звёзды за эту книжку — отличное повторение!';
+      body.innerHTML = `
+        <div class="reader-card done">
+          <div class="reader-pic">🏆 ${book.cover}</div>
+          <h2>Книжка прочитана!</h2>
+          <div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}">★</span>`).join('')}</div>
+          <p>${note}</p>
+          <div class="reader-nav">
+            <button type="button" class="big-btn ghost" id="rdReread">Перечитать</button>
+            <button type="button" class="big-btn" id="rdShelf">На полку 📚</button>
+          </div>
+        </div>
+      `;
+      speak('Молодец! Ты прочитал всю книжку!', RATE.praise);
+      $('#rdReread', body).onclick = () => { sfx.tap(); pageIdx = 0; mistakes = 0; renderReadPage(); };
+      $('#rdShelf', body).onclick = () => { sfx.tap(); go(() => openBookshelf(ctx)); };
+    }
+
+    sylBtn.onclick = () => {
+      sylOn = !sylOn;
+      sylBtn.classList.toggle('on', sylOn);
+      sfx.tap();
+      if (pageIdx < book.pages.length) renderReadPage();
+    };
+
+    renderReadPage();
   }
 
   /* ---------- Экран «Карта букв» (все 33 буквы) ---------- */
@@ -654,6 +1134,7 @@
     LETTER_TALE,
     VOWEL_SET,
     SIGN_SET,
+    BOOKS,
     letterKind,
     splitSyllables,
     isSyllableHighlightOn,
@@ -661,7 +1142,10 @@
     recordLetter,
     letterStatus,
     masteredCount,
+    booksDoneCount,
     registerRunners,
-    openLetterMap
+    openLetterMap,
+    openBookshelf,
+    openBookReader
   };
 })(window);
