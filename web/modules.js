@@ -406,10 +406,12 @@
     global.document.getElementById('app').appendChild(el);
     const body = el.querySelector('#rBody');
 
+    let launchResizeFn = null;
     function stopAnim() {
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
       if (countTimer) { clearInterval(countTimer); countTimer = null; }
       if (rAudio) { rAudio.stop(); rAudio = null; }
+      if (launchResizeFn) { global.removeEventListener('resize', launchResizeFn); launchResizeFn = null; }
     }
 
     function drawRocket(ctx, cx, cy, scale, t, flying) {
@@ -568,19 +570,22 @@
       const cntEl = body.querySelector('#rCount');
       const resEl = body.querySelector('#rResult');
 
-      let W = 320, H = 320;
+      let W = 320, H = 320, lastProg = 0, lastElapsed = 0;
       function size() {
+        if (!cv.isConnected || !cv.parentElement) return;
         const rect = cv.parentElement.getBoundingClientRect();
-        W = Math.max(260, Math.round(rect.width));
-        H = Math.max(270, Math.min(390, Math.round(rect.height || 320)));
+        W = Math.max(240, Math.round(rect.width));
+        H = Math.max(180, Math.min(390, Math.round(rect.height || 260)));
         const dpr = global.devicePixelRatio || 1;
         cv.width = W * dpr; cv.height = H * dpr;
         cv.style.width = W + 'px'; cv.style.height = H + 'px';
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawScene(0, 0);
+        drawScene(lastProg, lastElapsed);
       }
 
       function drawScene(prog, elapsed) {
+        lastProg = prog;
+        lastElapsed = elapsed;
         // prog in [0..targetLayerPos], max is ROCKET_LAYERS.length - 1
         const lFloat = Math.max(0, Math.min(ROCKET_LAYERS.length - 1, prog));
         const li = Math.floor(lFloat);
@@ -820,6 +825,9 @@
         };
       }
 
+      if (launchResizeFn) global.removeEventListener('resize', launchResizeFn);
+      launchResizeFn = () => { if (cv.isConnected && tab === 'launch') size(); };
+      global.addEventListener('resize', launchResizeFn);
       global.requestAnimationFrame(size);
     }
 

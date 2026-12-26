@@ -1090,3 +1090,77 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .transfer-box{margin-top:12px;padding-top:12px;border-top:1px solid #EDF2FA;display:flex;flex-direction:column;gap:8px}
 .t-row{display:flex;flex-wrap:wrap;gap:8px}
 .tr-text{width:100%;border:2px solid #DCE7F5;border-radius:12px;padding:8px 10px;font-family:monospace;font-size:12px;resize:vertical}
+
+/* ===================== v1.9.2: альбомная ориентация (телефоны и планшеты) ===================== */
+.jig.wide{flex-direction:row;align-items:center;justify-content:center;gap:14px;padding:8px 14px}
+.jig.wide .tray{flex:1;max-height:100%;overflow-y:auto;align-content:center}
+.maze-wrap.wide{flex-direction:row;align-items:center;justify-content:center;gap:18px;padding:8px 14px}
+
+@media (orientation: landscape) and (max-height: 520px){
+  .top{min-height:46px;padding:6px 12px;gap:8px}
+  .top .icon-btn{width:40px;height:40px}
+  .top h1{font-size:17px}
+  .top h1 small{font-size:11.5px}
+  .pill{padding:5px 10px;font-size:14px}
+
+  .guide{min-height:48px;padding:6px 12px calc(6px + var(--safe-b));align-items:center;gap:8px}
+  .guide .ch{width:44px;height:44px}
+  .guide .say{min-height:36px;padding:6px 10px;font-size:13.5px;border-radius:14px}
+  .guide .tools{flex-direction:row;gap:6px}
+  .guide .icon-btn{width:38px;height:38px}
+
+  .stage{margin:0 10px;border-radius:20px}
+  .center{gap:8px;padding:8px 12px}
+  .display{font-size:clamp(32px,9vh,52px)}
+  .display.small{font-size:clamp(22px,6.5vh,34px)}
+  .letter-big{font-size:clamp(60px,22vh,104px)}
+  .merge{font-size:clamp(52px,18vh,90px)}
+  .options{gap:10px}
+  .opt{min-width:72px;min-height:60px;padding:6px 12px;font-size:clamp(26px,7.5vh,38px);border-radius:16px}
+  .opt.txt{font-size:clamp(20px,6vh,30px)}
+  .listen{padding:7px 14px;font-size:14px}
+  .big-btn{padding:10px 20px;font-size:16px;border-radius:16px}
+
+  .cmp-box{min-height:66px;padding:8px;font-size:clamp(20px,6vh,28px)}
+  .cmp-mid{width:42px;height:42px;font-size:22px}
+  .cmp-opt{width:80px;min-height:60px;padding:6px 4px}
+  .cmp-opt span{font-size:26px}
+  .num-tile{width:48px;height:54px;font-size:24px}
+  .math-num-box{min-width:52px;height:52px;font-size:26px}
+  .ten-frame{grid-template-columns:repeat(5,minmax(32px,40px));gap:5px;padding:8px}
+  .slot{min-width:64px;height:60px;font-size:26px}
+  .ex-anim{font-size:44px}
+  .ex-steps{font-size:13.5px;line-height:1.25}
+  .ring{width:62px;height:62px}
+  .ring b{font-size:20px}
+  .score{font-size:15px;padding-top:4px}
+  .simon{width:min(44vw,210px,calc(100vh - 138px));gap:10px}
+  .pad{font-size:28px;border-radius:18px}
+  .holes{width:min(48vw,220px,calc(100vh - 138px));gap:8px;padding:6px}
+  .hole{font-size:clamp(24px,7vh,36px)}
+  .mirror{width:min(72vw,calc((100vh - 128px) * 1.65));padding:6px;gap:4px}
+  .tgt{width:70px;height:70px;margin:-35px 0 0 -35px;font-size:34px}
+  .arrows{grid-template-columns:repeat(3,48px);gap:5px}
+  .arrows button{height:48px;font-size:20px;border-radius:12px}
+
+  .rocket-stage{height:clamp(185px,56vh,250px)}
+  .rocket-tabs{padding:0 12px 6px}
+  .r-tab{padding:7px 10px;font-size:13px}
+  .sticker-wrap{flex-direction:row;align-items:stretch;gap:10px;padding:0 12px 10px}
+  .sticker-stage{flex:1.4;min-height:0;max-height:none}
+  .sticker-tray{flex:1;max-height:none;grid-template-columns:repeat(4,minmax(0,1fr));align-content:start}
+  .sticker-ctrl{flex-direction:column;justify-content:center}
+  .xylo-bar{max-height:110px}
+  .rh-drum{width:92px;height:92px;font-size:30px}
+  .rh-drum span{font-size:13px}
+
+  .sections{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+  .sec-card{min-height:132px}
+  .hero{padding:10px 14px;margin-bottom:10px}
+  .hero .ch{width:56px;height:56px}
+  .modal{padding:14px 18px;max-height:calc(100vh - 20px);overflow-y:auto;border-radius:22px}
+  .modal .ch{width:60px;height:60px;margin:0 auto 4px}
+  .modal h2{font-size:20px}
+  .modal p{font-size:13.5px;margin:4px 0 10px}
+  .big-stars{font-size:36px}
+}
