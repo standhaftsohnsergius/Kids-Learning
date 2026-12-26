@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -73,7 +73,7 @@ function makeProfile(name, avatar, ageGroup) {
     genProgress: {},
     genTrailSkill: {},
     bankedStars: 0,
-    genSeed: { motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1 },
+    genSeed: { motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1, musiclab: 1, world: 1 },
     skill: KBEngine.defaultSkill(ag),
     history: [],
     stats: { minutes: 0, sessions: 0, lessons: 0, endless: 0 }
@@ -109,7 +109,7 @@ function ensureProfiles() {
     p.genProgress = p.genProgress && typeof p.genProgress === 'object' ? p.genProgress : {};
     p.genTrailSkill = p.genTrailSkill && typeof p.genTrailSkill === 'object' ? p.genTrailSkill : {};
     p.bankedStars = Number(p.bankedStars) || 0;
-    p.genSeed = Object.assign({ motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1 }, p.genSeed || {});
+    p.genSeed = Object.assign({ motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1, musiclab: 1, world: 1 }, p.genSeed || {});
     p.skill = Object.assign(KBEngine.defaultSkill(p.ageGroup), p.skill || {});
     p.history = Array.isArray(p.history) ? p.history : [];
     p.stats = Object.assign({ minutes: 0, sessions: 0, lessons: 0, endless: 0 }, p.stats || {});
@@ -120,6 +120,19 @@ function ensureProfiles() {
   }
 }
 const curProfile = () => profiles.find(p => p.id === activeProfileId) || profiles[0] || null;
+function applyAgeGroupToProfile(p, newAge, resetSkillToAge) {
+  if (!p || !KBEngine.AGE_GROUPS[newAge]) return;
+  const gp = p.genProgress || {};
+  const earned = Object.values(gp).reduce((sum, v) => sum + (Number(v) || 0), 0);
+  p.bankedStars = (Number(p.bankedStars) || 0) + earned;
+  p.ageGroup = newAge;
+  p.genProgress = {};
+  p.genTrailSkill = {};
+  if (resetSkillToAge) p.skill = KBEngine.defaultSkill(newAge);
+  const allSids = ['motor', 'neuro', 'read', 'puzzle', 'math', 'musiclab', 'world'];
+  p.genSeed = Object.assign({ motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1, musiclab: 1, world: 1 }, p.genSeed || {});
+  allSids.forEach(s => { p.genSeed[s] = (Number(p.genSeed[s]) || 1) + 1; });
+}
 function deleteProfileById(id) {
   profiles = profiles.filter(pr => pr.id !== id);
   if (!profiles.length) {
@@ -760,7 +773,11 @@ function profileEditorScreen(opts = {}) {
     if (editing) {
       editing.name = finalName;
       editing.avatar = avatar;
-      editing.ageGroup = ageGroup;
+      if (editing.ageGroup !== ageGroup) {
+        applyAgeGroupToProfile(editing, ageGroup, true);
+      } else {
+        editing.ageGroup = ageGroup;
+      }
       saveProfiles();
       sfx.ok();
       if (opts.onDone) opts.onDone(); else go(parents);
@@ -1380,12 +1397,12 @@ RUN.build = (stage, L, api) => {
 /* ---- READ: word -> picture ---- */
 RUN.wordpic = (stage, L, api) => {
   const sylHtml = w => w.split(' ').map(x => `<span class="syl-word"><span>${x}</span></span>`).join(' ');
-  const tasks = shuffle(L.items).slice(0, 5).map(([w, pic, bad]) => ({ prompt: `Прочитай: ${w}`, speak: 'Прочитай слово и найди картинку', small: true, display: sylHtml(w), top: '', options: [{ html: pic, correct: true }, ...bad.map(b => ({ html: b }))], after: w.toLowerCase(), hint: 'Читай по буквам и слогам: ' + w }));
-  return choiceTasks(stage, api, tasks, { tol: 2 });
+  const tasks = shuffle(L.items).map(([w, pic, bad]) => ({ prompt: `Прочитай: ${w}`, speak: 'Прочитай слово и найди картинку', small: true, display: sylHtml(w), top: '', options: [{ html: pic, correct: true }, ...bad.map(b => ({ html: b }))], after: w.toLowerCase(), hint: 'Читай по буквам и слогам: ' + w }));
+  return choiceTasks(stage, api, tasks);
 };
 /* ---- READ: first sound ---- */
 RUN.first = (stage, L, api) => {
-  const tasks = shuffle(L.items).slice(0, 5).map(([w, pic, l, bad]) => ({ prompt: `С какой буквы начинается слово «${w.toLowerCase()}»?`, display: pic, top: listenBtn('Слово'), listen: w.toLowerCase(), options: [{ html: l, correct: true }, ...bad.map(b => ({ html: b }))], after: `${w.toLowerCase()} начинается на ${l.toLowerCase()}` }));
+  const tasks = shuffle(L.items).map(([w, pic, l, bad]) => ({ prompt: `С какой буквы начинается слово «${w.toLowerCase()}»?`, display: pic, top: listenBtn('Слово'), listen: w.toLowerCase(), options: [{ html: l, correct: true }, ...bad.map(b => ({ html: b }))], after: `${w.toLowerCase()} начинается на ${l.toLowerCase()}` }));
   return choiceTasks(stage, api, tasks);
 };
 /* ---- PUZZLE: pattern / shadow / odd ---- */
@@ -1839,16 +1856,21 @@ RUN.count = (stage, L, api) => {
 };
 RUN.compare = (stage, L, api) => {
   const kinds = shuffle(['>', '<', '=', '>', '<', '=']).slice(0, L.rounds);
+  const lo = Math.max(1, L.min || 1);
+  const hi = Math.max(lo + 1, L.max || 5);
+  const isNum = !!L.numeric;
   const tasks = kinds.map((sign, ri) => {
     const em = MATH_EMOJI[ri % MATH_EMOJI.length];
     let a, b;
-    if (sign === '=') { a = 1 + rnd(L.max); b = a; }
-    else if (sign === '>') { a = 2 + rnd(L.max - 1); b = 1 + rnd(a - 1); }
-    else { b = 2 + rnd(L.max - 1); a = 1 + rnd(b - 1); }
-    const boxHtml = n => `<div class="cmp-box">${Array.from({ length: n }, () => `<span>${em}</span>`).join('')}</div>`;
+    if (sign === '=') { a = lo + rnd(hi - lo + 1); b = a; }
+    else if (sign === '>') { a = (lo + 1) + rnd(Math.max(1, hi - lo)); b = lo + rnd(Math.max(1, a - lo)); }
+    else { b = (lo + 1) + rnd(Math.max(1, hi - lo)); a = lo + rnd(Math.max(1, b - lo)); }
+    const boxHtml = n => isNum
+      ? `<div class="math-num-box">${n}</div>`
+      : `<div class="cmp-box">${Array.from({ length: n }, () => `<span>${em}</span>`).join('')}</div>`;
     return {
       prompt: 'Поставь знак: больше, меньше или равно?',
-      speak: 'Сравни две кучки: слева больше, меньше или поровну?',
+      speak: isNum ? 'Сравни два числа: слева больше, меньше или равно?' : 'Сравни две кучки: слева больше, меньше или поровну?',
       small: true,
       display: `<div class="cmp-row">${boxHtml(a)}<div class="cmp-mid">?</div>${boxHtml(b)}</div>`,
       options: [
@@ -1857,18 +1879,20 @@ RUN.compare = (stage, L, api) => {
         { html: '<span>&lt;</span><small>меньше</small>', txt: 1, cls: 'cmp-opt', correct: sign === '<' }
       ],
       praise: sign === '=' ? `Верно! ${a} равно ${b}!` : `Верно! ${a} ${sign === '>' ? 'больше' : 'меньше'} ${b}!`,
-      hint: `Слева ${a}, а справа ${b}. Клювик знака смотрит туда, где меньше!`
+      hint: isNum ? `Подумай, какое число больше: ${a} или ${b}. Клювик знака смотрит туда, где меньше!` : `Слева ${a}, а справа ${b}. Клювик знака смотрит туда, где меньше!`
     };
   });
   return choiceTasks(stage, api, tasks);
 };
 RUN.neighbors = (stage, L, api) => {
+  const lo = Math.max(1, L.min || 1);
+  const hi = Math.max(lo + 3, L.max || 10);
   const tasks = Array.from({ length: L.rounds }, () => {
-    const start = 1 + rnd(Math.max(1, L.max - 3));
+    const start = lo + rnd(Math.max(1, hi - lo - 2));
     const seq = [start, start + 1, start + 2, start + 3];
     const missIdx = rnd(4);
     const ans = seq[missIdx];
-    const opts = mathChoices(ans, 1, L.max);
+    const opts = mathChoices(ans, lo, hi);
     return {
       prompt: 'Какая цифра спряталась?',
       speak: 'Посчитай по порядку и найди, какая цифра спряталась.',
@@ -1886,13 +1910,16 @@ RUN.mathops = (stage, L, api) => {
     const em = MATH_EMOJI[ri % MATH_EMOJI.length];
     const op = L.op === 'mix' ? (ri % 2 === 0 ? '+' : '-') : L.op;
     if (op === '+') {
-      const sum = 2 + rnd((L.maxSum || 5) - 1);
-      const a = 1 + rnd(sum - 1), b = sum - a;
+      const loS = Math.max(2, L.minSum || 2);
+      const hiS = Math.max(loS, L.maxSum || 5);
+      const sum = loS + rnd(hiS - loS + 1);
+      const a = sum > 10 ? 2 + rnd(sum - 3) : 1 + rnd(sum - 1);
+      const b = sum - a;
       const g = n => `<div class="math-group">${Array.from({ length: n }, () => `<span>${em}</span>`).join('')}</div>`;
       const visual = sum > 10
         ? `<div class="math-ops-row"><div class="math-num-box">${a}</div><span class="math-plus">+</span><div class="math-num-box">${b}</div><span class="math-plus">=</span><div class="math-num-box q">?</div></div>`
         : `<div style="display:flex;flex-direction:column;align-items:center;gap:12px"><div class="math-ops-row">${g(a)}<span class="math-plus">+</span>${g(b)}</div><div class="math-eq">${a} + ${b} = <span class="q">?</span></div></div>`;
-      const opts = mathChoices(sum, 1, L.maxSum || 10);
+      const opts = mathChoices(sum, Math.max(1, loS - 2), hiS);
       return {
         prompt: `Сколько будет ${a} + ${b}?`,
         speak: `Сколько будет ${a} плюс ${b}?`,
@@ -1903,13 +1930,15 @@ RUN.mathops = (stage, L, api) => {
         hint: sum > 10 ? `Прибавь к ${Math.max(a, b)} ещё ${Math.min(a, b)}: получится ${sum}!` : `Посчитай все картинки вместе: их ${sum}!`
       };
     }
-    const a = 2 + rnd((L.maxNum || 5) - 1);
-    const b = 1 + rnd(a - 1);
+    const loN = Math.max(2, L.minNum || 2);
+    const hiN = Math.max(loN, L.maxNum || 5);
+    const a = loN + rnd(hiN - loN + 1);
+    const b = a > 10 ? 2 + rnd(a - 3) : 1 + rnd(a - 1);
     const ans = a - b;
     const visual = a > 10
       ? `<div class="math-ops-row"><div class="math-num-box">${a}</div><span class="math-plus">−</span><div class="math-num-box">${b}</div><span class="math-plus">=</span><div class="math-num-box q">?</div></div>`
       : `<div style="display:flex;flex-direction:column;align-items:center;gap:12px"><div class="math-group">${Array.from({ length: a }, (_, i) => `<span class="math-item ${i >= ans ? 'crossed' : ''}">${em}</span>`).join('')}</div><div class="math-eq">${a} − ${b} = <span class="q">?</span></div></div>`;
-    const opts = mathChoices(ans, 0, L.maxNum || 10);
+    const opts = mathChoices(ans, 0, hiN);
     return {
       prompt: `Сколько останется: ${a} − ${b}?`,
       speak: `Было ${a}, убрали ${b}. Сколько осталось?`,
@@ -1928,12 +1957,17 @@ RUN.compose = (stage, L, api) => {
   function show() {
     busy = false;
     const target = L.targets[k];
-    const have = 1 + rnd(target - 1);
+    const noFrame = !!(L.noFrame || target > 10);
+    const have = target >= 5 ? 2 + rnd(target - 3) : 1 + rnd(target - 1);
     const need = target - have;
     const em = MATH_EMOJI[k % MATH_EMOJI.length];
-    const opts = shuffle(mathChoices(need, 1, target));
+    const opts = shuffle(mathChoices(need, 1, Math.min(target - 1, Math.max(need + 3, target))));
     api.dots(L.targets.length, k);
-    wrap.innerHTML = `<div class="ten-frame" style="grid-template-columns:repeat(${Math.min(5, target)},minmax(42px,54px))">${Array.from({ length: target }, (_, i) => `<div class="tf-cell ${i < have ? 'filled' : ''}">${i < have ? em : ''}</div>`).join('')}</div><div class="math-eq">${have} + <span class="q" id="cq">?</span> = ${target}</div><div class="options">${opts.map(v => `<button class="opt txt" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('')}</div>`;
+    if (noFrame) {
+      wrap.innerHTML = `<div class="math-ops-row"><div class="math-num-box">${have}</div><span class="math-plus">+</span><div class="math-num-box q" id="cq">?</div><span class="math-plus">=</span><div class="math-num-box">${target}</div></div><div class="options">${opts.map(v => `<button class="opt txt" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('')}</div>`;
+    } else {
+      wrap.innerHTML = `<div class="ten-frame" style="grid-template-columns:repeat(${Math.min(5, target)},minmax(42px,54px))">${Array.from({ length: target }, (_, i) => `<div class="tf-cell ${i < have ? 'filled' : ''}">${i < have ? em : ''}</div>`).join('')}</div><div class="math-eq">${have} + <span class="q" id="cq">?</span> = ${target}</div><div class="options">${opts.map(v => `<button class="opt txt" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('')}</div>`;
+    }
     api.say(`Сколько не хватает до ${target}?`, { speak: `У нас есть ${have}. Сколько не хватает, чтобы стало ${target}?` });
     wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
       if (busy) return;
@@ -1942,7 +1976,7 @@ RUN.compose = (stage, L, api) => {
         busy = true;
         b.classList.add('right');
         const q = $('#cq', wrap); if (q) { q.textContent = need; q.style.borderStyle = 'solid'; }
-        wrap.querySelectorAll('.tf-cell:not(.filled)').forEach(cell => { cell.classList.add('added'); cell.textContent = em; });
+        if (!noFrame) wrap.querySelectorAll('.tf-cell:not(.filled)').forEach(cell => { cell.classList.add('added'); cell.textContent = em; });
         await api.good(`Умница! ${have} и ${need} — это ${target}!`);
         if (!alive) return;
         await sleep(settings.voice ? 320 : 800);
@@ -1952,15 +1986,22 @@ RUN.compose = (stage, L, api) => {
         else { api.dots(L.targets.length, L.targets.length); api.done(0); }
       } else {
         b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-        api.bad('Посчитай пустые клеточки — их как раз столько, сколько нужно!');
+        api.bad(noFrame ? `Отсчитай от ${have} до ${target} — сколько шагов получилось?` : 'Посчитай пустые клеточки — их как раз столько, сколько нужно!');
       }
     });
   }
   api.onHint(() => {
     const right = wrap.querySelector('.opt[data-ok="1"]');
     if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
-    const empty = wrap.querySelectorAll('.tf-cell:not(.filled)').length;
-    api.say(`Посчитай пустые клеточки: их ${empty}.`, { rate: RATE.hint });
+    const target = L.targets[k];
+    const noFrame = !!(L.noFrame || target > 10);
+    if (noFrame) {
+      const needVal = +(right && right.dataset.v) || 0;
+      api.say(`Подсказка: прибавь ${needVal}, чтобы получилось ${target}.`, { rate: RATE.hint });
+    } else {
+      const empty = wrap.querySelectorAll('.tf-cell:not(.filled)').length;
+      api.say(`Посчитай пустые клеточки: их ${empty}.`, { rate: RATE.hint });
+    }
   });
   show();
   return () => { alive = false; };
@@ -2103,7 +2144,7 @@ function parents() {
     };
   });
   if ($('#applyAge', el)) $('#applyAge', el).onclick = () => {
-    p.ageGroup = est.group;
+    applyAgeGroupToProfile(p, est.group, false);
     saveProfiles();
     sfx.ok();
     go(parents);
