@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -49,6 +49,7 @@ const store = {
 };
 const settings = Object.assign({
   voice: true, voicePack: 'cast', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'autogen',
+  readSyllables: 'auto',
   featRocket: false, featDaily: false, featStickers: false, featExtraSections: false, featOutfits: false
 }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
@@ -78,6 +79,8 @@ function makeProfile(name, avatar, ageGroup) {
     genProgress: {},
     genTrailSkill: {},
     bankedStars: 0,
+    letterStats: {},
+    booksRead: {},
     genSeed: { motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1, musiclab: 1, world: 1 },
     skill: KBEngine.defaultSkill(ag),
     history: [],
@@ -114,6 +117,8 @@ function ensureProfiles() {
     p.genProgress = p.genProgress && typeof p.genProgress === 'object' ? p.genProgress : {};
     p.genTrailSkill = p.genTrailSkill && typeof p.genTrailSkill === 'object' ? p.genTrailSkill : {};
     p.bankedStars = Number(p.bankedStars) || 0;
+    p.letterStats = p.letterStats && typeof p.letterStats === 'object' ? p.letterStats : {};
+    p.booksRead = p.booksRead && typeof p.booksRead === 'object' ? p.booksRead : {};
     p.genSeed = Object.assign({ motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1, musiclab: 1, world: 1 }, p.genSeed || {});
     p.skill = Object.assign(KBEngine.defaultSkill(p.ageGroup), p.skill || {});
     p.history = Array.isArray(p.history) ? p.history : [];
@@ -903,9 +908,12 @@ function sectionScreen(sid) {
     </div>`;
   }).join('');
 
+  const readToolsHtml = (sid === 'read' && window.KBReading)
+    ? `<div class="read-tools"><button type="button" class="read-chip" id="openLMap">🔤 Карта букв (${KBReading.masteredCount(p)}/33)</button></div>`
+    : '';
   const modeSubHtml = `<div class="mode-sub">
       <span class="lvl-pill">Автомаршрут: <b>${skillLbl}</b></span>
-      <button type="button" class="action-chip" id="regenBtn">🎲 Обновить</button>
+      <div class="read-tools">${readToolsHtml}<button type="button" class="action-chip" id="regenBtn">🎲 Обновить</button></div>
     </div>`;
 
   const finishHtml = `<div class="t-finish ${allDone ? 'done' : ''}">
@@ -986,6 +994,12 @@ function sectionScreen(sid) {
     window.removeEventListener('resize', drawTrail);
   };
   $('#bk', el).onclick = () => go(home);
+  if ($('#openLMap', el)) {
+    $('#openLMap', el).onclick = () => {
+      sfx.tap();
+      go(() => KBReading.openLetterMap({ app, h, $, IC, go, backScreen: () => sectionScreen('read'), verFoot, speak, sfx, RATE, curProfile, setHero }));
+    };
+  }
   const regen = () => {
     let earned = 0;
     Object.keys(p.genProgress).forEach(k => {
@@ -1295,6 +1309,7 @@ function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
       if (busy) return; const o = opts[+b.dataset.i];
       if (o.correct) {
         busy = true; b.classList.add('right');
+        if (typeof t.onAnswer === 'function') t.onAnswer(true);
         await api.good(t.praise || ['Верно!', 'Правильно!', 'Молодец!'][rnd(3)]);
         if (!alive) return;
         if (t.after) {
@@ -1308,7 +1323,11 @@ function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
         k++;
         if (k < tasks.length) show();
         else { api.dots(tasks.length, tasks.length); onDone ? onDone() : api.done(tol); }
-      } else { b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); api.bad(t.retry || 'Почти! Попробуй ещё.'); }
+      } else {
+        if (typeof t.onAnswer === 'function') t.onAnswer(false);
+        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+        api.bad(t.retry || 'Почти! Попробуй ещё.');
+      }
     });
     const ls = wrap.querySelector('.listen'); if (ls) ls.onclick = () => speak(t.listen || t.speak || t.prompt, RATE.listen);
   }
@@ -1319,9 +1338,9 @@ function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
 const listenBtn = (txt = 'Послушать') => `<button class="listen">${IC.sound}${txt}</button>`;
 
 /* ---- READ: letters ---- */
-const LETTER_SAY = { 'А': 'а', 'У': 'у', 'О': 'о', 'Ы': 'ы', 'И': 'и', 'Э': 'э', 'М': 'м', 'С': 'с', 'Л': 'л', 'Н': 'н', 'П': 'п', 'Т': 'т', 'К': 'к', 'Р': 'р', 'В': 'в', 'Б': 'б', 'Д': 'д', 'Г': 'г', 'З': 'з', 'Ш': 'ш' };
-const LETTER_TALE = { 'А': 'А — как домик с крылечком. Поёт: ааа!', 'У': 'У — как веточка. Гудит, как поезд: ууу!', 'О': 'О — круглая, как бублик. Удивляется: ооо!', 'Ы': 'Ы — толстячок с палочкой: ыыы!', 'И': 'И — как лесенка набок: иии!', 'Э': 'Э — как ушко: эээ!', 'М': 'М — как две горки рядом: ммм!', 'С': 'С — как полумесяц на небе: ссс!', 'Л': 'Л — как шалашик в лесу: ллл!' };
-const VOWEL_TALES = new Set(['А', 'У', 'О', 'Ы', 'И', 'Э']);
+const LETTER_SAY = (window.KBReading && KBReading.LETTER_SAY) || { 'А': 'а', 'У': 'у', 'О': 'о', 'Ы': 'ы', 'И': 'и', 'Э': 'э', 'М': 'м', 'С': 'с', 'Л': 'л', 'Н': 'н', 'П': 'п', 'Т': 'т', 'К': 'к', 'Р': 'р', 'В': 'в', 'Б': 'б', 'Д': 'д', 'Г': 'г', 'З': 'з', 'Ш': 'ш' };
+const LETTER_TALE = (window.KBReading && KBReading.LETTER_TALE) || { 'А': 'А — как домик с крылечком. Поёт: ааа!', 'У': 'У — как веточка. Гудит, как поезд: ууу!', 'О': 'О — круглая, как бублик. Удивляется: ооо!', 'Ы': 'Ы — толстячок с палочкой: ыыы!', 'И': 'И — как лесенка набок: иии!', 'Э': 'Э — как ушко: эээ!', 'М': 'М — как две горки рядом: ммм!', 'С': 'С — как полумесяц на небе: ссс!', 'Л': 'Л — как шалашик в лесу: ллл!' };
+const VOWEL_TALES = new Set(['А', 'У', 'О', 'Ы', 'И', 'Э', 'Е', 'Ё', 'Ю', 'Я']);
 function introCards(stage, api, items, render, sayFn, onEnd) {
   let i = 0, innerStop = null;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
@@ -1336,7 +1355,7 @@ function introCards(stage, api, items, render, sayFn, onEnd) {
   return () => { if (typeof innerStop === 'function') innerStop(); };
 }
 RUN.letters = (stage, L, api) => {
-  return introCards(stage, api, L.intro, l => `<div class="letter-big">${l}</div>`, l => ({ text: LETTER_TALE[l] || l, speak: VOWEL_TALES.has(l) ? LETTER_TALE[l] : (LETTER_SAY[l] || l) }), () => {
+  return introCards(stage, api, L.intro, l => `<div class="letter-big">${l}</div>`, l => ({ text: LETTER_TALE[l] || l, speak: VOWEL_TALES.has(l) ? (LETTER_TALE[l] || l) : (LETTER_SAY[l] || l) }), () => {
     const tasks = [];
     const tCnt = L.taskCount || 6;
     const dCnt = (L.optCount || 3) - 1;
@@ -1344,7 +1363,14 @@ RUN.letters = (stage, L, api) => {
       const target = L.pool[n % L.pool.length === 0 ? 0 : rnd(L.pool.length)] || L.pool[0];
       const t = n < L.intro.length ? L.intro[n] : target;
       const others = shuffle([...L.pool, ...L.extra].filter(x => x !== t)).slice(0, dCnt);
-      tasks.push({ prompt: `Найди букву ${t}`, speak: `Найди букву ${LETTER_SAY[t] || t}`, top: listenBtn(), display: '', options: [{ html: t, correct: true }, ...others.map(o => ({ html: o }))] });
+      tasks.push({
+        prompt: `Найди букву ${t}`,
+        speak: `Найди букву ${LETTER_SAY[t] || t}`,
+        top: listenBtn(),
+        display: '',
+        options: [{ html: t, correct: true }, ...others.map(o => ({ html: o }))],
+        onAnswer: ok => { if (window.KBReading) { KBReading.recordLetter(curProfile(), t, ok); saveProfiles(); } }
+      });
     }
     return choiceTasks(stage, api, tasks);
   });
@@ -1406,13 +1432,22 @@ RUN.build = (stage, L, api) => {
 };
 /* ---- READ: word -> picture ---- */
 RUN.wordpic = (stage, L, api) => {
-  const sylHtml = w => w.split(' ').map(x => `<span class="syl-word"><span>${x}</span></span>`).join(' ');
+  const p = curProfile();
+  const sylHtml = w => window.KBReading ? KBReading.formatWordHtml(w, p, settings) : w.split(' ').map(x => `<span class="syl-word"><span>${x}</span></span>`).join(' ');
   const tasks = shuffle(L.items).map(([w, pic, bad]) => ({ prompt: `Прочитай: ${w}`, speak: 'Прочитай слово и найди картинку', small: true, display: sylHtml(w), top: '', options: [{ html: pic, correct: true }, ...bad.map(b => ({ html: b }))], after: w.toLowerCase(), hint: 'Читай по буквам и слогам: ' + w }));
   return choiceTasks(stage, api, tasks);
 };
 /* ---- READ: first sound ---- */
 RUN.first = (stage, L, api) => {
-  const tasks = shuffle(L.items).map(([w, pic, l, bad]) => ({ prompt: `С какой буквы начинается слово «${w.toLowerCase()}»?`, display: pic, top: listenBtn('Слово'), listen: w.toLowerCase(), options: [{ html: l, correct: true }, ...bad.map(b => ({ html: b }))], after: `${w.toLowerCase()} начинается на ${l.toLowerCase()}` }));
+  const tasks = shuffle(L.items).map(([w, pic, l, bad]) => ({
+    prompt: `С какой буквы начинается слово «${w.toLowerCase()}»?`,
+    display: pic,
+    top: listenBtn('Слово'),
+    listen: w.toLowerCase(),
+    options: [{ html: l, correct: true }, ...bad.map(b => ({ html: b }))],
+    after: `${w.toLowerCase()} начинается на ${l.toLowerCase()}`,
+    onAnswer: ok => { if (window.KBReading) { KBReading.recordLetter(curProfile(), l, ok); saveProfiles(); } }
+  }));
   return choiceTasks(stage, api, tasks);
 };
 /* ---- PUZZLE: pattern / shadow / odd ---- */
@@ -2066,6 +2101,9 @@ RUN.compose = (stage, L, api) => {
   show();
   return () => { alive = false; };
 };
+if (window.KBReading && typeof KBReading.registerRunners === 'function') {
+  KBReading.registerRunners(RUN, { h, $, shuffle, rnd, sleep, speak, sfx, RATE, settings, curProfile, saveProfiles, choiceTasks, listenBtn, sylSpeak });
+}
 
 /* ---------- PARENTS ---------- */
 function parents() {
@@ -2156,6 +2194,7 @@ function parents() {
     <div class="setting">Голос персонажей<button class="toggle ${settings.voice ? 'on' : ''}" data-k="voice" aria-label="Голос"></button></div>
     <div class="setting">Звуки<button class="toggle ${settings.sound ? 'on' : ''}" data-k="sound" aria-label="Звуки"></button></div>
     <div class="setting">Лимит за сеанс<div class="seg" id="limSeg">${[5, 10, 15, 20, 0].map(v => `<button data-l="${v}" class="${settings.limit === v ? 'on' : ''}">${v ? v + ' мин' : 'нет'}</button>`).join('')}</div></div>
+    <div class="setting">Подсветка слогов<div class="seg" id="sylSeg">${[['auto', 'Авто'], ['on', 'Вкл'], ['off', 'Выкл']].map(([v, lbl]) => `<button data-sy="${v}" class="${(settings.readSyllables || 'auto') === v ? 'on' : ''}">${lbl}</button>`).join('')}</div></div>
     <div class="setting"><span id="sessInfo">${sessLabelHtml()}</span><button type="button" class="big-btn ghost" id="rsTimer" style="font-size:13px;padding:6px 12px">Сбросить таймер</button></div>
     <div class="setting">Сбросить прогресс (${esc(p.name)})<button class="big-btn ghost" id="rs" style="font-size:14px;padding:8px 14px">Сбросить</button></div>
   </div>
@@ -2333,6 +2372,12 @@ function parents() {
     el.querySelectorAll('#limSeg button').forEach(x => x.classList.toggle('on', x === b));
     const si = $('#sessInfo', el);
     if (si) si.innerHTML = sessLabelHtml();
+  });
+  el.querySelectorAll('#sylSeg button').forEach(b => b.onclick = () => {
+    settings.readSyllables = b.dataset.sy;
+    saveSettings();
+    sfx.tap();
+    el.querySelectorAll('#sylSeg button').forEach(x => x.classList.toggle('on', x === b));
   });
   if ($('#rsTimer', el)) $('#rsTimer', el).onclick = () => {
     resetSessionTimer();

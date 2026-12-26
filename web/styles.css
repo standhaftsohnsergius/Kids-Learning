@@ -1232,3 +1232,186 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   .modal p{font-size:13.5px;margin:4px 0 10px}
   .big-stars{font-size:36px}
 }
+
+/* ===================== v1.11.0: Чтение — Этап 1 (Жукова) ===================== */
+.syl-word .vw{color:#E11D48}
+.syl-word .sdot{color:#94A3B8;font-weight:700;padding:0 1px}
+.read-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.read-chip{
+  font-size:12.5px;font-weight:900;color:var(--read-d);
+  background:linear-gradient(180deg,#FFFFFF 0%,#F3EEFF 100%);
+  border:2px solid #D9CBFF;border-radius:999px;padding:5px 12px;
+  box-shadow:0 3px 0 #D9CBFF, 0 5px 12px rgba(125,82,255,.12);
+  white-space:nowrap;
+}
+.read-chip:active{transform:translateY(2px);box-shadow:0 1px 0 #D9CBFF}
+
+/* Поезд слияния */
+.fusion-wrap{gap:16px}
+.fusion-title{font-size:clamp(18px,4.5vw,23px);font-weight:900;color:var(--ink);text-align:center}
+.fusion-title b{color:var(--read-d)}
+.fusion-track{
+  position:relative;width:min(100%,420px);height:132px;
+  background:linear-gradient(180deg,#F5F9FF 0%,#E8F1FF 65%,#DCE7F8 100%);
+  border:3px solid #D0DFF5;border-radius:26px;padding:12px 16px;
+  box-shadow:inset 0 3px 8px rgba(31,42,68,.08), 0 8px 20px rgba(31,42,68,.07);
+  display:flex;align-items:center;justify-content:space-between;overflow:hidden;
+  touch-action:none;user-select:none;
+}
+.fusion-rails{
+  position:absolute;left:12px;right:12px;bottom:22px;height:10px;
+  background:repeating-linear-gradient(90deg,#94A3B8 0 10px,transparent 10px 24px);
+  border-top:4px solid #64748B;border-radius:3px;
+}
+.fusion-car,.fusion-dest{
+  position:relative;z-index:2;width:78px;height:78px;border-radius:20px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:44px;font-weight:900;color:#fff;
+  box-shadow:0 6px 0 rgba(0,0,0,.18), 0 10px 18px rgba(31,42,68,.16), inset 0 2px 0 rgba(255,255,255,.35);
+}
+.fusion-car{
+  background:linear-gradient(180deg,#3B9BFF 0%,#1E78E0 100%);
+  cursor:grab;touch-action:none;
+}
+.fusion-car.soft{background:linear-gradient(180deg,#2BD6AB 0%,#0E9F7B 100%)}
+.fusion-car:active{cursor:grabbing}
+.fusion-dest.vowel{background:linear-gradient(180deg,#FF6B81 0%,#E11D48 100%)}
+.fusion-car .wheels,.fusion-dest .wheels{
+  position:absolute;left:10px;right:10px;bottom:-10px;display:flex;justify-content:space-between;
+}
+.fusion-car .wheels i,.fusion-dest .wheels i{
+  width:18px;height:18px;border-radius:50%;background:#1E293B;border:3px solid #E2E8F0;
+}
+.fusion-link{
+  font-size:18px;font-weight:900;color:#94A3B8;letter-spacing:2px;pointer-events:none;
+  transition:opacity .15s ease;
+}
+.fusion-result{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle,rgba(255,250,220,.92) 0%,rgba(255,244,200,.82) 100%);
+  opacity:0;pointer-events:none;z-index:4;transition:opacity .2s ease;
+}
+.fusion-result.show{opacity:1}
+.fusion-pop{
+  font-size:clamp(54px,13vw,72px);font-weight:900;color:#1E78E0;
+  text-shadow:0 4px 0 rgba(255,255,255,.9), 0 8px 20px rgba(31,42,68,.18);
+  animation:popIn .3s cubic-bezier(.34,1.56,.64,1);
+}
+.fusion-pop .vw{color:#E11D48}
+.fusion-btns{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+
+/* Пропавшая буква и Слово по буквам */
+.miss-word{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.miss-ch,.miss-slot{
+  min-width:52px;height:64px;padding:0 8px;border-radius:16px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:36px;font-weight:900;background:#F1F5F9;border:3px solid #CBD5E1;color:var(--ink);
+}
+.miss-ch.vowel,.miss-slot.filled.vowel{background:#FFE4E6;border-color:#FB7185;color:#BE123C}
+.miss-ch.hard,.miss-slot.filled.hard{background:#E0F2FE;border-color:#38BDF8;color:#0369A1}
+.miss-ch.soft,.miss-slot.filled.soft{background:#D1FAE5;border-color:#34D399;color:#047857}
+.miss-slot{background:#FFF8D6;border-style:dashed;border-color:#F59E0B;color:#B45309}
+.miss-slot.sm{min-width:44px;height:54px;font-size:30px}
+.miss-slot.filled{border-style:solid}
+.miss-opts{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.miss-opt{min-width:68px;min-height:68px;font-size:34px;border-radius:18px;border-width:3px}
+.miss-opt.vowel{border-color:#FDA4AF;color:#BE123C;box-shadow:0 5px 0 #FDA4AF}
+.miss-opt.hard{border-color:#7DD3FC;color:#0369A1;box-shadow:0 5px 0 #7DD3FC}
+.miss-opt.soft{border-color:#6EE7B7;color:#047857;box-shadow:0 5px 0 #6EE7B7}
+.miss-opt.sign{border-color:#CBD5E1;color:#475569;box-shadow:0 5px 0 #CBD5E1}
+.miss-opt.sm{min-width:56px;min-height:56px;font-size:28px;border-radius:15px}
+
+/* Хлопни слоги */
+.clap-word{font-size:clamp(30px,7vw,44px);font-weight:900;color:var(--ink);letter-spacing:1px;min-height:54px;display:flex;align-items:center;justify-content:center}
+.wagons{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
+.wagon{
+  padding:6px 14px;border-radius:16px;font-size:clamp(26px,6vw,36px);font-weight:900;
+  color:var(--ink);border:3px solid;box-shadow:0 4px 0 rgba(0,0,0,.1);
+  animation:popIn .25s ease;
+}
+.wagon .vw{color:#E11D48}
+.wagon.w0{background:#EDE9FE;border-color:#A78BFA}
+.wagon.w1{background:#DBEAFE;border-color:#60A5FA}
+.wagon.w2{background:#D1FAE5;border-color:#34D399}
+.clap-drum{
+  display:flex;align-items:center;gap:10px;padding:12px 26px;border-radius:999px;
+  background:linear-gradient(180deg,#FFE978 0%,#FFC416 100%);
+  border:2px solid #FFF8D6;color:#4A2E00;font-size:20px;font-weight:900;
+  box-shadow:0 5px 0 #C78E00, 0 10px 18px rgba(199,142,0,.22);
+  transition:transform .08s ease;
+}
+.clap-drum .clap-em{font-size:28px}
+.clap-drum.hit,.clap-drum:active{transform:translateY(3px) scale(.96);box-shadow:0 2px 0 #C78E00}
+.clap-beats{display:flex;gap:10px}
+.clap-beats i{width:14px;height:14px;border-radius:50%;background:#DCE7F5;border:2px solid #B7CBE8;transition:all .15s ease}
+.clap-beats i.on{background:#FF9F1C;border-color:#CC7500;transform:scale(1.22)}
+.clap-opts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.clap-opt{display:flex;flex-direction:column;align-items:center;min-width:86px;padding:8px 12px;line-height:1.1}
+.clap-opt small{font-size:13px;font-weight:800;color:rgba(255,255,255,.92);margin-top:2px}
+
+/* Карта букв (33 буквы) */
+.lmap-prog{max-width:680px;margin:4px auto 12px;height:12px;border-radius:999px;background:#E2E8F0;overflow:hidden;box-shadow:inset 0 2px 4px rgba(0,0,0,.08)}
+.lmap-prog i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#7D52FF,#14C49B);transition:width .3s ease}
+.lmap-hero{
+  max-width:680px;margin:0 auto 12px;display:flex;align-items:center;gap:14px;
+  background:#fff;border:3px solid #E2E8F0;border-radius:24px;padding:14px;
+  box-shadow:0 8px 20px rgba(31,42,68,.07);
+}
+.lmap-big{
+  width:78px;height:78px;flex:0 0 78px;border-radius:22px;display:flex;align-items:center;justify-content:center;
+  font-size:48px;font-weight:900;color:#fff;box-shadow:0 5px 0 rgba(0,0,0,.15);
+}
+.lmap-big.vowel{background:linear-gradient(180deg,#FF6B81,#E11D48)}
+.lmap-big.hard{background:linear-gradient(180deg,#3B9BFF,#1E78E0)}
+.lmap-big.soft{background:linear-gradient(180deg,#2BD6AB,#0E9F7B)}
+.lmap-big.sign{background:linear-gradient(180deg,#94A3B8,#64748B)}
+.lmap-info{flex:1;min-width:0}
+.lmap-tag{display:inline-block;font-size:11.5px;font-weight:900;padding:2px 9px;border-radius:999px;margin-bottom:5px;background:#F1F5F9;color:#475569}
+.lmap-tag.vowel{background:#FFE4E6;color:#BE123C}
+.lmap-tag.hard{background:#E0F2FE;color:#0369A1}
+.lmap-tag.soft{background:#D1FAE5;color:#047857}
+.lmap-info p{margin:0 0 8px;font-size:14.5px;font-weight:700;color:var(--ink);line-height:1.35}
+.lmap-legend{max-width:680px;margin:0 auto 10px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;font-size:12.5px;font-weight:800;color:var(--ink2)}
+.lmap-legend span{display:flex;align-items:center;gap:5px}
+.lmap-legend .lg{width:12px;height:12px;border-radius:4px;display:inline-block}
+.lmap-legend .lg.vowel{background:#E11D48}
+.lmap-legend .lg.hard{background:#1E78E0}
+.lmap-legend .lg.soft{background:#0E9F7B}
+.lmap-legend .lg.sign{background:#64748B}
+.lmap-grid{
+  max-width:680px;margin:0 auto 14px;display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;
+}
+@media (min-width:640px){.lmap-grid{grid-template-columns:repeat(9,minmax(0,1fr))}}
+.lmap-cell{
+  position:relative;aspect-ratio:1/1;border-radius:16px;border:3px solid #E2E8F0;background:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;
+  box-shadow:0 4px 0 #DCE6F5;transition:transform .1s ease, border-color .12s ease;
+}
+.lmap-cell.vowel{color:#BE123C;border-color:#FECDD3}
+.lmap-cell.hard{color:#0369A1;border-color:#BAE6FD}
+.lmap-cell.soft{color:#047857;border-color:#A7F3D0}
+.lmap-cell.sign{color:#475569;border-color:#CBD5E1}
+.lmap-cell.sel{transform:translateY(-2px) scale(1.05);border-color:var(--read)!important;box-shadow:0 4px 0 var(--read),0 8px 16px rgba(125,82,255,.22)}
+.lmap-cell.mastered{background:#ECFDF5}
+.lmap-cell.weak{background:#FFFBEB}
+.lmap-cell .lm-ok,.lmap-cell .lm-w{
+  position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;
+  font-style:normal;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;color:#fff;
+}
+.lmap-cell .lm-ok{background:#10B981}
+.lmap-cell .lm-w{background:#F59E0B}
+
+@media (orientation: landscape) and (max-height: 520px){
+  .fusion-track{height:100px;width:min(100%,460px)}
+  .fusion-car,.fusion-dest{width:62px;height:62px;font-size:34px;border-radius:16px}
+  .fusion-rails{bottom:16px}
+  .fusion-wrap{gap:8px}
+  .miss-ch,.miss-slot{min-width:44px;height:50px;font-size:28px}
+  .miss-opt{min-width:54px;min-height:52px;font-size:26px}
+  .clap-drum{padding:8px 18px;font-size:16px}
+  .clap-drum .clap-em{font-size:22px}
+  .clap-word{min-height:40px;font-size:26px}
+  .lmap-grid{grid-template-columns:repeat(11,minmax(0,1fr));gap:6px}
+}
+

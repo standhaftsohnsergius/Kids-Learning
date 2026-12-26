@@ -345,15 +345,88 @@
     { target: '🥕', other: ['🌶️', '🪨'], label: 'морковки' }
   ];
   const READ_LETTERS = [
-    { intro: ['А', 'У', 'О'], pool: ['А', 'У', 'О', 'И', 'Э'], extra: ['М', 'С'] },
-    { intro: ['Ы', 'И', 'Э'], pool: ['Ы', 'И', 'Э', 'А', 'О', 'У'], extra: ['Н', 'Л'] },
-    { intro: ['М', 'С', 'Л'], pool: ['М', 'С', 'Л', 'А', 'О', 'У'], extra: ['П', 'К'] }
+    // Ступень 0: гласные (6)
+    { intro: ['А', 'У', 'О'], pool: ['А', 'У', 'О', 'Ы', 'И', 'Э'], extra: ['М', 'Н'] },
+    // Ступень 1: оставшиеся гласные + первые сонорные
+    { intro: ['Ы', 'И', 'Э', 'М', 'Н'], pool: ['Ы', 'И', 'Э', 'М', 'Н', 'Л', 'Р'], extra: ['А', 'О'] },
+    // Ступень 2: сонорные + базовые согласные
+    { intro: ['Л', 'Р', 'С', 'П'], pool: ['Л', 'Р', 'С', 'П', 'К', 'Т', 'В'], extra: ['М', 'Н'] },
+    // Ступень 3: К, Т, В, Д, Б
+    { intro: ['К', 'Т', 'В', 'Д', 'Б'], pool: ['К', 'Т', 'В', 'Д', 'Б', 'Г', 'З'], extra: ['С', 'П'] },
+    // Ступень 4: Г, З, Х, Е, Ё
+    { intro: ['Г', 'З', 'Х', 'Е', 'Ё'], pool: ['Г', 'З', 'Х', 'Е', 'Ё', 'Ю', 'Я'], extra: ['Д', 'Б'] },
+    // Ступень 5: Ю, Я, Ь, Ж, Ш
+    { intro: ['Ю', 'Я', 'Ь', 'Ж', 'Ш'], pool: ['Ю', 'Я', 'Ь', 'Ж', 'Ш', 'Ф', 'Ч'], extra: ['Е', 'Ё'] },
+    // Ступень 6: Ф, Ч, Щ, Ц, Й, Ъ (все 33 буквы!)
+    { intro: ['Ф', 'Ч', 'Щ', 'Ц', 'Й', 'Ъ'], pool: ['Ф', 'Ч', 'Щ', 'Ц', 'Й', 'Ъ', 'Ь', 'Ж', 'Ш'], extra: ['Я', 'Ю'] }
   ];
   const READ_SYLLS = [
     { intro: ['МА', 'МУ', 'ПА', 'ПО'], pool: ['МА', 'МО', 'МУ', 'МЫ', 'ПА', 'ПО', 'ПУ'] },
     { intro: ['ЛА', 'ЛУ', 'НА', 'НО'], pool: ['ЛА', 'ЛО', 'ЛУ', 'ЛЫ', 'НА', 'НО', 'НУ', 'НЫ'] },
     { intro: ['СА', 'ТУ', 'КО'], pool: ['СА', 'СО', 'СУ', 'ТА', 'ТО', 'ТУ', 'КА', 'КО', 'КУ'] },
-    { intro: ['РА', 'ВА', 'БА', 'ША'], pool: ['РА', 'РО', 'РУ', 'ВА', 'ВО', 'БА', 'БУ', 'ДА', 'ДО', 'ША', 'ШУ'] }
+    { intro: ['РА', 'ВА', 'БА', 'ША'], pool: ['РА', 'РО', 'РУ', 'ВА', 'ВО', 'БА', 'БУ', 'ДА', 'ДО', 'ША', 'ШУ'] },
+    { intro: ['МЯ', 'ЛЮ', 'НЕ', 'СИ'], pool: ['МЯ', 'МЕ', 'МИ', 'ЛЮ', 'ЛЕ', 'ЛИ', 'НЕ', 'НИ', 'СЯ', 'СИ', 'РЕ', 'РИ'] },
+    { intro: ['ЖА', 'ЧА', 'ЩУ', 'ЦА'], pool: ['ЖА', 'ЖУ', 'ЖИ', 'ЧА', 'ЧУ', 'ЧИ', 'ЩА', 'ЩУ', 'ЦА', 'ЦО', 'ЗА', 'ЗУ'] }
+  ];
+  const READ_FUSION = {
+    0: [['М', 'А'], ['М', 'У'], ['М', 'О'], ['П', 'А'], ['П', 'О'], ['Л', 'А'], ['Л', 'У'], ['Н', 'А'], ['С', 'А'], ['С', 'О']],
+    1: [['Р', 'А'], ['Р', 'У'], ['К', 'О'], ['Т', 'А'], ['В', 'А'], ['Д', 'О'], ['Б', 'А'], ['Г', 'У'], ['З', 'А'], ['Ш', 'А']],
+    2: [['М', 'Я'], ['Л', 'Ю'], ['Н', 'Е'], ['С', 'И'], ['Р', 'И'], ['В', 'Е'], ['Ч', 'А'], ['Ж', 'У'], ['Щ', 'У'], ['З', 'Е']]
+  };
+  const READ_MISSING_GAP = [
+    { word: 'КОТ', pic: '🐱', idx: 1, bad: ['А', 'У', 'И'] },
+    { word: 'ДОМ', pic: '🏠', idx: 1, bad: ['Ы', 'А', 'Э'] },
+    { word: 'СОК', pic: '🧃', idx: 1, bad: ['У', 'А', 'Ы'] },
+    { word: 'ЛЕС', pic: '🌲', idx: 1, bad: ['О', 'А', 'И'] },
+    { word: 'СЫР', pic: '🧀', idx: 1, bad: ['О', 'У', 'А'] },
+    { word: 'СУП', pic: '🍲', idx: 1, bad: ['О', 'А', 'Ы'] },
+    { word: 'НОС', pic: '👃', idx: 1, bad: ['А', 'У', 'И'] },
+    { word: 'МАК', pic: '🌺', idx: 1, bad: ['О', 'У', 'Ы'] },
+    { word: 'ЖУК', pic: '🪲', idx: 1, bad: ['А', 'О', 'И'] },
+    { word: 'ЛУНА', pic: '🌙', idx: 1, bad: ['О', 'А', 'Ы'] },
+    { word: 'РЫБА', pic: '🐟', idx: 1, bad: ['О', 'У', 'И'] },
+    { word: 'СОВА', pic: '🦉', idx: 1, bad: ['А', 'У', 'Ы'] },
+    { word: 'КОЗА', pic: '🐐', idx: 3, bad: ['О', 'У', 'Ы'] },
+    { word: 'ЛИСА', pic: '🦊', idx: 1, bad: ['О', 'У', 'А'] },
+    { word: 'РОЗА', pic: '🌹', idx: 1, bad: ['А', 'У', 'И'] },
+    { word: 'ВОДА', pic: '💧', idx: 3, bad: ['О', 'У', 'Ы'] }
+  ];
+  const READ_MISSING_SPELL = [
+    { word: 'КОТ', pic: '🐱', decoys: ['М', 'А'] },
+    { word: 'ДОМ', pic: '🏠', decoys: ['К', 'А'] },
+    { word: 'СЫР', pic: '🧀', decoys: ['О', 'Л'] },
+    { word: 'ЛЕС', pic: '🌲', decoys: ['М', 'О'] },
+    { word: 'ЛУНА', pic: '🌙', decoys: ['Р', 'О'] },
+    { word: 'РОЗА', pic: '🌹', decoys: ['М', 'У'] },
+    { word: 'СЛОН', pic: '🐘', decoys: ['К', 'А'] },
+    { word: 'ВОЛК', pic: '🐺', decoys: ['Б', 'А'] },
+    { word: 'ТИГР', pic: '🐯', decoys: ['Д', 'О'] },
+    { word: 'ГРИБ', pic: '🍄', decoys: ['К', 'А'] },
+    { word: 'МОСТ', pic: '🌉', decoys: ['Н', 'А'] },
+    { word: 'СНЕГ', pic: '❄️', decoys: ['Т', 'О'] }
+  ];
+  const READ_CLAP = [
+    // 1 слог
+    { word: 'КОТ', syls: ['КОТ'], pic: '🐱' },
+    { word: 'ДОМ', syls: ['ДОМ'], pic: '🏠' },
+    { word: 'СЫР', syls: ['СЫР'], pic: '🧀' },
+    { word: 'МЯЧ', syls: ['МЯЧ'], pic: '⚽' },
+    { word: 'ШАР', syls: ['ШАР'], pic: '🎈' },
+    { word: 'СЛОН', syls: ['СЛОН'], pic: '🐘' },
+    // 2 слога
+    { word: 'МАМА', syls: ['МА', 'МА'], pic: '👩' },
+    { word: 'ЛУНА', syls: ['ЛУ', 'НА'], pic: '🌙' },
+    { word: 'РЫБА', syls: ['РЫ', 'БА'], pic: '🐟' },
+    { word: 'СОВА', syls: ['СО', 'ВА'], pic: '🦉' },
+    { word: 'ЛИСА', syls: ['ЛИ', 'СА'], pic: '🦊' },
+    { word: 'РОЗА', syls: ['РО', 'ЗА'], pic: '🌹' },
+    // 3 слога
+    { word: 'РАКЕТА', syls: ['РА', 'КЕ', 'ТА'], pic: '🚀' },
+    { word: 'КОРОВА', syls: ['КО', 'РО', 'ВА'], pic: '🐄' },
+    { word: 'МАШИНА', syls: ['МА', 'ШИ', 'НА'], pic: '🚗' },
+    { word: 'СОБАКА', syls: ['СО', 'БА', 'КА'], pic: '🐕' },
+    { word: 'РАДУГА', syls: ['РА', 'ДУ', 'ГА'], pic: '🌈' },
+    { word: 'БАНАНЫ', syls: ['БА', 'НА', 'НЫ'], pic: '🍌' }
   ];
   const READ_BUILD_2 = [['МА', 'МА', '👩'], ['ЛУ', 'НА', '🌙'], ['РЫ', 'БА', '🐟'], ['СО', 'ВА', '🦉'], ['КО', 'ЗА', '🐐'], ['ШУ', 'БА', '🧥'], ['ВО', 'ДА', '💧'], ['ГО', 'РА', '⛰️'], ['РО', 'ЗА', '🌹'], ['ЛИ', 'СА', '🦊'], ['КА', 'ША', '🥣'], ['ТУ', 'ЧА', '☁️']];
   const READ_BUILD_3 = [['КО', 'РО', 'ВА', '🐄'], ['МА', 'ШИ', 'НА', '🚗'], ['СО', 'БА', 'КА', '🐕'], ['РА', 'КЕ', 'ТА', '🚀'], ['БА', 'НА', 'НЫ', '🍌'], ['ДО', 'РО', 'ГА', '🛣️'], ['МО', 'ЛО', 'КО', '🥛'], ['РА', 'ДУ', 'ГА', '🌈']];
@@ -467,21 +540,70 @@
     }
 
     if (sid === 'read') {
-      const types = tier === 0 ? ['letters', 'first']
-        : tier === 1 ? ['syll', 'build', 'first', 'wordpic']
-          : ['build', 'wordpic', 'syll', 'first'];
-      const type = chooseType(types);
+      const types = tier === 0 ? ['letters', 'first', 'fusion', 'clapsyll']
+        : tier === 1 ? ['fusion', 'syll', 'clapsyll', 'missing', 'build', 'wordpic', 'first']
+          : ['missing', 'build', 'wordpic', 'clapsyll', 'syll', 'first'];
+      const type = preferredType === 'letters' ? 'letters' : chooseType(types);
+      const lStats = (opts && opts.profile && opts.profile.letterStats) || {};
+      const letterPriority = ch => {
+        const s = lStats[ch];
+        if (!s || (!(s.ok > 0) && !(s.bad > 0))) return 1; // unseen
+        if (s.bad > s.ok) return 0; // weak -> highest priority!
+        if (s.ok >= 2 && s.ok >= s.bad * 2) return 3; // mastered
+        return 2; // learning
+      };
+
       if (type === 'letters') {
-        const grp = tier === 0 ? pick(READ_LETTERS.slice(0, 2)) : pick(READ_LETTERS);
+        const maxStage = tier === 0 ? 3 : tier === 1 ? 5 : READ_LETTERS.length;
+        const allowed = READ_LETTERS.slice(0, maxStage);
+        // Prefer stage containing weak or unseen letters
+        const scored = allowed.map((g, idx) => ({
+          g, idx,
+          score: Math.min(...g.intro.map(letterPriority))
+        }));
+        const bestScore = Math.min(...scored.map(x => x.score));
+        const grp = (bestScore <= 1 ? pick(scored.filter(x => x.score === bestScore)).g : pick(allowed));
+        const biasedIntro = grp.intro.slice().sort((a, b) => letterPriority(a) - letterPriority(b));
         return Object.assign(base, {
-          t: 'Угадай букву', s: grp.intro.join(', '), type: 'letters',
-          intro: grp.intro, pool: grp.pool, extra: grp.extra,
+          t: 'Угадай букву', s: biasedIntro.slice(0, 3).join(', '), type: 'letters',
+          intro: biasedIntro.slice(0, tier === 0 ? 3 : 4), pool: grp.pool, extra: grp.extra,
           optCount: 3, taskCount: [4, 5, 6][tier],
           hint: 'Послушай и найди нужную букву!'
         });
       }
+      if (type === 'fusion') {
+        const src = READ_FUSION[tier] || READ_FUSION[1];
+        const count = [4, 5, 6][tier];
+        const pairs = seededShuffle(src, rng).slice(0, count);
+        return Object.assign(base, {
+          t: 'Поезд слияния', s: `${count} ${ruPlural(count, 'слог', 'слога', 'слогов')} · соедини буквы`, type: 'fusion',
+          pairs,
+          hint: 'Подвези согласный вагончик к гласной станции — получится слог!'
+        });
+      }
+      if (type === 'missing') {
+        const isSpell = tier === 2;
+        const count = isSpell ? 4 : 5;
+        const items = seededShuffle(isSpell ? READ_MISSING_SPELL : READ_MISSING_GAP, rng).slice(0, count);
+        return Object.assign(base, {
+          t: isSpell ? 'Слово по буквам' : 'Пропавшая буква',
+          s: isSpell ? `${count} слова из букв` : `${count} слов · вставь букву`,
+          type: 'missing', mode: isSpell ? 'spell' : 'gap', items,
+          hint: isSpell ? 'Нажимай буквы по порядку, чтобы собрать слово!' : 'Какая буква спряталась в слове?'
+        });
+      }
+      if (type === 'clapsyll') {
+        const count = [4, 5, 6][tier];
+        const pool = tier === 0 ? READ_CLAP.filter(x => x.syls.length <= 2) : READ_CLAP;
+        const items = seededShuffle(pool, rng).slice(0, count);
+        return Object.assign(base, {
+          t: 'Хлопни слоги', s: `${count} слов · посчитай слоги`, type: 'clapsyll',
+          items,
+          hint: 'Хлопай по кнопке на каждый слог и выбери число!'
+        });
+      }
       if (type === 'syll') {
-        const grp = pick(READ_SYLLS);
+        const grp = tier === 0 ? pick(READ_SYLLS.slice(0, 3)) : pick(READ_SYLLS);
         return Object.assign(base, {
           t: 'Читаем слоги', s: grp.intro.slice(0, 3).join(', '), type: 'syll',
           intro: grp.intro, pool: grp.pool,
@@ -514,7 +636,8 @@
       }
       const firstCnt = [4, 5, 6][tier];
       const extraLetters = ['А', 'Б', 'В', 'Г', 'Д', 'К', 'Л', 'М', 'Н', 'О', 'П', 'Р', 'С', 'Т', 'У', 'Ш'];
-      const items = seededShuffle(READ_FIRST, rng).slice(0, firstCnt).map(([w, pic, l, bad]) => {
+      const sortedFirst = seededShuffle(READ_FIRST, rng).sort((a, b) => letterPriority(a[2]) - letterPriority(b[2]));
+      const items = sortedFirst.slice(0, firstCnt).map(([w, pic, l, bad]) => {
         if (tier !== 2) return [w, pic, l, bad.slice()];
         const avail = extraLetters.filter(ch => ch !== l && !bad.includes(ch));
         const extra = avail.length ? pick(avail) : 'Я';
@@ -740,9 +863,9 @@
       2: ['memory', 'simon', 'whack', 'bihand', 'mirror']
     },
     read: {
-      0: ['letters', 'first'],
-      1: ['syll', 'build', 'first', 'wordpic'],
-      2: ['build', 'wordpic', 'syll', 'first']
+      0: ['letters', 'first', 'fusion', 'clapsyll'],
+      1: ['fusion', 'syll', 'clapsyll', 'missing', 'build', 'wordpic', 'first'],
+      2: ['missing', 'build', 'wordpic', 'clapsyll', 'syll', 'first']
     },
     puzzle: {
       0: ['jigsaw', 'shadow', 'pattern'],
@@ -800,7 +923,7 @@
       // Narrow intra-trail curve (±0.18) keeps 3-4 (0.65) -> 0.47..0.83, 5-6 (1.50) -> 1.32..1.68, 7-8 (2.35) -> 2.17..2.53
       const targetDiff = clamp(skill - 0.18 + t * 0.36, 0.3, 2.95);
       const lessonSeed = baseSeed + (i + 1) * 7919;
-      const L = generateLesson(sid, targetDiff, lessonSeed, { type: typeSeq[i], stepIdx: i });
+      const L = generateLesson(sid, targetDiff, lessonSeed, { type: typeSeq[i], stepIdx: i, profile });
       L._idx = i;
       out.push(L);
     }
@@ -814,6 +937,7 @@
     VOWELS,
     SIGNS,
     KB_SOUND,
+    READ_LETTERS,
     SKILL_LABELS,
     TIER_NAMES,
     tierOf,
