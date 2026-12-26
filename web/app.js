@@ -1,7 +1,11 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.8.3';
+const APP_VERSION = '1.9.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
+const fmtSess = sec => {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+};
 /* ---------- analytics (GoatCounter, Web HTTPS only, cookie-free, no PII) ---------- */
 function trackEvent(path, title) {
   try {
@@ -43,7 +47,10 @@ const store = {
     } catch (e) {}
   }
 };
-const settings = Object.assign({ voice: true, voicePack: 'xenia', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'autogen' }, store.get('settings', {}));
+const settings = Object.assign({
+  voice: true, voicePack: 'xenia', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'autogen',
+  featRocket: false, featDaily: false, featStickers: false, featExtraSections: false, featOutfits: false
+}, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 function applyVoiceVolume() {
   const v = Math.max(0.1, Math.min(1.0, Number(settings.voiceVol ?? 1.0)));
@@ -313,11 +320,15 @@ const CH = {
   hedgehog: { name: 'Ёжик', svg: `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="g_hedgehog" cx=".4" cy=".32" r=".8"><stop offset="0" stop-color="#8A5E3B"/><stop offset="1" stop-color="#5B3A24"/></radialGradient></defs><ellipse cx="60" cy="110" rx="36" ry="5" fill="#000" opacity=".13"/><path d="M14 90 L20 60 L10 56 L26 40 L22 28 L40 30 L46 14 L58 26 L70 12 L76 28 L92 22 L90 38 L106 42 L96 56 L108 66 L98 76 L104 92z" fill="url(#g_hedgehog)"/><ellipse cx="66" cy="80" rx="34" ry="26" fill="#F5D5AC"/>${eyes(56, 82, 74, 5)}<circle cx="100" cy="84" r="6" fill="#1A1F33"/><path d="M64 92 Q74 98 84 92" stroke="#1A1F33" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="86" rx="5.5" ry="4" fill="#FF6B7B" opacity=".55"/><circle cx="34" cy="40" r="7.5" fill="#FF3B47"/><circle cx="74" cy="26" r="6.5" fill="#FF3B47"/></svg>` }
 };
 let svgUid = 0;
-const chEl = (id, cls = '') => {
+const chEl = (id, cls = '', outfitOverride = null) => {
   const uid = ++svgUid;
-  const svg = CH[id].svg
+  let svg = CH[id].svg
     .replace(/id="(g_[^"]+)"/g, `id="$1_${uid}"`)
     .replace(/url\(#(g_[^)]+)\)/g, `url(#$1_${uid})`);
+  if (settings.featOutfits && window.KBModules && outfitOverride && outfitOverride !== 'none') {
+    const ov = KBModules.getOutfitSvg(outfitOverride);
+    if (ov) svg = svg.replace('</svg>', ov + '</svg>');
+  }
   return `<div class="ch ${cls}">${svg}</div>`;
 };
 
@@ -345,6 +356,14 @@ const SECTIONS = [
   { id: 'math', name: 'Счёт и математика', guide: 'hedgehog', color: 'var(--math)', dark: 'var(--math-d)', light: 'var(--math-l)', fg: '#fff', hex: '#2596FF',
     desc: 'Ёжик научит считать до 10, сравнивать числа и решать весёлые задачки.', skills: ['цифры и счёт', 'больше и меньше', 'сложение и вычитание'] }
 ];
+const EXTRA_SECTIONS = [
+  { id: 'musiclab', name: 'Музыка и ритм', guide: 'bunny', color: '#EC4899', dark: '#BE185D', light: '#FCE7F3', fg: '#fff', hex: '#EC4899',
+    desc: 'Ксилофон, весёлый барабан и игры на слух и чувство ритма.', skills: ['музыкальный слух', 'чувство ритма', 'слуховая память'] },
+  { id: 'world', name: 'Окружающий мир', guide: 'fox', color: '#10B981', dark: '#047857', light: '#D1FAE5', fg: '#fff', hex: '#10B981',
+    desc: 'Цвета, фигуры, времена года, съедобное и кто где живёт.', skills: ['кругозор', 'классификация', 'природа и формы'] }
+];
+const ALL_SECTIONS = [...SECTIONS, ...EXTRA_SECTIONS];
+const activeSections = () => settings.featExtraSections ? ALL_SECTIONS : SECTIONS;
 
 /* trace path builders (normalized 0..1) */
 const P = {
@@ -483,7 +502,7 @@ if (!window.AndroidApp) {
     if (typeof window.appBack === 'function') window.appBack();
   });
 }
-const secById = id => SECTIONS.find(s => s.id === id);
+const secById = id => ALL_SECTIONS.find(s => s.id === id) || SECTIONS[0];
 const TRAIL_LEN = 8;
 const starsOf = (sid, i, mode = 'autogen', p = curProfile()) => {
   if (!p) return 0;
@@ -492,7 +511,7 @@ const starsOf = (sid, i, mode = 'autogen', p = curProfile()) => {
 };
 const doneCount = (sid, mode = 'autogen', p = curProfile()) => {
   if (mode === 'autogen') return Object.keys((p && p.genProgress) || {}).filter(k => k.startsWith(sid) && p.genProgress[k] > 0).length;
-  return LESSONS[sid].filter((_, i) => starsOf(sid, i, 'hybrid', p) > 0).length;
+  return (LESSONS[sid] || []).filter((_, i) => starsOf(sid, i, 'hybrid', p) > 0).length;
 };
 const totalStars = (p = curProfile()) => {
   if (!p) return 0;
@@ -511,12 +530,32 @@ function home() {
   const p = curProfile();
   if (!p) return go(profileEditorScreen, { firstRun: true });
   curPitch = PITCH.kolobok;
+  if (window.KBModules) KBModules.ensureProfileModules(p);
   const hour = new Date().getHours();
   const hiBase = hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
   const hi = `${hiBase}, ${esc(p.name)}!`;
   const ag = KBEngine.AGE_GROUPS[p.ageGroup] || KBEngine.AGE_GROUPS['5-6'];
+  const dockItems = [];
+  if (window.KBModules) {
+    if (settings.featRocket) {
+      const f = Math.max(0, (p.rocket && p.rocket.fuel) || 0);
+      dockItems.push(`<button type="button" class="mod-btn mod-rocket" data-mod="rocket"><span>🚀</span><div><b>Космодром</b><small>⚡ ${f} топлива</small></div></button>`);
+    }
+    if (settings.featDaily) {
+      const dp = KBModules.getDailyPlan(p);
+      dockItems.push(`<button type="button" class="mod-btn mod-daily" data-mod="daily"><span>🗺️</span><div><b>Миссия дня</b><small>${dp.completedToday ? '✅ готово' : `${dp.doneSteps.length}/3 шагов`}</small></div></button>`);
+    }
+    if (settings.featStickers) {
+      const cnt = (p.stickers && p.stickers.unlocked ? p.stickers.unlocked.length : 0);
+      dockItems.push(`<button type="button" class="mod-btn mod-stickers" data-mod="stickers"><span>✨</span><div><b>Наклейки</b><small>${cnt}/${KBModules.STICKERS.length}</small></div></button>`);
+    }
+    if (settings.featOutfits) {
+      dockItems.push(`<button type="button" class="mod-btn mod-wardrobe" data-mod="wardrobe"><span>🎩</span><div><b>Гардероб</b><small>Наряды</small></div></button>`);
+    }
+  }
+  const dockHtml = dockItems.length ? `<div class="mod-dock">${dockItems.join('')}</div>` : '';
   const el = h(`<div class="screen"><div class="top">
-    <button class="prof-chip" id="profBtn" aria-label="Сменить игрока">${chEl(p.avatar, 'prof-av')}<span><b>${esc(p.name)}</b><small>${ag.short} лет</small></span></button>
+    <button class="prof-chip" id="profBtn" aria-label="Сменить игрока">${chEl(p.avatar, 'prof-av', p.outfit)}<span><b>${esc(p.name)}</b><small>${ag.short} лет</small></span></button>
     <div style="flex:1"></div>
     <div class="top-acts">
       <button type="button" class="icon-btn sm-bar ${settings.music ? 'music-on' : ''}" id="musicBtn" aria-label="Фоновая музыка" title="Фоновая музыка">${settings.music ? IC.music : IC.musicOff}</button>
@@ -525,7 +564,8 @@ function home() {
   </div>
   <div class="scroll">
     <div class="hero">${chEl('kolobok')}<div class="bubble"><b>${hi}</b>Я Колобок. Мои друзья ждут тебя! Выбери, во что поиграем.</div></div>
-    <div class="sections">${SECTIONS.map(s => `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}"><h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'autogen', p)} из ${TRAIL_LEN}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'autogen', p) / TRAIL_LEN * 100)}%"></i></div>${chEl(s.guide)}</button>`).join('')}</div>
+    ${dockHtml}
+    <div class="sections">${activeSections().map(s => `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}"><h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'autogen', p)} из ${TRAIL_LEN}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'autogen', p) / TRAIL_LEN * 100)}%"></i></div>${chEl(s.guide)}</button>`).join('')}</div>
     <button class="parents-link hold" id="par"><span class="fillbar"></span>${IC.parent}<div><b>Для взрослых</b><small>Удерживайте 2 секунды: профили, прогноз возраста и настройки</small></div></button>
     ${verFoot()}
   </div></div>`);
@@ -539,6 +579,14 @@ function home() {
     sfx.tap();
   };
   $('#profBtn', el).onclick = () => { sfx.tap(); go(profilePickerScreen); };
+  el.querySelectorAll('.mod-btn').forEach(b => b.onclick = () => {
+    sfx.tap();
+    const m = b.dataset.mod;
+    if (m === 'rocket') go(KBModules.openRocketScreen);
+    else if (m === 'daily') go(KBModules.openDailyScreen);
+    else if (m === 'stickers') go(KBModules.openStickerScreen);
+    else if (m === 'wardrobe') go(KBModules.openWardrobeScreen);
+  });
   el.querySelectorAll('.sec-card').forEach(b => b.onclick = () => { sfx.tap(); go(sectionScreen, b.dataset.s); });
   holdButton($('#par', el), 2000, () => go(parents));
   const greetT = setTimeout(() => speak(`${hiBase}, ${p.name}! Я Колобок. Выбери, во что поиграем.`), 400);
@@ -944,11 +992,13 @@ function restScreen(after) {
   currentScreenFn = restScreen;
   curPitch = PITCH.kolobok;
   const mins = Math.max(1, Math.round(sessionTimer.sec / 60));
-  const el = h(`<div class="screen" id="restScreen"><div class="scroll" style="display:flex;align-items:center;justify-content:center"><div class="modal" style="margin-top:60px">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p>Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых. Давай сделаем зарядку «Котик проснулся»: потянись, покрути плечиками и посмотри в окно.</p><div class="row"><button class="big-btn hold" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff"><span class="fillbar"></span>Взрослый: удерживать 3 с</button></div></div></div></div>`);
+  const addMin = settings.limit > 0 ? settings.limit : 10;
+  const el = h(`<div class="screen" id="restScreen"><div class="scroll" style="display:flex;align-items:center;justify-content:center"><div class="modal" style="margin-top:60px">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p>Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых. Давай сделаем зарядку «Котик проснулся»: потянись, покрути плечиками и посмотри в окно.</p><div class="row"><button class="big-btn hold" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff"><span class="fillbar"></span>Взрослый: ещё +${addMin} мин (держать 3 с)</button></div></div></div></div>`);
   app.appendChild(el);
   speak('Ты отлично позанимался! Пора отдохнуть. Потянись, как котик, и посмотри в окно.');
   holdButton($('#un', el), 3000, () => {
-    sessionTimer.unlockedUntil = Date.now() + 10 * 60 * 1000;
+    sessionTimer.sec = 0;
+    sessionTimer.unlockedUntil = 0;
     sessionTimer.lastAt = Date.now();
     saveSessionTimer();
     if (typeof after === 'function') after();
@@ -966,8 +1016,8 @@ function lesson(sid, idx, opts = {}) {
 
   const s = secById(sid);
   const skillVal = KBEngine.getSkill(p, sid);
-  let L, listLen = LESSONS[sid].length;
-  if (mode === 'endless') {
+  let L, listLen = (LESSONS[sid] || []).length;
+  if (mode === 'endless' || mode === 'daily') {
     L = KBEngine.generateLesson(sid, skillVal, Date.now() ^ (rnd(1 << 20)));
   } else if (mode === 'autogen' && customList && customList[idx]) {
     L = customList[idx];
@@ -976,9 +1026,11 @@ function lesson(sid, idx, opts = {}) {
     L = KBEngine.adaptLesson(sid, LESSONS[sid][idx], idx, skillVal);
   }
   const tierLbl = L._tierLabel || KBEngine.TIER_NAMES[KBEngine.tierOf(skillVal)];
-  const subtitle = mode === 'endless'
-    ? `Тренировка · ${tierLbl}`
-    : `${mode === 'autogen' ? 'Авто-занятие' : 'Занятие'} ${idx + 1} из ${listLen} · ${tierLbl}`;
+  const subtitle = mode === 'daily'
+    ? `Миссия дня · ${tierLbl}`
+    : mode === 'endless'
+      ? `Тренировка · ${tierLbl}`
+      : `${mode === 'autogen' ? 'Авто-занятие' : 'Занятие'} ${idx + 1} из ${listLen} · ${tierLbl}`;
 
   curPitch = PITCH[s.guide] || PITCH.kolobok;
   const icColor = s.id === 'puzzle' ? 'var(--puzzle-d)' : s.color;
@@ -1008,12 +1060,13 @@ function lesson(sid, idx, opts = {}) {
     },
     dots(n, k) { if (n > 8) { $('#dots', el).innerHTML = `<span class="pill" style="font-size:14px;padding:6px 12px">${k} / ${n}</span>`; return; } $('#dots', el).innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join(''); },
     onHint(fn) { hintFn = fn; },
-    done(tol = 2) {
+    done(tol = 0, extraPen = 0) {
       if (finished) return; finished = true;
-      const st = mistakes <= tol ? 3 : mistakes <= tol * 2.5 ? 2 : 1;
+      const pen = mistakes + hints + (extraPen || 0);
+      const st = pen <= tol ? 3 : pen <= tol + 2 ? 2 : 1;
       const durationSec = Math.max(2, (Date.now() - startedAt) / 1000);
       const diff = L._diff != null ? L._diff : KBEngine.lessonMeta(sid, Math.max(0, idx)).diff;
-      if (mode === 'endless') {
+      if (mode === 'endless' || mode === 'daily') {
         p.stats.endless = (p.stats.endless || 0) + 1;
       } else if (mode === 'autogen') {
         p.genProgress[sid + idx] = Math.max(starsOf(sid, idx, 'autogen', p), st);
@@ -1023,6 +1076,9 @@ function lesson(sid, idx, opts = {}) {
       p.stats.lessons = (p.stats.lessons || 0) + 1;
       const upd = KBEngine.recordAttempt(p, { sid, type: L.type, diff, mistakes, hints, durationSec, stars: st, mode });
       const leveledUp = KBEngine.tierOf(upd.nextSkill) > KBEngine.tierOf(upd.prevSkill);
+      if (window.KBModules && typeof KBModules.onLessonDone === 'function') {
+        KBModules.onLessonDone(p, { sid, type: L.type, stars: st, mode, dailyStep: opts.dailyStep });
+      }
       saveProfiles();
       trackEvent('lesson-done-' + sid, 'Урок пройден: ' + s.name);
       (async () => {
@@ -1030,11 +1086,11 @@ function lesson(sid, idx, opts = {}) {
         if (!lessonAlive) return;
         await sleep(settings.voice ? 280 : 600);
         if (!lessonAlive) return;
-        result(el, s, sid, idx, st, { mode, customList, listLen, leveledUp });
+        result(el, s, sid, idx, st, { mode, customList, listLen, leveledUp, onDailyDone: opts.onDailyDone });
       })();
     }
   };
-  $('#bk', el).onclick = () => go(sectionScreen, sid);
+  $('#bk', el).onclick = () => mode === 'daily' && typeof opts.onDailyDone === 'function' ? opts.onDailyDone() : go(sectionScreen, sid);
   $('#rep', el).onclick = () => speak(lastSay);
   $('#hint', el).onclick = () => { hints++; if (hintFn) hintFn(); else api.say(L.hint, { rate: RATE.hint }); };
   const autoSpeakHint = ['trace', 'memory', 'simon', 'whack', 'bihand', 'mirror', 'jigsaw', 'maze'].includes(L.type);
@@ -1047,20 +1103,31 @@ function result(el, s, sid, idx, st, meta = {}) {
   sfx.win();
   const mode = meta.mode || 'hybrid';
   const customList = meta.customList || null;
-  const listLen = meta.listLen || LESSONS[sid].length;
+  const listLen = meta.listLen || (LESSONS[sid] || []).length;
   const praise = ['Молодец!', 'Здорово!', 'Ты умница!', 'Великолепно!', 'Супер!'][rnd(5)];
-  const last = mode === 'endless' ? false : idx >= listLen - 1;
+  const last = (mode === 'endless' || mode === 'daily') ? false : idx >= listLen - 1;
   const lvlNote = meta.leveledUp ? '<div class="lvl-up">🚀 Уровень вырос!</div>' : '';
-  const nextBtn = mode === 'endless'
-    ? `<button class="big-btn" id="nx">Ещё уровень! ⚡</button>`
-    : last ? `<button class="big-btn" id="sec">Все занятия</button>` : `<button class="big-btn" id="nx">Дальше</button>`;
-  const ov = h(`<div class="overlay"><div class="modal" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">${chEl(s.guide)}<h2>${praise}</h2>${lvlNote}<div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}" style="animation-delay:${.2 + i * .25}s">★</span>`).join('')}</div><p>${st === 3 ? 'Три звезды! Ты всё сделал отлично.' : 'Хорошая работа! Можно повторить и получить больше звёздочек.'}</p><div class="row"><button class="big-btn ghost" id="again">${IC.redo.replace('<svg', '<svg width="20" height="20" style="vertical-align:-3px"')} ${mode === 'endless' ? 'К разделу' : 'Ещё раз'}</button>${nextBtn}</div></div></div>`);
+  const stMsg = st === 3
+    ? 'Три звезды! Идеально, без ошибок!'
+    : st === 2
+      ? 'Две звезды! Отлично, почти без ошибок — можно попробовать на три!'
+      : 'Звезда за старание! Попробуй ещё раз — получится ещё лучше!';
+  const fuelMsg = settings.featRocket ? `<div class="fuel-bonus">⚡ +${st} ${ruPlural(st, 'звезда', 'звезды', 'звёзд')} топлива в ракету!</div>` : '';
+  const nextBtn = mode === 'daily'
+    ? `<button class="big-btn" id="nx">К миссии дня 🗺️</button>`
+    : mode === 'endless'
+      ? `<button class="big-btn" id="nx">Ещё уровень! ⚡</button>`
+      : last ? `<button class="big-btn" id="sec">Все занятия</button>` : `<button class="big-btn" id="nx">Дальше</button>`;
+  const ov = h(`<div class="overlay"><div class="modal" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">${chEl(s.guide)}<h2>${praise}</h2>${lvlNote}<div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}" style="animation-delay:${.2 + i * .25}s">★</span>`).join('')}</div>${fuelMsg}<p>${stMsg}</p><div class="row"><button class="big-btn ghost" id="again">${IC.redo.replace('<svg', '<svg width="20" height="20" style="vertical-align:-3px"')} ${mode === 'endless' || mode === 'daily' ? 'Домой' : 'Ещё раз'}</button>${nextBtn}</div></div></div>`);
   const conf = h('<div class="confetti"></div>');
   const cols = ['#FF6B35', '#14C49B', '#7D52FF', '#FFC107', '#27AEFF', '#FF4D5E'];
   for (let i = 0; i < 42; i++) { const c = document.createElement('i'); c.style.cssText = `left:${rnd(100)}%;background:${cols[i % cols.length]};animation-duration:${1.6 + Math.random() * 1.6}s;animation-delay:${Math.random() * .5}s`; conf.appendChild(c); }
   el.appendChild(ov); el.appendChild(conf);
   speak(praise + (st === 3 ? ' Три звезды!' : '') + (meta.leveledUp ? ' Уровень вырос!' : ''), RATE.praise);
-  if (mode === 'endless') {
+  if (mode === 'daily') {
+    $('#again', ov).onclick = () => go(home);
+    $('#nx', ov).onclick = () => typeof meta.onDailyDone === 'function' ? meta.onDailyDone() : go(home);
+  } else if (mode === 'endless') {
     $('#again', ov).onclick = () => go(sectionScreen, sid);
     $('#nx', ov).onclick = () => go(lesson, sid, -1, { mode: 'endless' });
   } else {
@@ -1144,7 +1211,7 @@ RUN.trace = (stage, L, api) => {
         api.dots(L.paths.length, L.paths.length);
         await api.good('Ура! Все дорожки пройдены!');
         if (!alive) return;
-        api.done(2);
+        api.done(0);
       }
     }
   }
@@ -1188,7 +1255,7 @@ RUN.trace = (stage, L, api) => {
 };
 
 /* ---- generic choice tasks ---- */
-function choiceTasks(stage, api, tasks, { tol = 2, onDone, onStep } = {}) {
+function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
   let k = 0, busy = false, cur, alive = true;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
@@ -1301,7 +1368,7 @@ RUN.build = (stage, L, api) => {
           if (!alive) return;
           k++;
           if (k < L.words.length) show();
-          else { api.dots(L.words.length, L.words.length); api.done(3); }
+          else { api.dots(L.words.length, L.words.length); api.done(0); }
         }
       } else { b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); api.bad(`Нужен слог ${syl[pos]}`); }
     });
@@ -1338,17 +1405,18 @@ RUN.odd = (stage, L, api) => {
 
 /* ---- NEURO: exercise ---- */
 RUN.exercise = (stage, L, api) => {
-  let k = 0, timer, anim; const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
+  let k = 0, timer, anim, timerDone = false, skippedEarly = 0; const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     clearInterval(timer); clearInterval(anim);
+    timerDone = false;
     const ex = EXER[L.ex[k]]; let left = ex.d, f = 0; api.dots(L.ex.length, k);
     const C = 2 * Math.PI * 46;
     wrap.innerHTML = `<div class="ex-anim">${ex.f[0]}</div><h2 style="margin:0;font-size:26px">${ex.n}</h2><ol class="ex-steps">${ex.steps.map(s => `<li>${s}</li>`).join('')}</ol><div style="display:flex;gap:16px;align-items:center"><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" stroke="#E2EAF8" stroke-width="8" fill="none"/><circle id="arc" cx="50" cy="50" r="46" stroke="${api.color}" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><b id="sec">${left}</b></div><button class="big-btn" id="nx">${k < L.ex.length - 1 ? 'Дальше' : 'Готово!'}</button></div>`;
     api.say(ex.n + '. ' + ex.steps[0], { speak: ex.n + '. ' + ex.steps.join(' ') });
     const animEl = wrap.querySelector('.ex-anim'), arc = wrap.querySelector('#arc'), sec = wrap.querySelector('#sec');
     anim = setInterval(() => { f = (f + 1) % ex.f.length; animEl.textContent = ex.f[f]; animEl.style.animation = 'none'; void animEl.offsetWidth; animEl.style.animation = 'pop .4s'; }, 1100);
-    timer = setInterval(() => { left--; sec.textContent = Math.max(0, left); arc.setAttribute('stroke-dashoffset', C * (1 - left / ex.d)); if (left <= 0) { clearInterval(timer); sfx.ok(); sec.textContent = '✓'; api.say('Время вышло! Нажми «' + (k < L.ex.length - 1 ? 'Дальше' : 'Готово') + '».'); } }, 1000);
-    wrap.querySelector('#nx').onclick = () => { sfx.tap(); k++; if (k < L.ex.length) show(); else { clearInterval(timer); clearInterval(anim); api.dots(L.ex.length, L.ex.length); api.good('Зарядка сделана! Ты силач!'); api.done(0); } };
+    timer = setInterval(() => { left--; sec.textContent = Math.max(0, left); arc.setAttribute('stroke-dashoffset', C * (1 - left / ex.d)); if (left <= 0) { clearInterval(timer); timerDone = true; sfx.ok(); sec.textContent = '✓'; api.say('Время вышло! Нажми «' + (k < L.ex.length - 1 ? 'Дальше' : 'Готово') + '».'); } }, 1000);
+    wrap.querySelector('#nx').onclick = () => { sfx.tap(); if (!timerDone) skippedEarly++; k++; if (k < L.ex.length) show(); else { clearInterval(timer); clearInterval(anim); api.dots(L.ex.length, L.ex.length); api.good('Зарядка сделана! Ты силач!'); api.done(0, skippedEarly); } };
   }
   api.onHint(() => speak(EXER[L.ex[k]].steps.join(' '), RATE.hint));
   show();
@@ -1374,7 +1442,7 @@ RUN.memory = (stage, L, api) => {
     sfx.tap(); c.classList.add('open'); open.push([c, ic]);
     if (open.length === 2) {
       lock = true; const [[a, x], [b, y]] = open;
-      if (x === y) { later(() => { a.classList.add('done'); b.classList.add('done'); found++; api.dots(L.pairs, found); api.good('Пара найдена!'); open = []; lock = false; if (found === L.pairs) api.done(L.pairs); }, 400); }
+      if (x === y) { later(() => { a.classList.add('done'); b.classList.add('done'); found++; api.dots(L.pairs, found); api.good('Пара найдена!'); open = []; lock = false; if (found === L.pairs) api.done(Math.max(1, L.pairs - 2)); }, 400); }
       else { later(() => { a.classList.remove('open'); b.classList.remove('open'); open = []; lock = false; api.bad(); }, 900); }
     }
   }
@@ -1417,7 +1485,7 @@ RUN.simon = (stage, L, api) => {
       if (!alive) return;
       await sleep(settings.voice ? 280 : 750);
       if (!alive) return;
-      if (len >= L.max) { api.dots(total, total); api.done(2); }
+      if (len >= L.max) { api.dots(total, total); api.done(0); }
       else { len++; play(); }
     }
   });
@@ -1443,7 +1511,7 @@ RUN.whack = (stage, L, api) => {
   holes.forEach(b => b.onpointerdown = () => {
     if (!b.dataset.k) return;
     if (b.dataset.k === 't') { caught++; sfx.ok(); b.dataset.k = ''; b.innerHTML = '<span>✨</span>'; sc.textContent = `Поймано: ${caught} из ${L.goal}`; api.dots(L.goal, caught); speed = Math.max(900, speed - 40);
-      if (caught >= L.goal) { alive = false; clearTimeout(t); const winTxt = L.target === '🍓' ? 'Все ягодки собраны!' : `Все ${L.label || 'картинки'} собраны!`; api.good(winTxt, L.target === '🍓' ? {} : { speak: 'Супер!' }); api.done(2); } }
+      if (caught >= L.goal) { alive = false; clearTimeout(t); const winTxt = L.target === '🍓' ? 'Все ягодки собраны!' : `Все ${L.label || 'картинки'} собраны!`; api.good(winTxt, L.target === '🍓' ? {} : { speak: 'Супер!' }); api.done(0); } }
     else { b.dataset.k = ''; b.innerHTML = '<span>😮</span>'; if (L.target === '🍓') api.bad('Ой! Это не ягодка. Будь внимателен!'); else api.bad(`Ой! Это не ${L.target}. Будь внимателен!`, { speak: L.hint || 'Почти! Попробуй ещё.' }); }
   });
   t = setTimeout(spawn, 1500);
@@ -1463,12 +1531,12 @@ RUN.bihand = (stage, L, api) => {
   }
   async function hit(s, tg) {
     if (hits[s] || !tg) return; hits[s] = true; tg.classList.add('hit'); sfx.tap();
-    if (!firstAt) { firstAt = Date.now(); wait = setTimeout(() => { if (alive && !(hits[0] && hits[1])) { api.say('Нужно нажать двумя руками сразу! Ещё раз.'); place(); } }, L.syncMs || 1300); }
+    if (!firstAt) { firstAt = Date.now(); wait = setTimeout(() => { if (alive && !(hits[0] && hits[1])) { api.bad('Нужно нажать двумя руками сразу! Ещё раз.'); place(); } }, L.syncMs || 1300); }
     if (hits[0] && hits[1]) {
       clearTimeout(wait); round++; api.dots(L.rounds, round);
       await api.good(round < L.rounds ? 'Вместе! Отлично!' : 'Две ладошки — молодцы!');
       if (!alive) return;
-      if (round >= L.rounds) api.done(2);
+      if (round >= L.rounds) api.done(0);
       else { await sleep(settings.voice ? 180 : 500); if (alive) place(); }
     }
   }
@@ -1502,7 +1570,7 @@ RUN.mirror = (stage, L, api) => {
         locked = true; round++;
         await api.good('Точное отражение!');
         if (!alive) return;
-        if (round >= L.rounds) { api.dots(L.rounds, round); api.done(3); }
+        if (round >= L.rounds) { api.dots(L.rounds, round); api.done(0); }
         else { await sleep(settings.voice ? 250 : 750); if (alive) show(); }
       }
     } else { d.classList.add('err'); setTimeout(() => d.classList.remove('err'), 400); api.bad('В зеркале эта клеточка пустая. Посмотри на левую сторону.'); }
@@ -1561,7 +1629,7 @@ RUN.jigsaw = (stage, L, api) => {
     if (+slot.dataset.i === +p.dataset.i) {
       p.classList.remove('sel', 'drag'); p.classList.add('placed'); p.style.cssText += `;width:100%;height:100%;position:static;left:auto;top:auto`;
       slot.appendChild(p); sel = null; placed++; sfx.ok(); api.dots(N, placed);
-      if (placed === N) { wrap.querySelector('.ghost').style.opacity = 0; api.good('Картинка собрана! Какая красота!'); api.done(Math.ceil(N / 3)); }
+      if (placed === N) { wrap.querySelector('.ghost').style.opacity = 0; api.good('Картинка собрана! Какая красота!'); api.done(0); }
       return true;
     } else { api.bad('Этот кусочек живёт в другом месте.'); return false; }
   }
@@ -1615,7 +1683,21 @@ RUN.maze = (stage, L, api) => {
   const wrap = h(`<div class="maze-wrap"><canvas></canvas><div class="arrows"><span></span><button data-d="0">⬆️</button><span></span><button data-d="3">⬅️</button><button data-d="2">⬇️</button><button data-d="1">➡️</button></div></div>`);
   stage.appendChild(wrap);
   const cv = wrap.querySelector('canvas'), ctx = cv.getContext('2d');
-  let pos = [0, 0], trail = [[0, 0]], S, cell, won = false;
+  // BFS shortest path from (0,0) to (n-1,n-1)
+  const shortestLen = (() => {
+    const q = [[0, 0, 0]], vis = new Set(['0,0']);
+    while (q.length) {
+      const [cx, cy, dist] = q.shift();
+      if (cx === n - 1 && cy === n - 1) return dist;
+      for (const [dx, dy, w] of D) {
+        if (walls[cy][cx][w]) continue;
+        const nx = cx + dx, ny = cy + dy, k = nx + ',' + ny;
+        if (nx >= 0 && ny >= 0 && nx < n && ny < n && !vis.has(k)) { vis.add(k); q.push([nx, ny, dist + 1]); }
+      }
+    }
+    return n * 2;
+  })();
+  let pos = [0, 0], trail = [[0, 0]], steps = 0, S, cell, won = false;
   const imgs = {}; ['fox', 'kolobok'].forEach(k => { const im = new Image(); im.onload = draw; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(CH[k].svg); imgs[k] = im; });
   function size() { const r = stage.getBoundingClientRect(); S = Math.min(r.width - 24, r.height - 210); S = Math.max(220, S); const dpr = window.devicePixelRatio || 1; cv.width = S * dpr; cv.height = S * dpr; cv.style.width = cv.style.height = S + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); cell = S / n; draw(); }
   function draw() {
@@ -1632,10 +1714,10 @@ RUN.maze = (stage, L, api) => {
   function move(d) {
     if (won) return false; const [dx, dy, w] = D[d]; const [x, y] = pos;
     if (walls[y][x][w]) return false;
-    pos = [x + dx, y + dy];
+    pos = [x + dx, y + dy]; steps++;
     const prev = trail[trail.length - 2]; if (prev && prev[0] === pos[0] && prev[1] === pos[1]) trail.pop(); else trail.push(pos);
     sfx.tap(); draw();
-    if (pos[0] === n - 1 && pos[1] === n - 1) { won = true; api.dots(1, 1); api.good('Лисичка нашла Колобка! Ура!'); api.done(5); }
+    if (pos[0] === n - 1 && pos[1] === n - 1) { won = true; api.dots(1, 1); api.good('Лисичка нашла Колобка! Ура!'); api.done(0, Math.floor(Math.max(0, steps - shortestLen) / 3)); }
     return true;
   }
   wrap.querySelectorAll('.arrows button').forEach(b => b.onclick = () => move(+b.dataset.d));
@@ -1867,7 +1949,7 @@ RUN.compose = (stage, L, api) => {
         if (!alive) return;
         k++;
         if (k < L.targets.length) show();
-        else { api.dots(L.targets.length, L.targets.length); api.done(2); }
+        else { api.dots(L.targets.length, L.targets.length); api.done(0); }
       } else {
         b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
         api.bad('Посчитай пустые клеточки — их как раз столько, сколько нужно!');
@@ -1889,8 +1971,9 @@ function parents() {
   const p = curProfile();
   if (!p) return go(profileEditorScreen, { firstRun: true });
   curPitch = PITCH.kolobok;
+  const secs = activeSections();
   const totalLessons = SECTIONS.reduce((sum, s) => sum + LESSONS[s.id].length, 0);
-  const per = SECTIONS.map(s => `<div><b>${doneCount(s.id, 'autogen', p)}/${TRAIL_LEN}</b>${s.name.split(' ')[0]}</div>`).join('');
+  const per = secs.map(s => `<div><b>${doneCount(s.id, 'autogen', p)}/${TRAIL_LEN}</b>${s.name.split(' ')[0]}</div>`).join('');
   const ag = KBEngine.AGE_GROUPS[p.ageGroup] || KBEngine.AGE_GROUPS['5-6'];
   const est = KBEngine.estimateAge(p);
   const confText = { none: 'Нет данных', low: 'Предварительно', medium: 'Средняя точность', high: 'Высокая точность' }[est.confidence] || '';
@@ -1899,7 +1982,7 @@ function parents() {
     const isAct = pr.id === p.id;
     return `<div class="p-prof-row ${isAct ? 'on' : ''}">
       <button type="button" class="p-prof-main" data-sw="${esc(pr.id)}">
-        ${chEl(pr.avatar, 'p-prof-av')}
+        ${chEl(pr.avatar, 'p-prof-av', pr.outfit)}
         <span><b>${esc(pr.name)}${isAct ? ' · активен' : ''}</b><small>${pag.label} · ★ ${totalStars(pr)}</small></span>
       </button>
       <div class="p-prof-acts">
@@ -1914,8 +1997,8 @@ function parents() {
     if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return `${n} игры`;
     return `${n} игр`;
   };
-  const skillBars = SECTIONS.map(s => {
-    const sc = est.sections[s.id];
+  const skillBars = secs.map(s => {
+    const sc = est.sections[s.id] || { pct: 50, group: p.ageGroup, count: 0 };
     const gShort = (KBEngine.AGE_GROUPS[sc.group] && KBEngine.AGE_GROUPS[sc.group].short) || sc.group;
     return `<div class="skill-row">
       <div class="skill-head"><span>${s.name}</span><b>${gShort} лет · ${pluralGames(sc.count)}</b></div>
@@ -1927,6 +2010,10 @@ function parents() {
   const estSubText = est.ready
     ? `${KBEngine.AGE_GROUPS[est.group].label} · ${confText} (${est.count} зан.)`
     : (est.count > 0 ? `Сыграйте ещё ${est.needed} зан. для точного прогноза` : 'Пройдите 3 занятия для расчёта');
+  const sessLabelHtml = () => `В этом сеансе: <b>${fmtSess(sessionTimer.sec)}</b>${settings.limit ? ' / ' + fmtSess(settings.limit * 60) : ' (без лимита)'}`;
+  const radarCardHtml = (settings.featOutfits && window.KBModules)
+    ? `<div class="p-card"><h3>Карта навыков и перенос профилей</h3>${KBModules.renderSkillRadarSvg(p)}${KBModules.renderTransferHtml()}</div>`
+    : '';
 
   const el = h(`<div class="screen"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>Для взрослых<small>Профили, аналитика и настройки</small></h1></div><div class="scroll">
   <div class="p-card">
@@ -1944,7 +2031,16 @@ function parents() {
     <div class="skill-bars">${skillBars}</div>
     <p style="margin:8px 0 0;font-size:12.5px;color:var(--ink2)">Оценка строится локально по точности, числу подсказок, сложности и времени выполнения последних занятий.</p>
   </div>
+  ${radarCardHtml}
   <div class="p-card"><h3>Прогресс · ${esc(p.name)}</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars(p)}</b> · занятий: <b>${p.stats.lessons || 0}</b> · тренировок: <b>${p.stats.endless || 0}</b> · минут: <b>${p.stats.minutes || 0}</b></p></div>
+  <div class="p-card"><h3>Новые модули (по желанию)</h3>
+    <p style="margin:0 0 8px;font-size:13px;color:var(--ink2)">Новые режимы выключены по умолчанию — включайте те, что хотите попробовать на главном экране.</p>
+    <div class="setting"><span>🚀 Космодром с ракетой<br><small style="color:var(--ink2);font-weight:600">Звёзды наполняют топливный бак</small></span><button class="toggle ${settings.featRocket ? 'on' : ''}" data-k="featRocket" aria-label="Космодром с ракетой"></button></div>
+    <div class="setting"><span>🗺️ Приключение дня<br><small style="color:var(--ink2);font-weight:600">Миссия из 3 заданий + бонус топлива</small></span><button class="toggle ${settings.featDaily ? 'on' : ''}" data-k="featDaily" aria-label="Приключение дня"></button></div>
+    <div class="setting"><span>✨ Альбом наклеек<br><small style="color:var(--ink2);font-weight:600">Поляна и космос с перетаскиванием</small></span><button class="toggle ${settings.featStickers ? 'on' : ''}" data-k="featStickers" aria-label="Альбом наклеек"></button></div>
+    <div class="setting"><span>🎵🌍 Музыка и окружающий мир<br><small style="color:var(--ink2);font-weight:600">+2 новых раздела на главном экране</small></span><button class="toggle ${settings.featExtraSections ? 'on' : ''}" data-k="featExtraSections" aria-label="Дополнительные разделы"></button></div>
+    <div class="setting"><span>🎩 Наряды и карта навыков<br><small style="color:var(--ink2);font-weight:600">Гардероб + радар + перенос профилей</small></span><button class="toggle ${settings.featOutfits ? 'on' : ''}" data-k="featOutfits" aria-label="Наряды и карта навыков"></button></div>
+  </div>
   <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Встроенные голоса работают сразу и без интернета. Нажми на любой — услышишь пример и он станет основным.</p><div class="setting" style="margin-bottom:8px">Громкость<div class="seg" id="voiceVolSeg">${[[0.4, 'Тихо'], [0.7, 'Средне'], [1.0, 'Громко']].map(([v, lbl]) => `<button data-vv="${v}" class="${Math.abs((settings.voiceVol ?? 1.0) - v) < 0.12 ? 'on' : ''}">${lbl}</button>`).join('')}</div></div><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:var(--ink2);display:none">Голос устройства (TTS) используется как запасной — например, чтобы прочитать необычное имя ребёнка.</p></div>
   <div class="p-card" id="mcard"><h3>Фоновая музыка (классика)</h3>
     <p style="margin:0 0 8px">Мягкая музыкальная шкатулка, встроенная прямо в приложение (работает офлайн). Во время речи героев музыка сама становится тише.</p>
@@ -1959,7 +2055,7 @@ function parents() {
     <div class="setting">Голос персонажей<button class="toggle ${settings.voice ? 'on' : ''}" data-k="voice" aria-label="Голос"></button></div>
     <div class="setting">Звуки<button class="toggle ${settings.sound ? 'on' : ''}" data-k="sound" aria-label="Звуки"></button></div>
     <div class="setting">Лимит за сеанс<div class="seg" id="limSeg">${[5, 10, 15, 20, 0].map(v => `<button data-l="${v}" class="${settings.limit === v ? 'on' : ''}">${v ? v + ' мин' : 'нет'}</button>`).join('')}</div></div>
-    <div class="setting"><span id="sessInfo">В этом сеансе: <b>${Math.floor(sessionTimer.sec / 60)} мин</b></span><button type="button" class="big-btn ghost" id="rsTimer" style="font-size:13px;padding:6px 12px">Сбросить таймер</button></div>
+    <div class="setting"><span id="sessInfo">${sessLabelHtml()}</span><button type="button" class="big-btn ghost" id="rsTimer" style="font-size:13px;padding:6px 12px">Сбросить таймер</button></div>
     <div class="setting">Сбросить прогресс (${esc(p.name)})<button class="big-btn ghost" id="rs" style="font-size:14px;padding:8px 14px">Сбросить</button></div>
   </div>
   <div class="p-card"><h3>Как устроено приложение</h3><p>Пять разделов и адаптивная авто-тропинка из 8 свежих сгенерированных заданий на каждый раздел (с опорой на банк из ${totalLessons}+ шаблонов). Сложность автоматически подстраивается под возраст и успехи ребёнка, а заработанные звёзды сохраняются при обновлении маршрута. Персонажи (Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик) озвучивают задания встроенными HD-голосами, хвалят и подсказывают.</p>
@@ -2071,6 +2167,11 @@ function parents() {
     });
   };
   renderVoices();
+  const sessTick = setInterval(() => {
+    const si = $('#sessInfo', el);
+    if (si && document.body.contains(el)) si.innerHTML = sessLabelHtml();
+  }, 1000);
+  let voicesCleanup = null;
   if (!window.AndroidApp && 'speechSynthesis' in window) {
     const prevChanged = speechSynthesis.onvoiceschanged;
     speechSynthesis.onvoiceschanged = () => {
@@ -2078,7 +2179,14 @@ function parents() {
       pickVoice();
       if (document.body.contains(vcard)) renderVoices();
     };
-    cleanup = () => { speechSynthesis.onvoiceschanged = pickVoice; };
+    voicesCleanup = () => { speechSynthesis.onvoiceschanged = pickVoice; };
+  }
+  cleanup = () => {
+    clearInterval(sessTick);
+    if (voicesCleanup) voicesCleanup();
+  };
+  if (settings.featOutfits && window.KBModules) {
+    KBModules.bindTransferHandlers(el, () => go(parents));
   }
   el.querySelectorAll('.toggle').forEach(t => t.onclick = () => {
     const k = t.dataset.k;
@@ -2086,6 +2194,7 @@ function parents() {
     t.classList.toggle('on');
     saveSettings();
     if (k === 'music' && window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(settings.music); }
+    if (k === 'featOutfits' || k === 'featExtraSections') go(parents);
   });
   el.querySelectorAll('#voiceVolSeg button').forEach(b => b.onclick = () => {
     settings.voiceVol = +b.dataset.vv;
@@ -2121,12 +2230,14 @@ function parents() {
     sessionTimer.unlockedUntil = 0;
     saveSessionTimer();
     el.querySelectorAll('#limSeg button').forEach(x => x.classList.toggle('on', x === b));
+    const si = $('#sessInfo', el);
+    if (si) si.innerHTML = sessLabelHtml();
   });
   if ($('#rsTimer', el)) $('#rsTimer', el).onclick = () => {
     resetSessionTimer();
     sfx.tap();
     const si = $('#sessInfo', el);
-    if (si) si.innerHTML = 'В этом сеансе: <b>0 мин</b>';
+    if (si) si.innerHTML = sessLabelHtml();
   };
   let armed = false;
   $('#rs', el).onclick = e => {
@@ -2135,10 +2246,14 @@ function parents() {
     p.genProgress = {};
     p.genTrailSkill = {};
     p.bankedStars = 0;
-    p.genSeed = { motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1 };
+    p.genSeed = { motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1, musiclab: 1, world: 1 };
     p.history = [];
     p.skill = KBEngine.defaultSkill(p.ageGroup);
     p.stats = { minutes: 0, sessions: 1, lessons: 0, endless: 0 };
+    delete p.rocket;
+    delete p.daily;
+    delete p.stickers;
+    p.outfit = 'none';
     saveProfiles();
     go(parents);
   };
@@ -2156,6 +2271,19 @@ window.appBack = () => {
 /* start */
 document.addEventListener('gesturestart', e => e.preventDefault());
 ensureProfiles();
+if (window.KBModules && typeof KBModules.init === 'function') {
+  KBModules.init({
+    go, home, parents, lesson, curProfile, saveProfiles, totalStars, settings, saveSettings,
+    sfx, speak, chEl, CH, IC, esc, h, rnd, shuffle, verFoot, SECTIONS, ALL_SECTIONS,
+    activeSections, secById, choiceTasks, RATE, sleep, KBEngine, RUN,
+    getProfiles: () => profiles,
+    replaceProfiles: arr => {
+      profiles = arr;
+      if (!profiles.some(pr => pr.id === activeProfileId)) activeProfileId = profiles[0].id;
+      saveProfiles();
+    }
+  });
+}
 if (curProfile()) { curProfile().stats.sessions = (curProfile().stats.sessions || 0) + 1; saveProfiles(); }
 if (window.KBMusic) {
   KBMusic.init({ enabled: settings.music, volume: settings.musicVol, track: settings.musicTrack });
@@ -2192,5 +2320,6 @@ if (!window.AndroidApp && 'serviceWorker' in navigator && (location.protocol ===
   });
 }
 if (!profiles.length) go(profileEditorScreen, { firstRun: true });
+else if (needRest()) go(restScreen, () => go(home));
 else go(home);
 

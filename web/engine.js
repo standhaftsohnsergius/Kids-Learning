@@ -125,7 +125,7 @@
   /* ---------- запись попытки и динамическое обновление навыка ---------- */
   function defaultSkill(ageGroup) {
     const base = (AGE_GROUPS[ageGroup] || AGE_GROUPS['5-6']).baseSkill;
-    return { motor: base, neuro: base, read: base, puzzle: base, math: base };
+    return { motor: base, neuro: base, read: base, puzzle: base, math: base, musiclab: base, world: base };
   }
   function getSkill(profile, sid) {
     const base = (AGE_GROUPS[profile && profile.ageGroup] || AGE_GROUPS['5-6']).baseSkill;
@@ -179,7 +179,7 @@
 
   /* ---------- прогноз возраста ребёнка по статистике ---------- */
   function estimateAge(profile) {
-    const sids = ['motor', 'neuro', 'read', 'puzzle', 'math'];
+    const sids = ['motor', 'neuro', 'read', 'puzzle', 'math', 'musiclab', 'world'];
     const hist = (profile && Array.isArray(profile.history)) ? profile.history : [];
     const sections = {};
     sids.forEach(sid => {
@@ -590,6 +590,86 @@
         hint: 'Посчитай, сколько пустых клеточек нужно заполнить!'
       });
     }
+    if (sid === 'musiclab') {
+      const mType = chooseType(['xylorepeat', 'pitchcmp', 'soundlen', 'rhythm']);
+      if (mType === 'xylorepeat') {
+        const notes = [2, 3, 4][tier];
+        const poolSize = [5, 6, 7][tier];
+        const rounds = [3, 4, 4][tier];
+        return Object.assign(base, {
+          t: 'Повтори мелодию', s: `${notes} ${ruPlural(notes, 'нота', 'ноты', 'нот')} · ${rounds} ${ruPlural(rounds, 'раунд', 'раунда', 'раундов')}`,
+          type: 'xylorepeat', notes, poolSize, rounds, seed,
+          hint: 'Послушай нотки на ксилофоне и повтори их в том же порядке!'
+        });
+      }
+      if (mType === 'pitchcmp') {
+        const rounds = [4, 5, 6][tier];
+        const minSemi = [5, 3, 2][tier];
+        return Object.assign(base, {
+          t: 'Выше или ниже?', s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
+          type: 'pitchcmp', rounds, minSemi, seed,
+          hint: 'Послушай два звука и выбери: второй выше или ниже?'
+        });
+      }
+      if (mType === 'soundlen') {
+        const rounds = [4, 5, 6][tier];
+        return Object.assign(base, {
+          t: 'Длинный и короткий', s: `${rounds} ${ruPlural(rounds, 'звук', 'звука', 'звуков')}`,
+          type: 'soundlen', rounds, seed,
+          hint: 'Послушай звук: он короткий или длинный?'
+        });
+      }
+      const beats = [3, 4, 5][tier];
+      const rounds = [3, 3, 4][tier];
+      return Object.assign(base, {
+        t: 'Повтори ритм', s: `${beats} ${ruPlural(beats, 'удар', 'удара', 'ударов')} · ${rounds} ${ruPlural(rounds, 'раунд', 'раунда', 'раундов')}`,
+        type: 'rhythm', beats, rounds, seed,
+        hint: 'Послушай барабанчик и отстучи такой же ритм!'
+      });
+    }
+
+    if (sid === 'world') {
+      const wType = chooseType(['colors', 'shapes', 'seasons', 'edible', 'habitat']);
+      const rounds = [4, 5, 6][tier];
+      const optCount = [3, 3, 4][tier];
+      if (wType === 'colors') {
+        return Object.assign(base, {
+          t: tier === 2 ? 'Смешиваем краски' : 'Цвета вокруг',
+          s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
+          type: 'colors', rounds, optCount, mix: tier >= 1, seed,
+          hint: tier >= 1 ? 'Подумай, какой цвет получится или какой нужен!' : 'Найди нужный цвет!'
+        });
+      }
+      if (wType === 'shapes') {
+        return Object.assign(base, {
+          t: 'Фигуры', s: `${rounds} ${ruPlural(rounds, 'фигура', 'фигуры', 'фигур')}`,
+          type: 'shapes', rounds, optCount, maxShapes: [4, 6, 8][tier], seed,
+          hint: 'Найди правильную геометрическую фигуру!'
+        });
+      }
+      if (wType === 'seasons') {
+        const sRounds = [4, 4, 5][tier];
+        return Object.assign(base, {
+          t: 'Времена года', s: `${sRounds} ${ruPlural(sRounds, 'загадка', 'загадки', 'загадок')}`,
+          type: 'seasons', rounds: sRounds, seed,
+          hint: 'Посмотри на картинку и угадай время года!'
+        });
+      }
+      if (wType === 'edible') {
+        return Object.assign(base, {
+          t: tier === 2 ? 'Съедобное и нет' : 'Что можно съесть?',
+          s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
+          type: 'edible', rounds, optCount, allowNon: tier === 2, seed,
+          hint: tier === 2 ? 'Читай внимательно: просим съедобное или несъедобное!' : 'Выбери то, что можно скушать!'
+        });
+      }
+      return Object.assign(base, {
+        t: 'Кто где живёт?', s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
+        type: 'habitat', rounds, optCount, seed,
+        hint: 'Выбери зверушку, которая живёт в этом месте!'
+      });
+    }
+
     const op = tier === 0 ? '+' : pick(['+', '-', 'mix']);
     const maxVal = [5, 10, 20][tier];
     const rounds = [4, 5, 6][tier];
@@ -607,7 +687,9 @@
     neuro: ['memory', 'bihand', 'whack', 'simon', 'mirror'],
     read: ['letters', 'syll', 'build', 'wordpic', 'first'],
     puzzle: ['jigsaw', 'pattern', 'shadow', 'odd', 'maze'],
-    math: ['numintro', 'count', 'compare', 'neighbors', 'mathops', 'compose']
+    math: ['numintro', 'count', 'compare', 'neighbors', 'mathops', 'compose'],
+    musiclab: ['xylorepeat', 'pitchcmp', 'soundlen', 'rhythm'],
+    world: ['colors', 'shapes', 'seasons', 'edible', 'habitat']
   };
   function generateTrail(sid, profile) {
     const baseSeed = ((profile && profile.genSeed && profile.genSeed[sid]) || 1) * 9973 + sid.length * 131 + (sid.charCodeAt(0) * 17);
