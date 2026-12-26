@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.15.0';
+const APP_VERSION = '1.15.1';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -173,10 +173,12 @@ function drawingCtx(backFn) {
   return {
     app, h, $, IC, go, backScreen: backFn || (() => go(home)), verFoot,
     speak, sfx, RATE, settings, curProfile, saveProfiles, setHero,
-    store, chEl, CH, esc, trackEvent
+    store, chEl, CH, esc, trackEvent,
+    registerAutoSave, saveActiveSession, clearActiveSession
   };
 }
 const IDLE_PAUSE_MS = 60 * 1000;
+const ACTIVE_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const breakResetMs = () => Math.max(1, Number(settings.breakMin) || 15) * 60 * 1000;
 function loadSessionTimer() {
   const raw = store.get('session', null);
@@ -197,12 +199,176 @@ const saveSessionTimer = () => store.set('session', sessionTimer);
 let lastTickAt = Date.now();
 let lastInteractionAt = Date.now();
 let restAutoResume = null;
+let restOverlayEl = null;
+let activeAutoSave = null;
 let saveTickAcc = 0;
 let minuteTickAcc = 0;
 let currentScreenFn = null;
 
+const isRestActive = () => !!restOverlayEl || currentScreenFn === restScreen || !!$('#restScreen');
+const activeSessionKey = (p = curProfile()) => 'active_session_' + ((p && p.id) ? p.id : 'default');
+function saveActiveSession(meta, p = curProfile()) {
+  if (!p || !meta || typeof meta !== 'object') return;
+  store.set(activeSessionKey(p), Object.assign({ at: Date.now() }, meta));
+}
+function loadActiveSession(p = curProfile()) {
+  if (!p) return null;
+  const s = store.get(activeSessionKey(p), null);
+  if (!s || typeof s !== 'object' || !s.kind) return null;
+  if (s.at && (Date.now() - s.at) > ACTIVE_SESSION_TTL_MS) {
+    store.set(activeSessionKey(p), null);
+    return null;
+  }
+  return s;
+}
+function clearActiveSession(p = curProfile()) {
+  if (!p) return;
+  store.set(activeSessionKey(p), null);
+}
+function registerAutoSave(fn) {
+  activeAutoSave = (typeof fn === 'function') ? fn : null;
+}
+function triggerBreakAutoSave(reason = 'break') {
+  let res = null;
+  if (typeof activeAutoSave === 'function') {
+    try { res = activeAutoSave(reason) || null; } catch (e) {}
+  }
+  saveProfiles();
+  saveSessionTimer();
+  const hasSession = !!loadActiveSession();
+  return {
+    hasSession,
+    savedDrawing: !!(res && res.savedDrawing),
+    label: (res && res.label) || ''
+  };
+}
+function closeRestOverlay() {
+  if (restOverlayEl) {
+    try { restOverlayEl.remove(); } catch (e) {}
+    restOverlayEl = null;
+  }
+  resetSessionTimer();
+  if (sfx && sfx.ok) sfx.ok();
+}
+const BREAK_EXERCISES = [
+  {
+    emoji: '🐱',
+    title: 'Котик проснулся',
+    tag: 'Спинка и глазки · 1 мин',
+    steps: [
+      { ic: '🙆', t: 'Потянись вверх', d: 'Подними ручки высоко к небу, встань на носочки на 5 секунд.' },
+      { ic: '🔄', t: 'Покрути плечиками', d: 'Сделай 5 кругов плечами вперёд и 5 кругов назад.' },
+      { ic: '🪟', t: 'Посмотри в окно', d: 'Найди самый дальний предмет за окном, смотри 10 сек и часто поморгай.' }
+    ],
+    speak: 'Потянись вверх на носочках, покрути плечиками и посмотри в окно на дальний предмет.'
+  },
+  {
+    emoji: '👀',
+    title: 'Зарядка для глазок',
+    tag: 'Глазки отдыхают · 1 мин',
+    steps: [
+      { ic: '🦋', t: 'Быстрые крылышки', d: 'Поморгай легко и быстро, как бабочка — 10 раз.' },
+      { ic: '👁️', t: 'Вверх-вниз и по бокам', d: 'Не крути головой — переведи взгляд вверх, вниз, влево и вправо (3 раза).' },
+      { ic: '🤲', t: 'Тёплые ладошки', d: 'Потри ладошки до тепла и мягко прикрой ими закрытые глазки на 5 сек.' }
+    ],
+    speak: 'Поморгай как бабочка, посмотри глазками вверх, вниз, влево и вправо, и погрей глазки тёплыми ладошками.'
+  },
+  {
+    emoji: '🌳',
+    title: 'Весёлое деревце',
+    tag: 'Спинка и равновесие · 1 мин',
+    steps: [
+      { ic: '🌬️', t: 'Ветерок качает ветки', d: 'Подними руки вверх и плавно покачайся влево-вправо (6 раз).' },
+      { ic: '🦩', t: 'Цапля на одной ножке', d: 'Постой на правой ножке до счёта 5, потом на левой.' },
+      { ic: '🪟', t: 'Взгляд вдаль', d: 'Посмотри на кончик пальца, потом далеко в окно — повтори 5 раз.' }
+    ],
+    speak: 'Покачайся, как деревце на ветру, постой как цапля на одной ножке и посмотри с пальчика далеко в окно.'
+  },
+  {
+    emoji: '🖐️',
+    title: 'Разминка для пальчиков',
+    tag: 'После рисования и письма · 1 мин',
+    steps: [
+      { ic: '✊', t: 'Фонарики', d: 'Крепко сожми кулачки и широко растопырь пальчики — 8 раз.' },
+      { ic: '🌊', t: 'Волна кистями', d: 'Сделай руками волну и весело потряси расслабленными кистями.' },
+      { ic: '👀', t: 'Зажмурься и открой', d: 'Крепко зажмурь глазки на 2 секунды, потом широко открой — 3 раза.' }
+    ],
+    speak: 'Сделай фонарики кулачками, потряси ручками и три раза крепко зажмурься и широко открой глазки.'
+  },
+  {
+    emoji: '🚀',
+    title: 'Космическая разминка',
+    tag: 'Всё тело и дыхание · 1 мин',
+    steps: [
+      { ic: '⭐', t: 'Звёздные прыжки', d: 'Сделай 5 лёгких прыжков: ручки вверх, ножки врозь.' },
+      { ic: '🧘', t: 'Глубокий вдох', d: 'Медленно вдохни носиком и тихонько выдохни ротиком — 3 раза.' },
+      { ic: '🪟', t: 'Ищем далёкую звезду', d: 'Посмотри в окно вдаль на 10 секунд — пусть глазки отдохнут.' }
+    ],
+    speak: 'Сделай пять лёгких звёздных прыжков, три раза глубоко вдохни и выдохни и посмотри далеко в окно.'
+  }
+];
+let restExIdx = rnd(BREAK_EXERCISES.length);
+function renderRestExerciseHtml(ex) {
+  return `<div class="rest-ex-head">
+      <div class="rest-ex-title"><span>${ex.emoji}</span><div><b>${ex.title}</b><small>${ex.tag}</small></div></div>
+      <div class="rest-ex-acts">
+        <button type="button" class="rest-ex-btn" id="restSayEx" aria-label="Озвучить зарядку" title="Озвучить">🔊</button>
+        <button type="button" class="rest-ex-btn" id="restNextEx" aria-label="Другая зарядка" title="Другая зарядка">🔄</button>
+      </div>
+    </div>
+    <div class="rest-ex-steps">${ex.steps.map(st => `<div class="rest-ex-step"><span class="rest-ex-ic">${st.ic}</span><div><b>${st.t}</b><small>${st.d}</small></div></div>`).join('')}</div>`;
+}
+function createRestEl({ isOverlay, saved, onUnlock }) {
+  const mins = Math.max(1, Math.round(sessionTimer.sec / 60));
+  const addMin = settings.limit > 0 ? settings.limit : 10;
+  const cdInit = fmtSess(Math.ceil(restRemainingMs() / 1000));
+  let savedTxt = '';
+  if (saved && saved.hasSession && saved.savedDrawing) savedTxt = '💾 Занятие и рисунок сохранены — продолжишь с того же места!';
+  else if (saved && saved.savedDrawing) savedTxt = '💾 Рисунок сохранён в галерею и черновик!';
+  else if (saved && saved.hasSession) savedTxt = '💾 Занятие сохранено — продолжишь с того же места!';
+  const savedHtml = savedTxt ? `<div class="rest-saved-pill">${savedTxt}</div>` : '';
+  restExIdx = (restExIdx + 1) % BREAK_EXERCISES.length;
+  let curEx = BREAK_EXERCISES[restExIdx];
+  const el = h(`<div class="screen${isOverlay ? ' rest-ov' : ''}" id="restScreen"><div class="scroll rest-scroll"><div class="modal rest-modal">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p class="rest-sub">Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых.</p>${savedHtml}<div class="rest-ex-card" id="restExCard">${renderRestExerciseHtml(curEx)}</div><div class="rest-cd" id="restCountdown">⏳ До новой игры: ${cdInit}</div><div class="row"><button type="button" class="big-btn" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff">🔒 Взрослый: ещё +${addMin} мин</button></div></div></div></div>`);
+  const bindExBtns = () => {
+    const sayB = $('#restSayEx', el), nxtB = $('#restNextEx', el);
+    if (sayB) sayB.onclick = () => { sfx.tap(); speak('Зарядка «' + curEx.title + '». ' + curEx.speak); };
+    if (nxtB) nxtB.onclick = () => {
+      sfx.tap();
+      restExIdx = (restExIdx + 1) % BREAK_EXERCISES.length;
+      curEx = BREAK_EXERCISES[restExIdx];
+      const card = $('#restExCard', el);
+      if (card) { card.innerHTML = renderRestExerciseHtml(curEx); bindExBtns(); }
+    };
+  };
+  bindExBtns();
+  $('#un', el).onclick = () => {
+    sfx.tap();
+    if (window.KBGate) KBGate.open(onUnlock, { title: 'Продлить игру' });
+    else onUnlock();
+  };
+  return { el, ex: curEx };
+}
+function openRestOverlay() {
+  if (isRestActive()) return;
+  const saved = triggerBreakAutoSave('break');
+  stopSpeech();
+  if (!sessionTimer.restSince) {
+    sessionTimer.restSince = Date.now();
+    saveSessionTimer();
+  }
+  const { el, ex } = createRestEl({
+    isOverlay: true,
+    saved,
+    onUnlock: () => closeRestOverlay()
+  });
+  restOverlayEl = el;
+  document.body.appendChild(el);
+  speak('Ты отлично позанимался! Всё сохранено. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak);
+}
+
 function noteInteraction() {
-  if (currentScreenFn === restScreen) return;
+  if (isRestActive()) return;
   lastInteractionAt = Date.now();
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => {
@@ -231,17 +397,22 @@ function tickSessionTimer() {
   const refAt = sessionTimer.restSince || sessionTimer.lastAt || 0;
   // После перерыва / отсутствия активности >= breakMin — автоматически сбрасываем таймер и закрываем плашку отдыха
   if (refAt && (now - refAt) >= breakResetMs()) {
-    const wasRest = (currentScreenFn === restScreen);
+    const wasRest = isRestActive();
+    const hasOv = !!restOverlayEl;
     const resumeFn = restAutoResume;
+    if (wasRest && hasOv) {
+      closeRestOverlay();
+      return;
+    }
     resetSessionTimer();
     if (wasRest) {
       if (sfx && sfx.ok) sfx.ok();
       if (typeof resumeFn === 'function') resumeFn();
-      else go(home);
+      else resumeSavedSessionOrHome();
       return;
     }
   }
-  if (currentScreenFn === restScreen) {
+  if (isRestActive()) {
     lastTickAt = now;
     const cd = $('#restCountdown');
     if (cd) cd.textContent = `⏳ До новой игры: ${fmtSess(Math.ceil(restRemainingMs(now) / 1000))}`;
@@ -262,24 +433,22 @@ function tickSessionTimer() {
       if (curProfile()) { curProfile().stats.minutes = (curProfile().stats.minutes || 0) + mins; saveProfiles(); }
     }
     if (needRest()) {
-      if (!sessionTimer.restSince) sessionTimer.restSince = now;
-      saveSessionTimer();
-      go(restScreen, () => go(home));
+      openRestOverlay();
     }
   }
 }
 setInterval(tickSessionTimer, 1000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    saveSessionTimer();
+    triggerBreakAutoSave('hide');
     lastTickAt = Date.now();
   } else {
     lastTickAt = Date.now();
     tickSessionTimer();
-    if (currentScreenFn !== restScreen) lastInteractionAt = Date.now();
+    if (!isRestActive()) lastInteractionAt = Date.now();
   }
 });
-window.addEventListener('pagehide', saveSessionTimer);
+window.addEventListener('pagehide', () => triggerBreakAutoSave('hide'));
 
 /* ---------- audio ---------- */
 let actx;
@@ -607,13 +776,47 @@ let cleanup = null;
 let historyGuardPushed = false;
 function go(fn, ...a) {
   if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
+  activeAutoSave = null;
+  if (restOverlayEl) { try { restOverlayEl.remove(); } catch (e) {} restOverlayEl = null; }
   stopSpeech();
   if (!window.AndroidApp && fn !== home && !historyGuardPushed && window.history && typeof history.pushState === 'function') {
     try { history.pushState({ kbGuard: true }, ''); historyGuardPushed = true; } catch (e) {}
   }
   currentScreenFn = fn;
   app.innerHTML = '';
-  fn(...a);
+  const ret = fn(...a);
+  if (typeof ret === 'function' && !cleanup) cleanup = ret;
+}
+function resumeSavedSession(sess) {
+  const p = curProfile();
+  if (!p || !sess) { go(home); return; }
+  if (sess.kind === 'studio' && window.KBDrawing) {
+    go(() => KBDrawing.openStudio(drawingCtx(() => go(home)), { tab: sess.tab || 'draw', colorPageId: sess.colorPageId }));
+    return;
+  }
+  if (sess.kind === 'lesson' && sess.sid) {
+    const mode = sess.mode || 'autogen';
+    const idx = Math.max(0, Number(sess.idx) || 0);
+    const step = Math.max(0, Number(sess.step) || 0);
+    if (mode === 'autogen') {
+      const genList = KBEngine.generateTrail(sess.sid, p);
+      if (genList && genList[idx]) {
+        go(lesson, sess.sid, idx, { mode: 'autogen', customList: genList, resumeStep: step });
+        return;
+      }
+    } else if (mode === 'hybrid') {
+      go(lesson, sess.sid, idx, { mode: 'hybrid', resumeStep: step });
+      return;
+    }
+    go(sectionScreen, sess.sid);
+    return;
+  }
+  go(home);
+}
+function resumeSavedSessionOrHome() {
+  const s = loadActiveSession();
+  if (s) resumeSavedSession(s);
+  else go(home);
 }
 if (!window.AndroidApp) {
   window.addEventListener('popstate', () => {
@@ -686,6 +889,10 @@ function home() {
   const quotaHtml = pwOn
     ? `<div class="quota-strip"><span>Бесплатно сегодня: <b>${KBPaywall.remainingLessons()} из ${KBPaywall.DAILY_FREE_LIMIT}</b> занятий</span><button type="button" id="homePlusBtn">👑 Плюс</button></div>`
     : '';
+  const savedSess = loadActiveSession(p);
+  const resumeHtml = savedSess
+    ? `<div class="resume-banner" id="resumeBanner"><div class="resume-info"><b>Продолжим с того же места?</b><small>${esc(savedSess.title || (savedSess.kind === 'studio' ? 'Мастерская' : 'Незаконченное занятие'))}</small></div><button type="button" class="resume-go" id="resumeSessBtn">▶️ Продолжить</button><button type="button" class="resume-x" id="dismissSessBtn" aria-label="Скрыть">✕</button></div>`
+    : '';
   const el = h(`<div class="screen"><div class="top">
     <button class="prof-chip" id="profBtn" aria-label="Сменить игрока">${chEl(p.avatar, 'prof-av', p.outfit)}<span><b>${esc(p.name)}</b><small>${CH[p.avatar].name}</small></span></button>
     <div style="flex:1"></div>
@@ -696,6 +903,7 @@ function home() {
   </div>
   <div class="scroll">
     <div class="hero">${chEl('kolobok')}<div class="bubble"><b>${hi}</b>Я Колобок. Мои друзья ждут тебя! Выбери, во что поиграем.</div></div>
+    ${resumeHtml}
     ${dockHtml}
     ${quotaHtml}
     <div class="sections">${activeSections().map(s => {
@@ -706,6 +914,15 @@ function home() {
     ${verFoot()}
   </div></div>`);
   app.appendChild(el);
+  if (savedSess && $('#resumeSessBtn', el)) {
+    $('#resumeSessBtn', el).onclick = () => { sfx.tap(); resumeSavedSession(savedSess); };
+    $('#dismissSessBtn', el).onclick = () => {
+      sfx.tap();
+      clearActiveSession(p);
+      const b = $('#resumeBanner', el);
+      if (b) b.remove();
+    };
+  }
   $('#musicBtn', el).onclick = e => {
     settings.music = !settings.music;
     saveSettings();
@@ -1172,22 +1389,17 @@ function restScreen(after) {
     else go(home);
   };
   cleanup = () => { restAutoResume = null; };
-  const mins = Math.max(1, Math.round(sessionTimer.sec / 60));
-  const addMin = settings.limit > 0 ? settings.limit : 10;
-  const cdInit = fmtSess(Math.ceil(restRemainingMs() / 1000));
-  const el = h(`<div class="screen" id="restScreen"><div class="scroll" style="display:flex;align-items:center;justify-content:center"><div class="modal" style="margin-top:60px">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p>Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых. Давай сделаем зарядку «Котик проснулся»: потянись, покрути плечиками и посмотри в окно.</p><div class="rest-cd" id="restCountdown">⏳ До новой игры: ${cdInit}</div><div class="row"><button type="button" class="big-btn" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff">🔒 Взрослый: ещё +${addMin} мин</button></div></div></div></div>`);
-  app.appendChild(el);
-  speak('Ты отлично позанимался! Пора отдохнуть. Потянись, как котик, и посмотри в окно.');
-  $('#un', el).onclick = () => {
-    sfx.tap();
-    const unlock = () => {
+  const { el, ex } = createRestEl({
+    isOverlay: false,
+    saved: { hasSession: !!loadActiveSession(), savedDrawing: false },
+    onUnlock: () => {
       resetSessionTimer();
       if (typeof after === 'function') after();
       else go(home);
-    };
-    if (window.KBGate) KBGate.open(unlock, { title: 'Продлить игру' });
-    else unlock();
-  };
+    }
+  });
+  app.appendChild(el);
+  speak('Ты отлично позанимался! Пора отдохнуть. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak);
 }
 
 /* ---------- LESSON SHELL ---------- */
@@ -1233,9 +1445,19 @@ function lesson(sid, idx, opts = {}) {
   app.appendChild(el);
   const stage = $('#stage', el), sayEl = $('#say', el), chr = $('.guide .ch', el);
   let mistakes = 0, hints = 0, lastSay = '', hintFn = null, finished = false, lessonAlive = true;
+  let curStep = Math.max(0, Number(opts.resumeStep) || 0), runnerSaveFn = null;
+  const persistLessonSession = () => {
+    if (finished || !p) return;
+    if (mode === 'autogen' || mode === 'hybrid') {
+      saveActiveSession({ kind: 'lesson', sid, idx, mode, title: L.t, step: curStep }, p);
+    }
+  };
+  persistLessonSession();
   const startedAt = Date.now();
   const api = {
     color: s.hex,
+    resumeStep: curStep,
+    onAutoSave(fn) { runnerSaveFn = (typeof fn === 'function') ? fn : null; },
     say(t, o = {}) {
       sayEl.textContent = t;
       lastSay = o.speak || t;
@@ -1251,11 +1473,22 @@ function lesson(sid, idx, opts = {}) {
       chr.classList.remove('sad'); void chr.offsetWidth; chr.classList.add('sad');
       return t ? api.say(t, o) : Promise.resolve();
     },
-    dots(n, k) { if (n > 8) { $('#dots', el).innerHTML = `<span class="pill" style="font-size:14px;padding:6px 12px">${k} / ${n}</span>`; return; } $('#dots', el).innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join(''); },
+    dots(n, k) {
+      if (Number.isFinite(k) && k >= 0 && k < n) {
+        curStep = k;
+        persistLessonSession();
+      }
+      if (n > 8) { $('#dots', el).innerHTML = `<span class="pill" style="font-size:14px;padding:6px 12px">${k} / ${n}</span>`; return; }
+      $('#dots', el).innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('');
+    },
     waitSpeech() { return curSpeechPromise; },
     onHint(fn) { hintFn = fn; },
     done(tol = 0, extraPen = 0) {
       if (finished) return; finished = true;
+      clearActiveSession(p);
+      if (L.type === 'finishdraw' && window.KBDrawing && typeof KBDrawing.clearDraft === 'function') {
+        KBDrawing.clearDraft('fd', p, store);
+      }
       const pen = mistakes + hints + (extraPen || 0);
       const st = pen <= tol ? 3 : pen <= tol + 2 ? 2 : 1;
       const durationSec = Math.max(2, (Date.now() - startedAt) / 1000);
@@ -1297,9 +1530,18 @@ function lesson(sid, idx, opts = {}) {
       })();
     }
   };
+  registerAutoSave(reason => {
+    persistLessonSession();
+    if (runnerSaveFn) return runnerSaveFn(reason);
+    return null;
+  });
   const isMusicLesson = sid === 'musiclab' || ['xylorepeat', 'pitchcmp', 'soundlen', 'rhythm'].includes(L.type);
   if (isMusicLesson && window.KBMusic) KBMusic.setEnabled(false);
-  $('#bk', el).onclick = () => mode === 'daily' && typeof opts.onDailyDone === 'function' ? opts.onDailyDone() : go(sectionScreen, sid);
+  $('#bk', el).onclick = () => {
+    clearActiveSession(p);
+    if (mode === 'daily' && typeof opts.onDailyDone === 'function') opts.onDailyDone();
+    else go(sectionScreen, sid);
+  };
   $('#rep', el).onclick = () => speak(lastSay);
   $('#hint', el).onclick = () => { hints++; if (hintFn) hintFn(); else api.say(L.hint, { rate: RATE.hint }); };
   const autoSpeakHint = ['trace', 'finishdraw', 'memory', 'simon', 'whack', 'bihand', 'mirror', 'jigsaw', 'maze', 'xylorepeat', 'pitchcmp', 'soundlen', 'rhythm'].includes(L.type);
@@ -1385,7 +1627,7 @@ RUN.trace = (stage, L, api) => {
   const label = h('<div class="task-label"></div>'); stage.appendChild(label);
   const reset = h(`<button class="mini-btn">Заново</button>`); stage.appendChild(reset);
   const ctx = cv.getContext('2d');
-  let W, H, S, ox, oy, dpr, pi = 0, samples, covered, fading = [], cur = null, activeId = null, offCount = 0, onCount = 0, complete = false, nextIdx = 0;
+  let W, H, S, ox, oy, dpr, pi = Math.min(Math.max(0, L.paths.length - 1), Math.max(0, Number(api.resumeStep) || 0)), samples, covered, fading = [], cur = null, activeId = null, offCount = 0, onCount = 0, complete = false, nextIdx = 0;
   let lastPx = null, lastPy = null;
   let isClosed = false, strictDir = false, dirLocked = false, candidates = null, baseVariants = null, ring = null;
   let warnBusy = false, lastWarnAt = 0, doodleCount = 0, guidePulseUntil = 0, animRaf = 0;
@@ -1804,7 +2046,7 @@ RUN.finishdraw = (stage, L, api) => window.KBDrawing ? KBDrawing.runFinishDraw(s
 
 /* ---- generic choice tasks ---- */
 function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
-  let k = 0, busy = false, cur, alive = true;
+  let k = Math.min(Math.max(0, tasks.length - 1), Math.max(0, Number(api.resumeStep) || 0)), busy = false, cur, alive = true;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     if (typeof onStep === 'function') onStep();
@@ -2092,6 +2334,7 @@ RUN.whack = (stage, L, api) => {
   api.dots(L.goal, 0);
   function spawn() {
     if (!alive) return;
+    if (isRestActive()) { t = setTimeout(spawn, 800); return; }
     holes.forEach(x => { x.innerHTML = ''; x.dataset.k = ''; });
     const n = 1 + (caught > 4 ? 1 : 0); const idx = shuffle([...Array(9).keys()]).slice(0, n);
     let hasTarget = false;
@@ -2996,6 +3239,6 @@ window.addEventListener('orientationchange', () => {
   setTimeout(() => window.dispatchEvent(new Event('resize')), 320);
 });
 if (!profiles.length) go(profileEditorScreen, { firstRun: true });
-else if (needRest()) go(restScreen, () => go(home));
+else if (needRest()) go(restScreen, () => resumeSavedSessionOrHome());
 else go(home);
 

@@ -58,8 +58,12 @@
   function countDrawings(profile, store) {
     return loadGallery(profile, store).length;
   }
-  function saveDrawing(canvas, title, profile, store, sfx) {
-    if (!canvas || !store) return false;
+  function cleanAutoTitle(t) {
+    return String(t || '').replace(/\s*\(авто\)\s*$/i, '').trim();
+  }
+  function saveDrawing(canvas, title, profile, store, sfx, meta) {
+    if (!canvas || !store) return null;
+    const m = meta && typeof meta === 'object' ? meta : {};
     const out = document.createElement('canvas');
     const maxSide = 560;
     const cw = canvas.width || 560, ch = canvas.height || 420;
@@ -71,18 +75,85 @@
     oc.fillRect(0, 0, out.width, out.height);
     oc.drawImage(canvas, 0, 0, out.width, out.height);
     let img = '';
-    try { img = out.toDataURL('image/jpeg', 0.80); } catch (e) { return false; }
+    try { img = out.toDataURL('image/jpeg', 0.80); } catch (e) { return null; }
     const list = loadGallery(profile, store);
-    list.unshift({
-      id: 'dr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-      title: String(title || 'Мой рисунок').slice(0, 48),
-      at: Date.now(),
-      img
-    });
+    let saved = null;
+    const existingIdx = m.replaceId ? list.findIndex(x => x.id === m.replaceId) : -1;
+    if (existingIdx >= 0) {
+      const prev = list.splice(existingIdx, 1)[0];
+      saved = Object.assign({}, prev, {
+        title: String(title || prev.title || 'Мой рисунок').slice(0, 48),
+        at: Date.now(),
+        img
+      });
+      if (m.kind) saved.kind = m.kind;
+      if (m.pageId) saved.pageId = m.pageId;
+      if (m.paintImg) saved.paintImg = m.paintImg;
+    } else {
+      saved = {
+        id: 'dr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        title: String(title || 'Мой рисунок').slice(0, 48),
+        at: Date.now(),
+        img
+      };
+      if (m.kind) saved.kind = m.kind;
+      if (m.pageId) saved.pageId = m.pageId;
+      if (m.paintImg) saved.paintImg = m.paintImg;
+    }
+    list.unshift(saved);
     if (list.length > MAX_GALLERY) list.length = MAX_GALLERY;
     store.set(galleryKey(profile), list);
     if (sfx && sfx.win) sfx.win();
+    return saved;
+  }
+  /* ---------- авто-черновики рисунков (перерыв / перезагрузка) ---------- */
+  const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+  function draftKey(kind, profile) {
+    return 'draft_' + kind + '_' + ((profile && profile.id) ? profile.id : 'default');
+  }
+  function canvasToDraft(canvas, mime, maxSide) {
+    if (!canvas || !canvas.width || !canvas.height) return '';
+    const m = mime || 'image/png';
+    const lim = maxSide || 560;
+    const out = document.createElement('canvas');
+    const scale = Math.min(1, lim / Math.max(canvas.width, canvas.height));
+    out.width = Math.max(1, Math.round(canvas.width * scale));
+    out.height = Math.max(1, Math.round(canvas.height * scale));
+    const oc = out.getContext('2d');
+    if (m === 'image/jpeg') {
+      oc.fillStyle = '#FFFFFF';
+      oc.fillRect(0, 0, out.width, out.height);
+    }
+    oc.drawImage(canvas, 0, 0, out.width, out.height);
+    try { return m === 'image/jpeg' ? out.toDataURL('image/jpeg', 0.80) : out.toDataURL('image/png'); } catch (e) { return ''; }
+  }
+  function saveDraft(kind, payload, profile, store) {
+    if (!store || !payload || !payload.img) return false;
+    store.set(draftKey(kind, profile), Object.assign({ at: Date.now() }, payload));
     return true;
+  }
+  function loadDraft(kind, profile, store) {
+    if (!store) return null;
+    const d = store.get(draftKey(kind, profile), null);
+    if (!d || typeof d !== 'object' || !d.img) return null;
+    if (d.at && (Date.now() - d.at) > DRAFT_TTL_MS) {
+      store.set(draftKey(kind, profile), null);
+      return null;
+    }
+    return d;
+  }
+  function clearDraft(kind, profile, store) {
+    if (!store) return;
+    store.set(draftKey(kind, profile), null);
+  }
+  function restoreImageToCanvas(imgUrl, drawFn, isAliveFn) {
+    if (!imgUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      if (isAliveFn && !isAliveFn()) return;
+      drawFn(img);
+    };
+    img.src = imgUrl;
   }
   function showToast(host, text) {
     const old = host.querySelector('.draw-toast');
@@ -490,9 +561,9 @@
       defaultColor: '#FFB800',
       drawScene(c, W, H) {
         const S = Math.min(W, H), cx = W / 2, cy = H * 0.48;
-        const rCore = S * 0.175;
-        const rx = Math.min(W * 0.45, H * 0.56);
-        const ry = Math.min(H * 0.37, W * 0.56);
+        const rCore = S * 0.15;
+        const rx = Math.min(W * 0.47, H * 0.62);
+        const ry = Math.min(H * 0.42, W * 0.66);
         c.fillStyle = '#F0F7FF'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#FFFFFF'; c.strokeStyle = '#CBD5E1'; c.lineWidth = Math.max(3, S * 0.006);
         const cl = pCloud(W * 0.18, H * 0.13, S / 560);
@@ -500,7 +571,7 @@
         c.fillStyle = '#86EFAC';
         c.beginPath(); c.ellipse(cx, H + S * 0.10, W * 0.85, S * 0.18, 0, 0, 7); c.fill();
         c.save();
-        c.strokeStyle = 'rgba(245,158,11,0.48)'; c.lineWidth = Math.max(6, S * 0.015);
+        c.strokeStyle = 'rgba(245,158,11,0.52)'; c.lineWidth = Math.max(6.5, S * 0.016);
         c.setLineDash([S * 0.024, S * 0.028]); c.lineCap = 'round';
         for (let i = 0; i < 6; i++) {
           const a = i * Math.PI / 3;
@@ -512,13 +583,13 @@
         c.restore();
         const sun = pCircle(cx, cy, rCore);
         c.fillStyle = '#FDE047'; c.fill(sun); strokePath(c, sun, Math.max(4.5, S * 0.011), '#CA8A04');
-        drawCuteFace(c, cx, cy, S / 420, false);
+        drawCuteFace(c, cx, cy, (rCore / 0.175) / 420, false);
       },
       getTargets(W, H) {
         const S = Math.min(W, H), cx = W / 2, cy = H * 0.48;
-        const rCore = S * 0.175;
-        const rx = Math.min(W * 0.45, H * 0.56);
-        const ry = Math.min(H * 0.37, W * 0.56);
+        const rCore = S * 0.15;
+        const rx = Math.min(W * 0.47, H * 0.62);
+        const ry = Math.min(H * 0.42, W * 0.66);
         const targets = [];
         for (let i = 0; i < 6; i++) {
           const a = i * Math.PI / 3;
@@ -543,8 +614,8 @@
         c.fillStyle = '#86EFAC';
         c.beginPath(); c.ellipse(cx, H + S * 0.09, W * 0.85, S * 0.16, 0, 0, 7); c.fill();
         c.save();
-        c.strokeStyle = 'rgba(37,150,255,0.40)'; c.lineWidth = Math.max(6, S * 0.015);
-        c.setLineDash([S * 0.024, S * 0.032]); c.lineCap = 'round';
+        c.strokeStyle = 'rgba(37,150,255,0.46)'; c.lineWidth = Math.max(7, S * 0.017);
+        c.setLineDash([S * 0.026, S * 0.030]); c.lineCap = 'round';
         [-0.33, -0.11, 0.11, 0.33].forEach(dx => {
           const x = cx + dx * span;
           c.beginPath();
@@ -574,14 +645,14 @@
       prompt: 'Нарисуй ёжику иголки на спинке!',
       defaultColor: '#8B5A2B',
       drawScene(c, W, H) {
-        const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.74;
-        const needleRx = Math.min(W * 0.45, H * 0.62);
-        const needleRy = Math.min(H * 0.56, W * 0.72);
+        const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.77;
+        const needleRx = Math.min(W * 0.47, H * 0.66);
+        const needleRy = Math.min(H * 0.62, W * 0.78);
         c.fillStyle = '#F7FEE7'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC'; c.fillRect(0, hy + S * 0.08, W, H);
         // 5 длинных, широко расставленных иголок
         c.save();
-        c.strokeStyle = 'rgba(139,90,43,0.42)'; c.lineWidth = Math.max(6, S * 0.016);
+        c.strokeStyle = 'rgba(139,90,43,0.46)'; c.lineWidth = Math.max(6.5, S * 0.017);
         c.setLineDash([S * 0.022, S * 0.026]); c.lineCap = 'round';
         for (let i = 0; i < 5; i++) {
           const a = Math.PI * 1.12 + i * 0.34;
@@ -613,9 +684,9 @@
         c.beginPath(); c.arc(cx + S * 0.26, hy - S * 0.035, S * 0.040, Math.PI * 0.2, Math.PI * 0.8); c.stroke();
       },
       getTargets(W, H) {
-        const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.74;
-        const needleRx = Math.min(W * 0.45, H * 0.62);
-        const needleRy = Math.min(H * 0.56, W * 0.72);
+        const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.77;
+        const needleRx = Math.min(W * 0.47, H * 0.66);
+        const needleRy = Math.min(H * 0.62, W * 0.78);
         const targets = [];
         for (let i = 0; i < 5; i++) {
           const a = Math.PI * 1.12 + i * 0.34;
@@ -635,17 +706,17 @@
       prompt: 'Нарисуй домику окошко и дымок из трубы!',
       defaultColor: '#FF4D5E',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), cx = W / 2, baseY = H * 0.91;
-        const wW = Math.min(W * 0.86, H * 0.92);
-        const wH = Math.min(H * 0.34, W * 0.56);
+        const S = Math.min(W, H), cx = W / 2, baseY = H * 0.92;
+        const wW = Math.min(W * 0.90, H * 1.04);
+        const wH = Math.min(H * 0.36, W * 0.58);
         const wX = cx - wW / 2, wY = baseY - wH;
-        const roofH = Math.min(H * 0.22, wW * 0.40);
+        const roofH = Math.min(H * 0.20, wW * 0.36);
         const chimW = wW * 0.17, chimX = cx + wW * 0.18, chimTop = wY - roofH * 0.96;
-        const r1 = Math.min(W * 0.122, H * 0.082);
-        const r2 = Math.min(W * 0.135, H * 0.092);
-        const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.25;
-        const s2x = Math.min(W - r2 * 1.16, s1x + r1 * 0.75), s2y = Math.max(r2 * 1.35, s1y - r1 - r2 - S * 0.04);
-        const winX = cx + wW * 0.02, winY = wY + wH * 0.20, winW = wW * 0.38, winH = wH * 0.58;
+        const r1 = Math.min(W * 0.145, H * 0.092);
+        const r2 = Math.min(W * 0.155, H * 0.102);
+        const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.18;
+        const s2x = Math.min(W - r2 * 1.12, W > H ? s1x + r1 + r2 * 0.90 : s1x + r1 * 0.72), s2y = Math.max(r2 * 1.18, s1y - r1 - r2 - S * 0.03);
+        const winX = cx + wW * 0.01, winY = wY + wH * 0.18, winW = wW * 0.42, winH = wH * 0.64;
 
         c.fillStyle = '#F0F9FF'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC'; c.fillRect(0, baseY - wH * 0.10, W, H);
@@ -655,11 +726,11 @@
         c.fillStyle = '#FEF3C7'; c.fill(wall); strokePath(c, wall, Math.max(4, S * 0.01), '#92400E');
         const roof = pPoly([[wX - wW * 0.07, wY + wH * 0.04], [cx, wY - roofH], [wX + wW * 1.07, wY + wH * 0.04]]);
         c.fillStyle = '#FB7185'; c.fill(roof); strokePath(c, roof, Math.max(4, S * 0.01), '#9F1239');
-        const door = pRoundRect(wX + wW * 0.10, baseY - wH * 0.68, wW * 0.25, wH * 0.68, S * 0.028);
+        const door = pRoundRect(wX + wW * 0.09, baseY - wH * 0.68, wW * 0.25, wH * 0.68, S * 0.028);
         c.fillStyle = '#D97706'; c.fill(door); strokePath(c, door, Math.max(4, S * 0.01), '#78350F');
         // Огромное окошко и два гигантских облачка дымка
         c.save();
-        c.strokeStyle = 'rgba(71,85,105,0.55)'; c.lineWidth = Math.max(5, S * 0.013);
+        c.strokeStyle = 'rgba(71,85,105,0.58)'; c.lineWidth = Math.max(6.5, S * 0.016);
         c.setLineDash([S * 0.022, S * 0.020]);
         c.strokeRect(winX, winY, winW, winH);
         c.beginPath(); c.arc(s1x, s1y, r1, 0, 7); c.stroke();
@@ -667,17 +738,17 @@
         c.restore();
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), cx = W / 2, baseY = H * 0.91;
-        const wW = Math.min(W * 0.86, H * 0.92);
-        const wH = Math.min(H * 0.34, W * 0.56);
+        const S = Math.min(W, H), cx = W / 2, baseY = H * 0.92;
+        const wW = Math.min(W * 0.90, H * 1.04);
+        const wH = Math.min(H * 0.36, W * 0.58);
         const wY = baseY - wH;
-        const roofH = Math.min(H * 0.22, wW * 0.40);
+        const roofH = Math.min(H * 0.20, wW * 0.36);
         const chimW = wW * 0.17, chimX = cx + wW * 0.18, chimTop = wY - roofH * 0.96;
-        const r1 = Math.min(W * 0.122, H * 0.082);
-        const r2 = Math.min(W * 0.135, H * 0.092);
-        const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.25;
-        const s2x = Math.min(W - r2 * 1.16, s1x + r1 * 0.75), s2y = Math.max(r2 * 1.35, s1y - r1 - r2 - S * 0.04);
-        const winX = cx + wW * 0.02, winY = wY + wH * 0.20, winW = wW * 0.38, winH = wH * 0.58;
+        const r1 = Math.min(W * 0.145, H * 0.092);
+        const r2 = Math.min(W * 0.155, H * 0.102);
+        const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.18;
+        const s2x = Math.min(W - r2 * 1.12, W > H ? s1x + r1 + r2 * 0.90 : s1x + r1 * 0.72), s2y = Math.max(r2 * 1.18, s1y - r1 - r2 - S * 0.03);
+        const winX = cx + wW * 0.01, winY = wY + wH * 0.18, winW = wW * 0.42, winH = wH * 0.64;
         const targets = [
           { kind: 'rect', x: winX, y: winY, w: winW, h: winH },
           { kind: 'circle', x: s1x, y: s1y, r: r1 },
@@ -693,25 +764,25 @@
       prompt: 'Нарисуй цветочку красивые лепестки!',
       defaultColor: '#FF4D5E',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.42;
-        const r = Math.min(W * 0.16, H * 0.115);
-        const orbit = r * 1.98;
-        const coreR = r * 0.85;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.43;
+        const r = Math.min(W * 0.172, H * 0.128);
+        const orbit = r * 1.94;
+        const coreR = r * 0.80;
         c.fillStyle = '#F0FDF4'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC';
         c.beginPath(); c.ellipse(cx, H + S * 0.09, W * 0.84, S * 0.16, 0, 0, 7); c.fill();
         // стебель и листики ниже лепестков
-        const leafY = Math.min(H * 0.86, cy + orbit + r * 1.48);
-        const stemEnd = Math.min(H * 0.94, leafY + r * 0.95);
+        const leafY = Math.min(H * 0.88, cy + orbit + r * 1.38);
+        const stemEnd = Math.min(H * 0.95, leafY + r * 0.90);
         c.save(); c.strokeStyle = '#16A34A'; c.lineWidth = Math.max(12, S * 0.036); c.lineCap = 'round';
         c.beginPath(); c.moveTo(cx, cy + coreR * 0.85); c.lineTo(cx, stemEnd); c.stroke(); c.restore();
-        const lf1 = pEllipse(cx - r * 1.15, leafY, r * 0.92, r * 0.42, -0.35);
-        const lf2 = pEllipse(cx + r * 1.15, leafY + r * 0.22, r * 0.92, r * 0.42, 0.35);
+        const lf1 = pEllipse(cx - r * 1.15, leafY, r * 0.88, r * 0.40, -0.35);
+        const lf2 = pEllipse(cx + r * 1.15, leafY + r * 0.20, r * 0.88, r * 0.40, 0.35);
         c.fillStyle = '#22C55E'; c.fill(lf1); strokePath(c, lf1, Math.max(3.5, S * 0.009), '#15803D');
         c.fill(lf2); strokePath(c, lf2, Math.max(3.5, S * 0.009), '#15803D');
         // 5 ГИГАНТСКИХ лепестков-подсказок под детский пальчик
         c.save();
-        c.strokeStyle = 'rgba(236,72,153,0.48)'; c.lineWidth = Math.max(5.5, S * 0.014);
+        c.strokeStyle = 'rgba(236,72,153,0.54)'; c.lineWidth = Math.max(6.5, S * 0.016);
         c.setLineDash([S * 0.024, S * 0.022]);
         for (let i = 0; i < 5; i++) {
           const a = -Math.PI / 2 + i * (Math.PI * 2 / 5);
@@ -725,9 +796,9 @@
         drawCuteFace(c, cx, cy, coreR / 72, false);
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.42;
-        const r = Math.min(W * 0.16, H * 0.115);
-        const orbit = r * 1.98;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.43;
+        const r = Math.min(W * 0.172, H * 0.128);
+        const orbit = r * 1.94;
         const targets = [];
         for (let i = 0; i < 5; i++) {
           const a = -Math.PI / 2 + i * (Math.PI * 2 / 5);
@@ -748,21 +819,21 @@
       prompt: 'Нарисуй на дереве вкусные яблочки!',
       defaultColor: '#FF4D5E',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.44;
-        const crownW = Math.min(W * 0.94, H * 1.15);
-        const crownH = Math.min(H * 0.62, W * 1.05);
-        const r = Math.min(crownW * 0.142, crownH * 0.128);
-        const grassY = Math.min(H * 0.88, cy + crownH * 0.62);
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.45;
+        const crownW = Math.min(W * 0.96, H * 1.28);
+        const crownH = Math.min(H * 0.72, W * 1.18);
+        const r = Math.min(crownW * 0.165, crownH * 0.148);
+        const grassY = Math.min(H * 0.90, cy + crownH * 0.62);
         c.fillStyle = '#EFF6FF'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC'; c.fillRect(0, grassY, W, H);
-        const trW = crownW * 0.20;
-        const tr = pRoundRect(cx - trW / 2, cy + crownH * 0.22, trW, grassY - cy - crownH * 0.16, S * 0.025);
+        const trW = crownW * 0.19;
+        const tr = pRoundRect(cx - trW / 2, cy + crownH * 0.26, trW, grassY - cy - crownH * 0.18, S * 0.025);
         c.fillStyle = '#A16207'; c.fill(tr); strokePath(c, tr, Math.max(4, S * 0.011), '#713F12');
         // Пышная крона (обводка под заливкой — без внутренних швов)
         const lobes = [
-          pCircle(cx, cy - crownH * 0.14, crownW * 0.36),
-          pCircle(cx - crownW * 0.24, cy + crownH * 0.08, crownW * 0.27),
-          pCircle(cx + crownW * 0.24, cy + crownH * 0.08, crownW * 0.27)
+          pCircle(cx, cy - crownH * 0.15, crownW * 0.38),
+          pCircle(cx - crownW * 0.24, cy + crownH * 0.09, crownW * 0.29),
+          pCircle(cx + crownW * 0.24, cy + crownH * 0.09, crownW * 0.29)
         ];
         const outlineW = Math.max(10, S * 0.025);
         lobes.forEach(lp => strokePath(c, lp, outlineW, '#15803D'));
@@ -770,28 +841,28 @@
         lobes.forEach(lp => c.fill(lp));
         // 4 ГИГАНТСКИХ неперекрывающихся места под яблоки (2×2 строго внутри кроны)
         c.save();
-        c.strokeStyle = 'rgba(239,68,68,0.56)'; c.lineWidth = Math.max(5.5, S * 0.014);
+        c.strokeStyle = 'rgba(239,68,68,0.60)'; c.lineWidth = Math.max(6.5, S * 0.016);
         c.setLineDash([S * 0.022, S * 0.020]);
         [
-          [cx - crownW * 0.18, cy - crownH * 0.19],
-          [cx + crownW * 0.18, cy - crownH * 0.19],
-          [cx - crownW * 0.25, cy + crownH * 0.10],
-          [cx + crownW * 0.25, cy + crownH * 0.10]
+          [cx - crownW * 0.19, cy - crownH * 0.20],
+          [cx + crownW * 0.19, cy - crownH * 0.20],
+          [cx - crownW * 0.25, cy + crownH * 0.12],
+          [cx + crownW * 0.25, cy + crownH * 0.12]
         ].forEach(([x, y]) => {
           c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
         });
         c.restore();
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.44;
-        const crownW = Math.min(W * 0.94, H * 1.15);
-        const crownH = Math.min(H * 0.62, W * 1.05);
-        const r = Math.min(crownW * 0.142, crownH * 0.128);
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.45;
+        const crownW = Math.min(W * 0.96, H * 1.28);
+        const crownH = Math.min(H * 0.72, W * 1.18);
+        const r = Math.min(crownW * 0.165, crownH * 0.148);
         const targets = [
-          [cx - crownW * 0.18, cy - crownH * 0.19],
-          [cx + crownW * 0.18, cy - crownH * 0.19],
-          [cx - crownW * 0.25, cy + crownH * 0.10],
-          [cx + crownW * 0.25, cy + crownH * 0.10]
+          [cx - crownW * 0.19, cy - crownH * 0.20],
+          [cx + crownW * 0.19, cy - crownH * 0.20],
+          [cx - crownW * 0.25, cy + crownH * 0.12],
+          [cx + crownW * 0.25, cy + crownH * 0.12]
         ].map(([x, y]) => ({ kind: 'circle', x, y, r }));
         return { targets, minNeed: 3, fullNeed: 4, S };
       }
@@ -804,16 +875,16 @@
       defaultColor: '#FF6B35',
       drawScene(c, W, H) {
         const S = Math.min(W, H), cx = W / 2, ry = H * 0.40;
-        const rFlame = Math.min(W * 0.18, H * 0.125);
-        const rStar = Math.min(W * 0.15, H * 0.11);
-        const stLx = Math.max(rStar * 1.15, cx - Math.min(W * 0.34, H * 0.48));
-        const stLy = Math.max(rStar * 1.35, ry - H * 0.10);
-        const stRx = Math.min(W - rStar * 1.15, cx + Math.min(W * 0.34, H * 0.48));
-        const stRy = Math.max(rStar * 1.35, ry - H * 0.03);
-        const flY = Math.min(H - rFlame * 1.08, ry + S * 0.21 + rFlame * 0.95);
+        const rFlame = Math.min(W * 0.20, H * 0.145);
+        const rStar = Math.min(W * 0.175, H * 0.135);
+        const stLx = Math.max(rStar * 1.12, cx - Math.min(W * 0.33, H * 0.46));
+        const stLy = Math.max(rStar * 1.25, ry - H * 0.12);
+        const stRx = Math.min(W - rStar * 1.12, cx + Math.min(W * 0.33, H * 0.46));
+        const stRy = Math.max(rStar * 1.25, ry - H * 0.04);
+        const flY = Math.min(H - rFlame * 1.06, ry + S * 0.21 + rFlame * 0.92);
         c.fillStyle = '#1E1B4B'; c.fillRect(0, 0, W, H);
         c.save();
-        c.strokeStyle = 'rgba(251,191,36,0.52)'; c.lineWidth = Math.max(5.5, S * 0.014);
+        c.strokeStyle = 'rgba(251,191,36,0.58)'; c.lineWidth = Math.max(6.5, S * 0.016);
         c.setLineDash([S * 0.022, S * 0.022]); c.lineCap = 'round';
         c.beginPath();
         c.arc(cx, flY, rFlame, 0, 7);
@@ -837,13 +908,13 @@
       },
       getTargets(W, H) {
         const S = Math.min(W, H), cx = W / 2, ry = H * 0.40;
-        const rFlame = Math.min(W * 0.18, H * 0.125);
-        const rStar = Math.min(W * 0.15, H * 0.11);
-        const stLx = Math.max(rStar * 1.15, cx - Math.min(W * 0.34, H * 0.48));
-        const stLy = Math.max(rStar * 1.35, ry - H * 0.10);
-        const stRx = Math.min(W - rStar * 1.15, cx + Math.min(W * 0.34, H * 0.48));
-        const stRy = Math.max(rStar * 1.35, ry - H * 0.03);
-        const flY = Math.min(H - rFlame * 1.08, ry + S * 0.21 + rFlame * 0.95);
+        const rFlame = Math.min(W * 0.20, H * 0.145);
+        const rStar = Math.min(W * 0.175, H * 0.135);
+        const stLx = Math.max(rStar * 1.12, cx - Math.min(W * 0.33, H * 0.46));
+        const stLy = Math.max(rStar * 1.25, ry - H * 0.12);
+        const stRx = Math.min(W - rStar * 1.12, cx + Math.min(W * 0.33, H * 0.46));
+        const stRy = Math.max(rStar * 1.25, ry - H * 0.04);
+        const flY = Math.min(H - rFlame * 1.06, ry + S * 0.21 + rFlame * 0.92);
         const targets = [
           { kind: 'circle', x: cx, y: flY, r: rFlame },
           { kind: 'circle', x: stLx, y: stLy, r: rStar },
@@ -860,28 +931,28 @@
       defaultColor: '#9333EA',
       drawScene(c, W, H) {
         const S = Math.min(W, H), cx = W / 2, cy = H * 0.50;
-        const wingW = Math.min(W * 0.44, H * 0.48);
-        const wingH = Math.min(H * 0.33, W * 0.38);
-        const rTop = Math.min(wingW * 0.34, wingH * 0.35);
-        const rBot = Math.min(wingW * 0.29, wingH * 0.30);
+        const wingW = Math.min(W * 0.47, H * 0.56);
+        const wingH = Math.min(H * 0.42, W * 0.48);
+        const rTop = Math.min(wingW * 0.38, wingH * 0.38);
+        const rBot = Math.min(wingW * 0.33, wingH * 0.33);
         const tx = wingW * 0.52, ty = wingH * 0.52;
         const bx = wingW * 0.46, by = wingH * 0.56;
         c.fillStyle = '#FDF2F8'; c.fillRect(0, 0, W, H);
-        const wTL = pEllipse(cx - tx, cy - ty, wingW * 0.50, wingH * 0.52, -0.24);
-        const wTR = pEllipse(cx + tx, cy - ty, wingW * 0.50, wingH * 0.52, 0.24);
-        const wBL = pEllipse(cx - bx, cy + by, wingW * 0.44, wingH * 0.46, 0.24);
-        const wBR = pEllipse(cx + bx, cy + by, wingW * 0.44, wingH * 0.46, -0.24);
+        const wTL = pEllipse(cx - tx, cy - ty, wingW * 0.52, wingH * 0.53, -0.24);
+        const wTR = pEllipse(cx + tx, cy - ty, wingW * 0.52, wingH * 0.53, 0.24);
+        const wBL = pEllipse(cx - bx, cy + by, wingW * 0.46, wingH * 0.47, 0.24);
+        const wBR = pEllipse(cx + bx, cy + by, wingW * 0.46, wingH * 0.47, -0.24);
         [wTL, wTR, wBL, wBR].forEach(w => {
           c.fillStyle = '#FFFFFF'; c.fill(w); strokePath(c, w, Math.max(4.5, S * 0.011), '#6B21A8');
         });
         c.save();
-        c.strokeStyle = 'rgba(147,51,234,0.48)'; c.lineWidth = Math.max(5.5, S * 0.014);
+        c.strokeStyle = 'rgba(147,51,234,0.52)'; c.lineWidth = Math.max(6.5, S * 0.016);
         c.setLineDash([S * 0.020, S * 0.020]);
         [
-          [cx - tx * 1.08, cy - ty, rTop],
-          [cx + tx * 1.08, cy - ty, rTop],
-          [cx - bx * 1.08, cy + by, rBot],
-          [cx + bx * 1.08, cy + by, rBot]
+          [cx - tx * 1.06, cy - ty, rTop],
+          [cx + tx * 1.06, cy - ty, rTop],
+          [cx - bx * 1.06, cy + by, rBot],
+          [cx + bx * 1.06, cy + by, rBot]
         ].forEach(([x, y, r]) => {
           c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
         });
@@ -900,17 +971,17 @@
       },
       getTargets(W, H) {
         const S = Math.min(W, H), cx = W / 2, cy = H * 0.50;
-        const wingW = Math.min(W * 0.44, H * 0.48);
-        const wingH = Math.min(H * 0.33, W * 0.38);
-        const rTop = Math.min(wingW * 0.34, wingH * 0.35);
-        const rBot = Math.min(wingW * 0.29, wingH * 0.30);
+        const wingW = Math.min(W * 0.47, H * 0.56);
+        const wingH = Math.min(H * 0.42, W * 0.48);
+        const rTop = Math.min(wingW * 0.38, wingH * 0.38);
+        const rBot = Math.min(wingW * 0.33, wingH * 0.33);
         const tx = wingW * 0.52, ty = wingH * 0.52;
         const bx = wingW * 0.46, by = wingH * 0.56;
         const targets = [
-          { kind: 'circle', x: cx - tx * 1.08, y: cy - ty, r: rTop },
-          { kind: 'circle', x: cx + tx * 1.08, y: cy - ty, r: rTop },
-          { kind: 'circle', x: cx - bx * 1.08, y: cy + by, r: rBot },
-          { kind: 'circle', x: cx + bx * 1.08, y: cy + by, r: rBot }
+          { kind: 'circle', x: cx - tx * 1.06, y: cy - ty, r: rTop },
+          { kind: 'circle', x: cx + tx * 1.06, y: cy - ty, r: rTop },
+          { kind: 'circle', x: cx - bx * 1.06, y: cy + by, r: rBot },
+          { kind: 'circle', x: cx + bx * 1.06, y: cy + by, r: rBot }
         ];
         return { targets, minNeed: 3, fullNeed: 4, S };
       }
@@ -930,7 +1001,7 @@
 
   /* ---------- ЭКРАН «МАСТЕРСКАЯ ХУДОЖНИКА» (3 вкладки) ---------- */
   function openStudio(ctx, opts = {}) {
-    const { app, h, $, IC, go, backScreen, verFoot, speak, sfx, RATE, curProfile, setHero, store, chEl, CH, esc, trackEvent } = ctx;
+    const { app, h, $, IC, go, backScreen, verFoot, speak, sfx, RATE, curProfile, setHero, store, chEl, CH, esc, trackEvent, registerAutoSave, saveActiveSession, clearActiveSession } = ctx;
     const p = curProfile();
     if (!p) return backScreen && backScreen();
     setHero('kolobok');
@@ -942,8 +1013,18 @@
     let drawTool = 'brush'; // 'brush' | 'eraser' | 'stamp'
     let selectedStamp = { kind: 'hero', id: 'kolobok' };
     let colorTool = 'fill'; // 'fill' | 'brush'
-    let colorPageId = COLORING_PAGES[0].id;
+    let colorPageId = opts.colorPageId || COLORING_PAGES[0].id;
     let rainbowHue = 0;
+    let studioAlive = true;
+    let tabSaveFn = null;
+    let pendingDrawEdit = null, pendingColorEdit = null;
+
+    function persistStudioMeta() {
+      if (typeof saveActiveSession === 'function') {
+        const lbl = tab === 'color' ? 'Раскраски' : (tab === 'gallery' ? 'Галерея' : 'Мастерская');
+        saveActiveSession({ kind: 'studio', tab, colorPageId, title: lbl });
+      }
+    }
 
     // Прелоад SVG героев для быстрых штампов
     HERO_IDS.forEach(id => getHeroImg(id, CH));
@@ -973,8 +1054,11 @@
 
     let tabCleanup = null;
     function setTab(next) {
+      if (tabSaveFn && next !== tab) { try { tabSaveFn('switch'); } catch (e) {} }
       if (tabCleanup) { try { tabCleanup(); } catch (e) {} tabCleanup = null; }
+      tabSaveFn = null;
       tab = next;
+      persistStudioMeta();
       el.querySelectorAll('.d-tab').forEach(btn => btn.classList.toggle('on', btn.dataset.tab === tab));
       if (tab === 'draw') renderDrawTab();
       else if (tab === 'color') renderColorTab();
@@ -996,6 +1080,7 @@
 
       body.innerHTML = `<div class="draw-pane">
         <div class="draw-board-wrap free-wrap">
+          <div class="edit-pill" id="drawEditPill" hidden><span class="edit-pill-txt" id="drawEditTxt"></span><button type="button" class="edit-new-btn" id="editNewBtn">Новый лист</button></div>
           <canvas class="draw-cv free-cv" width="800" height="800"></canvas>
         </div>
         <div class="draw-controls">
@@ -1016,9 +1101,22 @@
       </div>`;
 
       const wrapEl = $('.draw-board-wrap', body);
+      const editPill = $('#drawEditPill', body);
+      const editTxt = $('#drawEditTxt', body);
       const cv = $('.draw-cv', body);
       const dc = cv.getContext('2d');
       const undo = [];
+      let hasDrawn = false, dirtyGallery = false, drawAlive = true;
+      let editingItem = null;
+      const syncEditPill = () => {
+        if (!editPill) return;
+        if (editingItem) {
+          editTxt.textContent = '✏️ ' + editingItem.title;
+          editPill.hidden = false;
+        } else {
+          editPill.hidden = true;
+        }
+      };
 
       function fitCanvas(preserve) {
         const r = wrapEl.getBoundingClientRect();
@@ -1044,11 +1142,68 @@
         }
       }
       fitCanvas(false);
+      const paintRestored = img => {
+        const s = Math.min(cv.width / img.width, cv.height / img.height);
+        const dw = img.width * s, dh = img.height * s;
+        dc.fillStyle = '#FFFFFF';
+        dc.fillRect(0, 0, cv.width, cv.height);
+        dc.drawImage(img, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+      };
+      if (pendingDrawEdit) {
+        const ed = pendingDrawEdit;
+        pendingDrawEdit = null;
+        editingItem = { id: ed.id, title: ed.title || 'Мой рисунок' };
+        hasDrawn = true;
+        dirtyGallery = false;
+        syncEditPill();
+        restoreImageToCanvas(ed.img, img => {
+          paintRestored(img);
+          const dataUrl = canvasToDraft(cv, 'image/jpeg', 560);
+          if (dataUrl) saveDraft('draw', { img: dataUrl, editId: editingItem.id, editTitle: editingItem.title }, p, store);
+        }, () => studioAlive && drawAlive);
+      } else {
+        const savedDraft = loadDraft('draw', p, store);
+        if (savedDraft && savedDraft.img) {
+          hasDrawn = true;
+          if (savedDraft.editId) {
+            editingItem = { id: savedDraft.editId, title: savedDraft.editTitle || 'Мой рисунок' };
+          }
+          syncEditPill();
+          restoreImageToCanvas(savedDraft.img, paintRestored, () => studioAlive && drawAlive);
+        }
+      }
       const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitCanvas(true)) : null;
       if (ro) ro.observe(wrapEl);
       const onWinResize = () => fitCanvas(true);
       window.addEventListener('resize', onWinResize);
+      tabSaveFn = reason => {
+        if (!hasDrawn) return null;
+        const dataUrl = canvasToDraft(cv, 'image/jpeg', 560);
+        if (dataUrl) {
+          saveDraft('draw', {
+            img: dataUrl,
+            editId: editingItem ? editingItem.id : null,
+            editTitle: editingItem ? editingItem.title : ''
+          }, p, store);
+        }
+        if (reason === 'break' && dirtyGallery) {
+          const ttl = editingItem ? editingItem.title : 'Мой рисунок (авто)';
+          const saved = saveDrawing(cv, ttl, p, store, null, {
+            kind: 'draw',
+            replaceId: editingItem ? editingItem.id : null
+          });
+          if (saved) {
+            editingItem = { id: saved.id, title: cleanAutoTitle(saved.title) || 'Мой рисунок' };
+            syncEditPill();
+            dirtyGallery = false;
+            syncCounts();
+            return { savedDrawing: true, label: 'Мастерская' };
+          }
+        }
+        return null;
+      };
       tabCleanup = () => {
+        drawAlive = false;
         if (ro) ro.disconnect();
         window.removeEventListener('resize', onWinResize);
       };
@@ -1089,6 +1244,8 @@
         dc.lineTo(x1, y1);
         dc.stroke();
         dc.restore();
+        hasDrawn = true;
+        dirtyGallery = true;
       };
 
       const placeStamp = (x, y) => {
@@ -1109,6 +1266,8 @@
           dc.fillText(selectedStamp.id, x, y);
           dc.restore();
         }
+        hasDrawn = true;
+        dirtyGallery = true;
         if (sfx && sfx.tap) sfx.tap();
       };
 
@@ -1166,18 +1325,44 @@
         body.querySelectorAll('.stamp-btn').forEach(s => s.classList.toggle('on', s.dataset.sk === selectedStamp.kind && s.dataset.sid === selectedStamp.id));
         if (sfx && sfx.tap) sfx.tap();
       });
+      $('#editNewBtn', body).onclick = () => {
+        pushUndo();
+        dc.fillStyle = '#FFFFFF';
+        dc.fillRect(0, 0, cv.width, cv.height);
+        editingItem = null;
+        hasDrawn = false;
+        dirtyGallery = false;
+        clearDraft('draw', p, store);
+        syncEditPill();
+        if (sfx && sfx.tap) sfx.tap();
+        showToast(el, 'Чистый лист готов! ✨');
+      };
       $('#dUndo', body).onclick = doUndo;
       $('#dClear', body).onclick = () => {
         pushUndo();
         dc.fillStyle = '#FFFFFF';
         dc.fillRect(0, 0, cv.width, cv.height);
+        editingItem = null;
+        hasDrawn = false;
+        dirtyGallery = false;
+        clearDraft('draw', p, store);
+        syncEditPill();
         if (sfx && sfx.tap) sfx.tap();
         showToast(el, 'Лист очищен — ↩️ вернёт назад!');
       };
       $('#dSave', body).onclick = () => {
-        if (saveDrawing(cv, 'Мой рисунок', p, store, sfx)) {
+        const wasEdit = !!editingItem;
+        const ttl = editingItem ? editingItem.title : 'Мой рисунок';
+        const saved = saveDrawing(cv, ttl, p, store, sfx, {
+          kind: 'draw',
+          replaceId: editingItem ? editingItem.id : null
+        });
+        if (saved) {
+          editingItem = { id: saved.id, title: cleanAutoTitle(saved.title) || 'Мой рисунок' };
+          syncEditPill();
+          dirtyGallery = false;
           syncCounts();
-          showToast(el, 'Сохранено в галерею! 🖼️');
+          showToast(el, wasEdit ? 'Обновлено в галерее! 💾' : 'Сохранено в галерею! 🖼️');
         }
       };
     }
@@ -1194,6 +1379,7 @@
       body.innerHTML = `<div class="draw-pane">
         <div class="color-strip">${stripHtml}</div>
         <div class="draw-board-wrap">
+          <div class="edit-pill" id="colEditPill" hidden><span class="edit-pill-txt" id="colEditTxt"></span><button type="button" class="edit-new-btn" id="cEditNewBtn">Заново</button></div>
           <canvas class="draw-cv color-cv" width="${COL_W}" height="${COL_H}"></canvas>
         </div>
         <div class="draw-controls">
@@ -1212,6 +1398,8 @@
       </div>`;
 
       const cv = $('.draw-cv', body);
+      const colEditPill = $('#colEditPill', body);
+      const colEditTxt = $('#colEditTxt', body);
       const vctx = cv.getContext('2d');
       const paintCv = document.createElement('canvas');
       paintCv.width = COL_W; paintCv.height = COL_H;
@@ -1221,6 +1409,17 @@
       const tctx = tmpCv.getContext('2d');
 
       let page = null, built = null, undo = [];
+      let dirty = false, dirtyGallery = false, colAlive = true;
+      let editingItem = null;
+      const syncEditPill = () => {
+        if (!colEditPill) return;
+        if (editingItem) {
+          colEditTxt.textContent = '✏️ ' + editingItem.title;
+          colEditPill.hidden = false;
+        } else {
+          colEditPill.hidden = true;
+        }
+      };
 
       function composite() {
         vctx.clearRect(0, 0, COL_W, COL_H);
@@ -1244,8 +1443,11 @@
         page = COLORING_PAGES.find(x => x.id === id) || COLORING_PAGES[0];
         built = page.build();
         undo = [];
+        dirty = false;
+        dirtyGallery = false;
         fillDefaults();
         composite();
+        persistStudioMeta();
         body.querySelectorAll('.color-card').forEach(btn => btn.classList.toggle('on', btn.dataset.pg === page.id));
       }
       function pushUndo() {
@@ -1272,7 +1474,71 @@
         ctx2.restore();
       }
 
-      loadPage(colorPageId);
+      if (pendingColorEdit) {
+        const ed = pendingColorEdit;
+        pendingColorEdit = null;
+        colorPageId = ed.pageId || colorPageId;
+        loadPage(colorPageId);
+        editingItem = { id: ed.id, title: ed.title || ('Раскраска: ' + page.name) };
+        dirty = true;
+        dirtyGallery = false;
+        syncEditPill();
+        restoreImageToCanvas(ed.paintImg, img => {
+          pctx.clearRect(0, 0, COL_W, COL_H);
+          pctx.drawImage(img, 0, 0, COL_W, COL_H);
+          composite();
+          const dataUrl = canvasToDraft(paintCv, 'image/png', 560);
+          if (dataUrl) saveDraft('color', { pageId: page.id, img: dataUrl, editId: editingItem.id, editTitle: editingItem.title }, p, store);
+        }, () => studioAlive && colAlive);
+      } else {
+        const colDraft = loadDraft('color', p, store);
+        if (colDraft && colDraft.pageId && (!opts.colorPageId || colDraft.pageId === opts.colorPageId)) {
+          colorPageId = colDraft.pageId;
+        }
+        loadPage(colorPageId);
+        if (colDraft && colDraft.img && colDraft.pageId === colorPageId) {
+          dirty = true;
+          if (colDraft.editId) {
+            editingItem = { id: colDraft.editId, title: colDraft.editTitle || ('Раскраска: ' + page.name) };
+          }
+          syncEditPill();
+          restoreImageToCanvas(colDraft.img, img => {
+            pctx.clearRect(0, 0, COL_W, COL_H);
+            pctx.drawImage(img, 0, 0, COL_W, COL_H);
+            composite();
+          }, () => studioAlive && colAlive);
+        }
+      }
+      tabSaveFn = reason => {
+        if (!dirty || !page) return null;
+        const paintUrl = canvasToDraft(paintCv, 'image/png', 560);
+        if (paintUrl) {
+          saveDraft('color', {
+            pageId: page.id,
+            img: paintUrl,
+            editId: editingItem ? editingItem.id : null,
+            editTitle: editingItem ? editingItem.title : ''
+          }, p, store);
+        }
+        if (reason === 'break' && dirtyGallery) {
+          const ttl = editingItem ? editingItem.title : ('Раскраска: ' + page.name + ' (авто)');
+          const saved = saveDrawing(cv, ttl, p, store, null, {
+            kind: 'color',
+            pageId: page.id,
+            paintImg: paintUrl,
+            replaceId: editingItem ? editingItem.id : null
+          });
+          if (saved) {
+            editingItem = { id: saved.id, title: cleanAutoTitle(saved.title) || ('Раскраска: ' + page.name) };
+            syncEditPill();
+            dirtyGallery = false;
+            syncCounts();
+            return { savedDrawing: true, label: 'Раскраска: ' + page.name };
+          }
+        }
+        return null;
+      };
+      tabCleanup = () => { colAlive = false; };
 
       let activeId = null, activeRegion = null, lastX = 0, lastY = 0;
       function paintStrokeClipped(x0, y0, x1, y1, hit) {
@@ -1295,6 +1561,8 @@
         tctx.restore();
         punchHigher(tctx, hit.idx);
         pctx.drawImage(tmpCv, 0, 0);
+        dirty = true;
+        dirtyGallery = true;
       }
 
       cv.addEventListener('pointerdown', e => {
@@ -1322,6 +1590,8 @@
           tctx.restore();
           punchHigher(tctx, hit.idx);
           pctx.drawImage(tmpCv, 0, 0);
+          dirty = true;
+          dirtyGallery = true;
           composite();
           if (sfx && sfx.tap) sfx.tap();
           return;
@@ -1349,6 +1619,8 @@
       cv.addEventListener('lostpointercapture', endPtr);
 
       body.querySelectorAll('.color-card').forEach(btn => btn.onclick = () => {
+        editingItem = null;
+        syncEditPill();
         loadPage(btn.dataset.pg);
         if (sfx && sfx.tap) sfx.tap();
       });
@@ -1367,6 +1639,18 @@
         body.querySelectorAll('.sz-btn').forEach(s => s.classList.toggle('on', +s.dataset.sz === brushIdx));
         if (sfx && sfx.tap) sfx.tap();
       });
+      $('#cEditNewBtn', body).onclick = () => {
+        pushUndo();
+        fillDefaults();
+        editingItem = null;
+        dirty = false;
+        dirtyGallery = false;
+        clearDraft('color', p, store);
+        syncEditPill();
+        composite();
+        if (sfx && sfx.tap) sfx.tap();
+        showToast(el, 'Чистая раскраска готова! ✨');
+      };
       $('#cUndo', body).onclick = () => {
         if (!undo.length) return;
         pctx.putImageData(undo.pop(), 0, 0);
@@ -1376,14 +1660,31 @@
       $('#cClear', body).onclick = () => {
         pushUndo();
         fillDefaults();
+        editingItem = null;
+        dirty = false;
+        dirtyGallery = false;
+        clearDraft('color', p, store);
+        syncEditPill();
         composite();
         if (sfx && sfx.tap) sfx.tap();
         showToast(el, 'Раскраска очищена — ↩️ вернёт!');
       };
       $('#cSave', body).onclick = () => {
-        if (saveDrawing(cv, 'Раскраска: ' + page.name, p, store, sfx)) {
+        const wasEdit = !!editingItem;
+        const ttl = editingItem ? editingItem.title : ('Раскраска: ' + page.name);
+        const paintUrl = canvasToDraft(paintCv, 'image/png', 560);
+        const saved = saveDrawing(cv, ttl, p, store, sfx, {
+          kind: 'color',
+          pageId: page.id,
+          paintImg: paintUrl,
+          replaceId: editingItem ? editingItem.id : null
+        });
+        if (saved) {
+          editingItem = { id: saved.id, title: cleanAutoTitle(saved.title) || ('Раскраска: ' + page.name) };
+          syncEditPill();
+          dirtyGallery = false;
           syncCounts();
-          showToast(el, 'Сохранено в галерею! 🖼️');
+          showToast(el, wasEdit ? 'Обновлено в галерее! 💾' : 'Сохранено в галерею! 🖼️');
         }
       };
     }
@@ -1424,14 +1725,37 @@
           <img src="${item.img}" alt="${esc(item.title)}">
           <h3>${esc(item.title)}</h3>
           <small>${fmtDate(item.at)}</small>
+          <button type="button" class="big-btn gal-edit" id="galEditBtn">✏️ Дорисовать</button>
           <div class="row gal-acts">
             ${canDl ? `<a class="big-btn ghost" download="${esc((item.title || 'risunok').replace(/[^\wа-яёА-ЯЁ0-9_-]+/g, '_'))}.jpg" href="${item.img}">⬇️ Скачать</a>` : ''}
             <button type="button" class="big-btn gal-del" id="galDelBtn">🗑️ Удалить</button>
           </div>
-          <button type="button" class="big-btn" id="galCloseBtn" style="margin-top:8px;width:100%">Закрыть</button>
+          <button type="button" class="big-btn ghost" id="galCloseBtn" style="margin-top:8px;width:100%">Закрыть</button>
         </div>
       </div>`);
       el.appendChild(ov);
+      $('#galEditBtn', ov).onclick = () => {
+        if (sfx && sfx.tap) sfx.tap();
+        ov.remove();
+        if (item.kind === 'color' && item.pageId && item.paintImg) {
+          pendingColorEdit = {
+            id: item.id,
+            title: cleanAutoTitle(item.title) || 'Раскраска',
+            pageId: item.pageId,
+            paintImg: item.paintImg
+          };
+          setTab('color');
+          showToast(el, 'Дорисовываем раскраску! 🖍️');
+        } else {
+          pendingDrawEdit = {
+            id: item.id,
+            title: cleanAutoTitle(item.title) || 'Мой рисунок',
+            img: item.img
+          };
+          setTab('draw');
+          showToast(el, 'Можно дорисовывать! 🖌️');
+        }
+      };
       let armed = false;
       const delBtn = $('#galDelBtn', ov);
       delBtn.onclick = () => {
@@ -1456,11 +1780,28 @@
       if (sfx && sfx.tap) sfx.tap();
       setTab(btn.dataset.tab);
     });
-    $('#bk', el).onclick = () => { if (tabCleanup) { try { tabCleanup(); } catch (e) {} tabCleanup = null; } if (sfx && sfx.tap) sfx.tap(); if (backScreen) backScreen(); };
+    $('#bk', el).onclick = () => {
+      if (tabSaveFn) { try { tabSaveFn('exit'); } catch (e) {} }
+      if (tabCleanup) { try { tabCleanup(); } catch (e) {} tabCleanup = null; }
+      if (typeof clearActiveSession === 'function') clearActiveSession();
+      if (sfx && sfx.tap) sfx.tap();
+      if (backScreen) backScreen();
+    };
+    if (typeof registerAutoSave === 'function') {
+      registerAutoSave(reason => {
+        persistStudioMeta();
+        if (tabSaveFn) return tabSaveFn(reason);
+        return null;
+      });
+    }
     setTab(tab);
     if (tab === 'draw' && speak) {
-      setTimeout(() => speak('Мастерская художника! Выбирай цвет и рисуй, что захочешь!', RATE.hint), 320);
+      setTimeout(() => { if (studioAlive) speak('Мастерская художника! Выбирай цвет и рисуй, что захочешь!', RATE.hint); }, 320);
     }
+    return () => {
+      studioAlive = false;
+      if (tabCleanup) { try { tabCleanup(); } catch (e) {} tabCleanup = null; }
+    };
   }
 
   /* ---------- проверка нарисованных объектов по пунктиру и анти-каляка ---------- */
@@ -1647,7 +1988,7 @@
 
     const doneBtn = wrap.querySelector('#fdDone');
     const clearBtn = wrap.querySelector('#fdClear');
-    let si = 0, scene = scenes[0], curColor = FD_SWATCHES[0], fdSizeIdx = 0, drawnLen = 0, undo = [], busy = false, alive = true, sparkRaf = 0;
+    let si = Math.min(scenes.length - 1, Math.max(0, Number(api.resumeStep) || 0)), scene = scenes[si], curColor = FD_SWATCHES[0], fdSizeIdx = 0, drawnLen = 0, dirtyGallery = false, undo = [], busy = false, alive = true, sparkRaf = 0;
     let sparks = [];
     let lastEval = null, prevDoneCount = 0, scenePen = 0, hintPulseUntil = 0, evalThrottle = 0, clearPulseTimer = 0;
 
@@ -1808,6 +2149,7 @@
       scene = scenes[si];
       curColor = scene.defaultColor || FD_SWATCHES[0];
       drawnLen = 0;
+      dirtyGallery = false;
       undo = [];
       sparks = [];
       busy = false;
@@ -1816,6 +2158,16 @@
       clearBtn.classList.remove('pulse-hint');
       dctx.clearRect(0, 0, drawCv.width, drawCv.height);
       syncColors();
+      const fdDraft = loadDraft('fd', p, store);
+      if (fdDraft && fdDraft.sceneId === scene.id && fdDraft.img) {
+        drawnLen = Math.max(20, Number(fdDraft.len) || 20);
+        restoreImageToCanvas(fdDraft.img, img => {
+          dctx.clearRect(0, 0, drawCv.width, drawCv.height);
+          dctx.drawImage(img, 0, 0, drawCv.width, drawCv.height);
+          recheck(false);
+          render();
+        }, () => alive);
+      }
       recheck(false);
       api.dots(scenes.length, si);
       api.say(scene.prompt, { rate: RATE ? RATE.hint : 0.78 });
@@ -1861,6 +2213,7 @@
       dctx.stroke();
       dctx.restore();
       drawnLen += Math.hypot(x1 - x0, y1 - y0);
+      dirtyGallery = true;
     };
 
     cv.addEventListener('pointerdown', e => {
@@ -1922,6 +2275,8 @@
       pushUndo();
       dctx.clearRect(0, 0, drawCv.width, drawCv.height);
       drawnLen = 0;
+      dirtyGallery = false;
+      clearDraft('fd', p, store);
       clearBtn.classList.remove('pulse-hint');
       hintPulseUntil = 0;
       recheck(false);
@@ -1931,6 +2286,7 @@
     wrap.querySelector('#fdSave').onclick = () => {
       render(0, true);
       if (saveDrawing(cv, scene.title, p, store, sfx)) {
+        dirtyGallery = false;
         showToast(stage, 'Сохранено в галерею! 🖼️');
       }
       render();
@@ -1955,6 +2311,7 @@
         return;
       }
       busy = true;
+      clearDraft('fd', p, store);
       scenePen += ev.qualityPen;
       burstSparks();
       await api.good('Какая красота! Ты настоящий художник!');
@@ -1979,6 +2336,23 @@
       triggerHintPulse();
       api.say(scene.prompt, { rate: RATE ? RATE.hint : 0.78 });
     });
+    if (typeof api.onAutoSave === 'function') {
+      api.onAutoSave(reason => {
+        if (!scene || drawnLen <= 0) return null;
+        const dataUrl = canvasToDraft(drawCv, 'image/png', 560);
+        if (dataUrl) saveDraft('fd', { sceneId: scene.id, len: drawnLen, img: dataUrl }, p, store);
+        if (reason === 'break' && drawnLen > 15 && dirtyGallery) {
+          render(0, true);
+          const ok = saveDrawing(cv, scene.title + ' (авто)', p, store, null);
+          render();
+          if (ok) {
+            dirtyGallery = false;
+            return { savedDrawing: true, label: scene.title };
+          }
+        }
+        return null;
+      });
+    }
     fitBoard(false);
     loadScene();
     requestAnimationFrame(() => { if (alive) fitBoard(true); });
@@ -1996,6 +2370,8 @@
     SCENES,
     COLORING_PAGES,
     countDrawings,
+    loadDraft,
+    clearDraft,
     openStudio,
     runFinishDraw
   };
