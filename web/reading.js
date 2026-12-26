@@ -318,7 +318,7 @@
                 options: [{ html: target, correct: true, txt: 1 }, ...bad.map(o => ({ html: o, txt: 1 }))]
               };
             });
-            wrap.innerHTML = '';
+            wrap.remove();
             innerStop = choiceTasks(stage, api, tasks);
           }
         }
@@ -668,7 +668,7 @@
             busy = true;
             b.classList.add('right');
             const msg = it.isTrue ? `Верно! ${it.pic} Так бывает!` : `Ха-ха, точно! ${it.pic} Это шутка!`;
-            await api.good(msg, { speak: it.isTrue ? 'Правильно! Молодец!' : 'Супер! Это небылица!' });
+            await api.good(msg, { speak: it.isTrue ? 'Правильно! Молодец!' : 'Супер! Молодец!' });
             if (!alive) return;
             await sleep(settings.voice ? 360 : 880);
             if (!alive) return;
@@ -1038,7 +1038,7 @@
           </div>
         </div>
       `;
-      speak('Молодец! Ты прочитал всю книжку!', RATE.praise);
+      speak(st === 3 ? 'Великолепно! Три звезды!' : 'Молодец!', RATE.praise);
       $('#rdReread', body).onclick = () => { sfx.tap(); pageIdx = 0; mistakes = 0; renderReadPage(); };
       $('#rdShelf', body).onclick = () => { sfx.tap(); go(() => openBookshelf(ctx)); };
     }

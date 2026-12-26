@@ -1206,7 +1206,7 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   .pad{font-size:28px;border-radius:18px}
   .holes{width:min(48vw,220px,calc(100vh - 138px));gap:8px;padding:6px}
   .hole{font-size:clamp(24px,7vh,36px)}
-  .mirror{width:min(72vw,calc((100vh - 128px) * 1.65));padding:6px;gap:4px}
+  .mirror{width:min(72vw,calc((100vh - 148px) * 1.42));padding:6px;gap:4px}
   .tgt{width:70px;height:70px;margin:-35px 0 0 -35px;font-size:34px}
   .arrows{grid-template-columns:repeat(3,48px);gap:5px}
   .arrows button{height:48px;font-size:20px;border-radius:12px}
