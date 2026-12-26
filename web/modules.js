@@ -1503,6 +1503,11 @@
           if (phase !== 'idle') return;
           fuelUsed = p.rocket.fuel;
           if (fuelUsed < 1) return;
+          if (window.KBPaywall && !KBPaywall.canLaunchRocket()) {
+            KBPaywall.promptUpgrade('rocket_limit', { onUnlock: () => renderLaunchView() });
+            return;
+          }
+          if (window.KBPaywall) KBPaywall.recordRocketLaunch();
           targetInfo = altForFuel(fuelUsed);
           isRecord = targetInfo.altM > (p.rocket.maxAltM || 0);
           p.rocket.fuel = 0; // Вариант А: сжигается только бак, общие звёзды профиля НЕ уменьшаются!

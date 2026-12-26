@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.14.3';
+const APP_VERSION = '1.15.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -50,12 +50,21 @@ const store = {
 const settings = Object.assign({
   voice: true, voicePack: 'xenia', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, breakMin: 15, trailMode: 'autogen',
   readSyllables: 'auto',
-  featRocket: false, featDaily: false, featStickers: false, featExtraSections: false, featOutfits: false
+  featRocket: true, featDaily: true, featStickers: true, featExtraSections: true, featOutfits: true
 }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 if (!settings.v113VoiceSafe) {
   if (!settings.voicePack || settings.voicePack === 'cast') settings.voicePack = 'xenia';
   settings.v113VoiceSafe = true;
+  saveSettings();
+}
+if (!settings.v115ModulesOn) {
+  settings.featRocket = true;
+  settings.featDaily = true;
+  settings.featStickers = true;
+  settings.featExtraSections = true;
+  settings.featOutfits = true;
+  settings.v115ModulesOn = true;
   saveSettings();
 }
 function applyVoiceVolume() {
@@ -432,11 +441,14 @@ const heroInline = id => {
 };
 const renderPic = raw => {
   if (raw == null) return '';
-  return String(raw)
+  const out = String(raw)
     .replace(/\{(kolobok|bear|fox|bunny|owl|hedgehog)\}/g, (_, id) => heroInline(id))
     .replace(/🐻(?!\u200D)|🦊|🐰|🐇|🦉|🦔/g, m => heroInline(HERO_EMOJI_MAP[m]));
+  return (window.KBArt && typeof KBArt.replaceInString === 'function') ? KBArt.replaceInString(out) : out;
 };
+const pic = (idOrEmoji, opts) => (window.KBArt && typeof KBArt.pic === 'function') ? KBArt.pic(idOrEmoji, opts) : renderPic(idOrEmoji);
 window.renderPic = renderPic;
+window.pic = pic;
 
 /* ---------- scenes for jigsaw ---------- */
 function nest(id, x, y, s) { return CH[id].svg.replace('<svg ', `<svg x="${x}" y="${y}" width="${s}" height="${s}" `); }
@@ -643,6 +655,7 @@ function home() {
   setHero('kolobok');
   if (window.KBModules) KBModules.ensureProfileModules(p);
   const hi = `Привет, ${esc(p.name)}!`;
+  const pwOn = !!(window.KBPaywall && KBPaywall.isActive());
   const dockItems = [];
   if (window.KBDrawing) {
     const dc = KBDrawing.countDrawings(p, store);
@@ -656,17 +669,23 @@ function home() {
     }
     if (settings.featDaily) {
       const dp = KBModules.getDailyPlan(p);
-      dockItems.push(`<button type="button" class="mod-btn mod-daily" data-mod="daily"><span>🗺️</span><div><b>Миссия дня</b><small>${dp.completedToday ? '✅ готово' : `${dp.doneSteps.length}/3 шагов`}</small></div></button>`);
+      const locked = pwOn && !KBPaywall.canAccessModule('daily');
+      dockItems.push(`<button type="button" class="mod-btn mod-daily${locked ? ' pw-locked' : ''}" data-mod="daily">${locked ? '<i class="plus-dot">👑</i>' : ''}<span>🗺️</span><div><b>Миссия дня</b><small>${locked ? 'В «Плюс»' : (dp.completedToday ? '✅ готово' : `${dp.doneSteps.length}/3 шагов`)}</small></div></button>`);
     }
     if (settings.featStickers) {
       const cnt = (p.stickers && p.stickers.unlocked ? p.stickers.unlocked.length : 0);
-      dockItems.push(`<button type="button" class="mod-btn mod-stickers" data-mod="stickers"><span>✨</span><div><b>Наклейки</b><small>${cnt}/${KBModules.STICKERS.length}</small></div></button>`);
+      const locked = pwOn && !KBPaywall.canAccessModule('stickers');
+      dockItems.push(`<button type="button" class="mod-btn mod-stickers${locked ? ' pw-locked' : ''}" data-mod="stickers">${locked ? '<i class="plus-dot">👑</i>' : ''}<span>✨</span><div><b>Наклейки</b><small>${locked ? 'В «Плюс»' : `${cnt}/${KBModules.STICKERS.length}`}</small></div></button>`);
     }
     if (settings.featOutfits) {
-      dockItems.push(`<button type="button" class="mod-btn mod-wardrobe" data-mod="wardrobe"><span>🎩</span><div><b>Гардероб</b><small>Наряды</small></div></button>`);
+      const locked = pwOn && !KBPaywall.canAccessModule('wardrobe');
+      dockItems.push(`<button type="button" class="mod-btn mod-wardrobe${locked ? ' pw-locked' : ''}" data-mod="wardrobe">${locked ? '<i class="plus-dot">👑</i>' : ''}<span>🎩</span><div><b>Гардероб</b><small>${locked ? 'В «Плюс»' : 'Наряды'}</small></div></button>`);
     }
   }
   const dockHtml = dockItems.length ? `<div class="mod-dock${dockItems.length === 1 ? ' single' : ''}">${dockItems.join('')}</div>` : '';
+  const quotaHtml = pwOn
+    ? `<div class="quota-strip"><span>Бесплатно сегодня: <b>${KBPaywall.remainingLessons()} из ${KBPaywall.DAILY_FREE_LIMIT}</b> занятий</span><button type="button" id="homePlusBtn">👑 Плюс</button></div>`
+    : '';
   const el = h(`<div class="screen"><div class="top">
     <button class="prof-chip" id="profBtn" aria-label="Сменить игрока">${chEl(p.avatar, 'prof-av', p.outfit)}<span><b>${esc(p.name)}</b><small>${CH[p.avatar].name}</small></span></button>
     <div style="flex:1"></div>
@@ -678,8 +697,12 @@ function home() {
   <div class="scroll">
     <div class="hero">${chEl('kolobok')}<div class="bubble"><b>${hi}</b>Я Колобок. Мои друзья ждут тебя! Выбери, во что поиграем.</div></div>
     ${dockHtml}
-    <div class="sections">${activeSections().map(s => `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}"><h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'autogen', p)} из ${TRAIL_LEN}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'autogen', p) / TRAIL_LEN * 100)}%"></i></div>${chEl(s.guide)}</button>`).join('')}</div>
-    <button class="parents-link hold" id="par"><span class="fillbar"></span>${IC.parent}<div><b>Для взрослых</b><small>Удерживайте 2 секунды: профили, прогноз возраста и настройки</small></div></button>
+    ${quotaHtml}
+    <div class="sections">${activeSections().map(s => {
+      const secLocked = pwOn && !KBPaywall.canAccessSection(s.id);
+      return `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}">${secLocked ? '<span class="plus-tag">👑 Плюс</span>' : ''}<h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'autogen', p)} из ${TRAIL_LEN}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'autogen', p) / TRAIL_LEN * 100)}%"></i></div>${chEl(s.guide)}</button>`;
+    }).join('')}</div>
+    <button type="button" class="parents-link" id="par">${IC.parent}<div><b>Для взрослых</b><small>Защита от детей: профили, прогноз возраста, подписка и настройки</small></div></button>
     ${verFoot()}
   </div></div>`);
   app.appendChild(el);
@@ -692,9 +715,19 @@ function home() {
     sfx.tap();
   };
   $('#profBtn', el).onclick = () => { sfx.tap(); go(profilePickerScreen); };
+  if ($('#homePlusBtn', el)) {
+    $('#homePlusBtn', el).onclick = () => {
+      sfx.tap();
+      KBPaywall.promptUpgrade('parents_promo', { onUnlock: () => go(home) });
+    };
+  }
   el.querySelectorAll('.mod-btn').forEach(b => b.onclick = () => {
     sfx.tap();
     const m = b.dataset.mod;
+    if (window.KBPaywall && !KBPaywall.canAccessModule(m)) {
+      KBPaywall.promptUpgrade('plus_module', { onUnlock: () => go(home) });
+      return;
+    }
     if (m === 'draw') go(() => KBDrawing.openStudio(drawingCtx(() => go(home)), { tab: 'draw' }));
     else if (m === 'color') go(() => KBDrawing.openStudio(drawingCtx(() => go(home)), { tab: 'color' }));
     else if (m === 'rocket') go(KBModules.openRocketScreen);
@@ -702,8 +735,20 @@ function home() {
     else if (m === 'stickers') go(KBModules.openStickerScreen);
     else if (m === 'wardrobe') go(KBModules.openWardrobeScreen);
   });
-  el.querySelectorAll('.sec-card').forEach(b => b.onclick = () => { sfx.tap(); go(sectionScreen, b.dataset.s); });
-  holdButton($('#par', el), 2000, () => go(parents));
+  el.querySelectorAll('.sec-card').forEach(b => b.onclick = () => {
+    sfx.tap();
+    const sid = b.dataset.s;
+    if (window.KBPaywall && !KBPaywall.canAccessSection(sid)) {
+      KBPaywall.promptUpgrade('extra_section', { onUnlock: () => go(sectionScreen, sid) });
+      return;
+    }
+    go(sectionScreen, sid);
+  });
+  $('#par', el).onclick = () => {
+    sfx.tap();
+    if (window.KBGate) KBGate.open(() => go(parents), { title: 'Вход для взрослых' });
+    else go(parents);
+  };
   const greetT = setTimeout(() => speak(`Привет, ${p.name}! Я Колобок. Выбери, во что поиграем.`), 400);
   cleanup = () => clearTimeout(greetT);
 }
@@ -740,7 +785,7 @@ function profilePickerScreen(editMode = false) {
     ${profiles.length ? `<button type="button" class="skip-btn ${editMode ? 'on' : ''}" id="manageProf">${editMode ? 'Готово' : '✎ Изменить'}</button>` : ''}
   </div>
   <div class="scroll">
-    <div class="prof-grid">${cards}<button class="prof-card prof-add" id="addProf"><span class="plus">＋</span><b>Новый игрок</b><small>Ввести имя</small></button></div>
+    <div class="prof-grid">${cards}<button class="prof-card prof-add" id="addProf"><span class="plus">＋</span><b>Новый игрок</b><small>${window.KBPaywall && !KBPaywall.canAddProfile(profiles.length) ? '👑 В «Плюс»' : 'Ввести имя'}</small></button></div>
     ${verFoot()}
   </div></div>`);
   app.appendChild(el);
@@ -768,7 +813,14 @@ function profilePickerScreen(editMode = false) {
       else go(profileEditorScreen, { firstRun: true });
     };
   });
-  $('#addProf', el).onclick = () => { sfx.tap(); go(profileEditorScreen, { fromPicker: true }); };
+  $('#addProf', el).onclick = () => {
+    sfx.tap();
+    if (window.KBPaywall && !KBPaywall.canAddProfile(profiles.length)) {
+      KBPaywall.promptUpgrade('profile_limit', { onUnlock: () => go(profileEditorScreen, { fromPicker: true }) });
+      return;
+    }
+    go(profileEditorScreen, { fromPicker: true });
+  };
   let greetT = null;
   if (!editMode) greetT = setTimeout(() => speak('Кто сегодня играет? Выбери себя или нажми плюсик!'), 300);
   cleanup = () => { if (greetT) clearTimeout(greetT); };
@@ -1092,6 +1144,13 @@ function sectionScreen(sid) {
   if ($('#newRouteBtn', el)) $('#newRouteBtn', el).onclick = regen;
   el.querySelectorAll('.t-hit').forEach(b => b.onclick = () => {
     sfx.tap();
+    if (window.KBPaywall) {
+      const chk = KBPaywall.canStartLesson(sid);
+      if (!chk.ok) {
+        KBPaywall.promptUpgrade(chk.reason, { onUnlock: () => go(lesson, sid, +b.dataset.i, { mode, customList: genList }) });
+        return;
+      }
+    }
     go(lesson, sid, +b.dataset.i, { mode, customList: genList });
   });
   greetT = setTimeout(() => speak(CH[s.guide].name + ' приветствует тебя! ' + s.desc), 300);
@@ -1116,14 +1175,19 @@ function restScreen(after) {
   const mins = Math.max(1, Math.round(sessionTimer.sec / 60));
   const addMin = settings.limit > 0 ? settings.limit : 10;
   const cdInit = fmtSess(Math.ceil(restRemainingMs() / 1000));
-  const el = h(`<div class="screen" id="restScreen"><div class="scroll" style="display:flex;align-items:center;justify-content:center"><div class="modal" style="margin-top:60px">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p>Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых. Давай сделаем зарядку «Котик проснулся»: потянись, покрути плечиками и посмотри в окно.</p><div class="rest-cd" id="restCountdown">⏳ До новой игры: ${cdInit}</div><div class="row"><button class="big-btn hold" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff"><span class="fillbar"></span>Взрослый: ещё +${addMin} мин (держать 3 с)</button></div></div></div></div>`);
+  const el = h(`<div class="screen" id="restScreen"><div class="scroll" style="display:flex;align-items:center;justify-content:center"><div class="modal" style="margin-top:60px">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p>Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых. Давай сделаем зарядку «Котик проснулся»: потянись, покрути плечиками и посмотри в окно.</p><div class="rest-cd" id="restCountdown">⏳ До новой игры: ${cdInit}</div><div class="row"><button type="button" class="big-btn" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff">🔒 Взрослый: ещё +${addMin} мин</button></div></div></div></div>`);
   app.appendChild(el);
   speak('Ты отлично позанимался! Пора отдохнуть. Потянись, как котик, и посмотри в окно.');
-  holdButton($('#un', el), 3000, () => {
-    resetSessionTimer();
-    if (typeof after === 'function') after();
-    else go(home);
-  });
+  $('#un', el).onclick = () => {
+    sfx.tap();
+    const unlock = () => {
+      resetSessionTimer();
+      if (typeof after === 'function') after();
+      else go(home);
+    };
+    if (window.KBGate) KBGate.open(unlock, { title: 'Продлить игру' });
+    else unlock();
+  };
 }
 
 /* ---------- LESSON SHELL ---------- */
@@ -1133,6 +1197,15 @@ function lesson(sid, idx, opts = {}) {
   const mode = opts.mode || 'hybrid';
   const customList = opts.customList || null;
   if (needRest()) return restScreen(() => go(lesson, sid, idx, opts));
+  if (window.KBPaywall) {
+    const chk = KBPaywall.canStartLesson(sid);
+    if (!chk.ok) {
+      if (chk.reason === 'extra_section') go(home);
+      else go(sectionScreen, sid);
+      KBPaywall.promptUpgrade(chk.reason, { onUnlock: () => go(lesson, sid, idx, opts) });
+      return;
+    }
+  }
 
   const s = secById(sid);
   const skillVal = KBEngine.getSkill(p, sid);
@@ -1204,6 +1277,9 @@ function lesson(sid, idx, opts = {}) {
         p.progress[sid + idx] = Math.max(starsOf(sid, idx, 'hybrid', p), st);
       }
       p.stats.lessons = (p.stats.lessons || 0) + 1;
+      if (window.KBPaywall && typeof KBPaywall.recordLessonCompleted === 'function') {
+        KBPaywall.recordLessonCompleted();
+      }
       const upd = KBEngine.recordAttempt(p, { sid, type: L.type, diff, mistakes, hints, durationSec, stars: st, mode });
       if (typeof KBEngine.markSessionUsed === 'function') KBEngine.markSessionUsed(p, L);
       const leveledUp = upd.nextLevel > upd.prevLevel;
@@ -2581,13 +2657,17 @@ function parents() {
   const radarCardHtml = (settings.featOutfits && window.KBModules)
     ? `<div class="p-card"><h3>Карта навыков и перенос профилей</h3>${KBModules.renderSkillRadarSvg(p)}${KBModules.renderTransferHtml()}</div>`
     : '';
+  const paywallCardHtml = (window.KBPaywall && typeof KBPaywall.renderParentCardHtml === 'function')
+    ? KBPaywall.renderParentCardHtml()
+    : '';
 
   const el = h(`<div class="screen"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>Для взрослых<small>Профили, аналитика и настройки</small></h1></div><div class="scroll">
   <div class="p-card">
     <h3>Профили детей</h3>
     <div class="p-prof-list">${profRows}</div>
-    <button type="button" class="big-btn ghost" id="addChild" style="width:100%;margin-top:10px;font-size:15px;padding:10px 14px">＋ Добавить ребёнка</button>
+    <button type="button" class="big-btn ghost" id="addChild" style="width:100%;margin-top:10px;font-size:15px;padding:10px 14px">＋ Добавить ребёнка${window.KBPaywall && !KBPaywall.canAddProfile(profiles.length) ? ' (👑 Плюс)' : ''}</button>
   </div>
+  ${paywallCardHtml}
   <div class="p-card">
     <h3>Прогнозируемый возраст · ${esc(p.name)}</h3>
     <div class="age-compare">
@@ -2599,8 +2679,8 @@ function parents() {
   </div>
   ${radarCardHtml}
   <div class="p-card"><h3>Прогресс · ${esc(p.name)}</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars(p)}</b> · занятий: <b>${p.stats.lessons || 0}</b> · тренировок: <b>${p.stats.endless || 0}</b> · минут: <b>${p.stats.minutes || 0}</b></p></div>
-  <div class="p-card"><h3>Новые модули (по желанию)</h3>
-    <p style="margin:0 0 8px;font-size:13px;color:var(--ink2)">Новые режимы выключены по умолчанию — включайте те, что хотите попробовать на главном экране.</p>
+  <div class="p-card"><h3>Модули на главном экране</h3>
+    <p style="margin:0 0 8px;font-size:13px;color:var(--ink2)">Все 5 игровых модулей включены по умолчанию — при желании можно скрыть любой из них с главного экрана.</p>
     <div class="setting"><span>🚀 Космодром с ракетой<br><small style="color:var(--ink2);font-weight:600">Звёзды наполняют топливный бак</small></span><button class="toggle ${settings.featRocket ? 'on' : ''}" data-k="featRocket" aria-label="Космодром с ракетой"></button></div>
     <div class="setting"><span>🗺️ Приключение дня<br><small style="color:var(--ink2);font-weight:600">Миссия из 3 заданий + бонус топлива</small></span><button class="toggle ${settings.featDaily ? 'on' : ''}" data-k="featDaily" aria-label="Приключение дня"></button></div>
     <div class="setting"><span>✨ Альбом наклеек<br><small style="color:var(--ink2);font-weight:600">Поляна и космос с перетаскиванием</small></span><button class="toggle ${settings.featStickers ? 'on' : ''}" data-k="featStickers" aria-label="Альбом наклеек"></button></div>
@@ -2626,14 +2706,14 @@ function parents() {
     <div class="setting"><span id="sessInfo">${sessLabelHtml()}</span><button type="button" class="big-btn ghost" id="rsTimer" style="font-size:13px;padding:6px 12px">Сбросить таймер</button></div>
     <div class="setting">Сбросить прогресс (${esc(p.name)})<button class="big-btn ghost" id="rs" style="font-size:14px;padding:8px 14px">Сбросить</button></div>
   </div>
-  <div class="p-card"><h3>Как устроено приложение</h3><p>Пять разделов и адаптивная авто-тропинка из 8 свежих сгенерированных заданий на каждый раздел (с опорой на банк из ${totalLessons}+ шаблонов). Сложность автоматически подстраивается под возраст и успехи ребёнка, а заработанные звёзды сохраняются при обновлении маршрута. Персонажи (Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик) озвучивают задания встроенными HD-голосами, хвалят и подсказывают.</p>
+  <div class="p-card"><h3>Как устроено приложение</h3><p>Семь разделов и адаптивная авто-тропинка из 8 свежих сгенерированных заданий на каждый раздел (с опорой на банк из ${totalLessons}+ шаблонов). Сложность автоматически подстраивается под возраст и успехи ребёнка, а заработанные звёзды сохраняются при обновлении маршрута. Персонажи (Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик) озвучивают задания встроенными HD-голосами, хвалят и подсказывают.</p>
   <ul><li><b>Ловкие пальчики</b> — обводка дорожек, букв и цифр: подготовка руки к письму.</li>
   <li><b>Умная зарядка</b> — нейрогимнастика вместе со взрослым и экранные игры на память, внимание и координацию двух рук (на ПК в «Две ладошки» работают клавиши A/← и L/→).</li>
   <li><b>Читаем по слогам</b> — по логике слогового метода Н. С. Жуковой: гласные → слияние → слоги → слова → фразы и новые согласные.</li>
   <li><b>Пазлы и логика</b> — пазлы от 4 до 12 частей, закономерности, силуэты, классификация и лабиринты.</li>
   <li><b>Счёт и математика</b> — знакомство с цифрами, счёт до 10, сравнение, соседи числа, состав числа, сложение и вычитание с Ёжиком (в сложном режиме — до 20).</li></ul></div>
   <div class="p-card"><h3>На чём основано</h3><ul>
-  <li>Принципы «четырёх столпов» из науки об обучении: ребёнок активно думает, не отвлекается на лишнее, учится осмысленно и в общении со взрослым (<a href="https://pubmed.ncbi.nlm.nih.gov/25985468/" target="_blank" rel="noopener">Hirsh-Pasek и др., 2015</a>). Поэтому здесь нет рекламы, покупок и мигающих отвлечений.</li>
+  <li>Принципы «четырёх столпов» из науки об обучении: ребёнок активно думает, не отвлекается на лишнее, учится осмысленно и в общении со взрослым (<a href="https://pubmed.ncbi.nlm.nih.gov/25985468/" target="_blank" rel="noopener">Hirsh-Pasek и др., 2015</a>). Поэтому здесь нет рекламы и мигающих отвлечений, а все настройки и подписка защищены родительским барьером.</li>
   <li>Слоговой принцип обучения чтению Н. С. Жуковой (<a href="https://logopedportal.ru/blog/tpost/f2l859tfh1-osnovnie-metodi-obucheniya-detei-chteniy" target="_blank" rel="noopener">описание метода</a>).</li>
   <li>Нейрогимнастические упражнения для межполушарного взаимодействия у дошкольников 5–7 лет (<a href="https://infourok.ru/user/listratova-natalya-petrovna1/blog/nejrogimnastika-kak-sredstvo-razvitiya-mezhpolusharnogo-vzaimodejstviya-u-detej-doshkolnogo-vozrasta-367227.html" target="_blank" rel="noopener">комплекс упражнений</a>).</li>
   <li>В исследовании детей 2–3,5 лет опыт работы с планшетом был связан с чуть лучшей мелкой моторикой; это связь, а не доказанный эффект (<a href="https://research.rug.nl/en/publications/tablet-use-in-young-children-is-associated-with-advanced-fine-mot/" target="_blank" rel="noopener">Souto и др.</a>). Рисовать карандашом всё равно нужно.</li></ul></div>
@@ -2649,7 +2729,17 @@ function parents() {
   </div></div>`);
   app.appendChild(el);
   $('#bk', el).onclick = () => go(home);
-  $('#addChild', el).onclick = () => { sfx.tap(); go(profileEditorScreen, { onDone: () => go(parents) }); };
+  if (window.KBPaywall && typeof KBPaywall.bindParentCard === 'function') {
+    KBPaywall.bindParentCard(el, () => go(parents));
+  }
+  $('#addChild', el).onclick = () => {
+    sfx.tap();
+    if (window.KBPaywall && !KBPaywall.canAddProfile(profiles.length)) {
+      KBPaywall.openPaywallModal('profile_limit', { onUnlock: () => go(parents) });
+      return;
+    }
+    go(profileEditorScreen, { onDone: () => go(parents) });
+  };
   el.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => {
     activeProfileId = b.dataset.sw;
     saveProfiles();
@@ -2836,6 +2926,7 @@ function parents() {
 
 /* кнопка «Назад» на Android */
 window.appBack = () => {
+  if (window.KBPaywall && KBPaywall.closeActiveModal()) return true;
   if ($('#restScreen')) return true;
   const b = $('#bk');
   if (b) { b.click(); return true; }
@@ -2846,6 +2937,9 @@ window.appBack = () => {
 /* start */
 document.addEventListener('gesturestart', e => e.preventDefault());
 ensureProfiles();
+if (window.KBPaywall && typeof KBPaywall.init === 'function') {
+  KBPaywall.init({ store, h, sfx, chEl, trackEvent });
+}
 if (window.KBModules && typeof KBModules.init === 'function') {
   KBModules.init({
     go, home, parents, lesson, curProfile, saveProfiles, totalStars, settings, saveSettings,
