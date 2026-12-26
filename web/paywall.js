@@ -9,7 +9,7 @@
 (function (global) {
   const DAILY_FREE_LIMIT = 3;
   const FREE_PROFILE_LIMIT = 1;
-  const DEFAULT_MODE = 'soft'; // 'soft' = лимит 3 урока/день + Плюс-разделы; 'off' = полностью свободно
+  const DEFAULT_MODE = 'off'; // 'off' = полностью свободно (по умолчанию); 'soft' = лимит 3 урока/день + Плюс-разделы (включается в «Для взрослых»)
 
   const DIGIT_WORDS = ['ноль', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять'];
   const PROMO_KEYS = {
@@ -104,6 +104,11 @@
       state.daily = { date: todayStr(), lessons: 0, rocketTrialUsed: false };
     }
     if (state.mode !== 'soft' && state.mode !== 'off') state.mode = DEFAULT_MODE;
+    if (!state.mig1152Off) {
+      state.mode = 'off';
+      state.mig1152Off = true;
+      saveState();
+    }
     if (state.currency !== 'RUB' && state.currency !== 'USD') state.currency = 'RUB';
     syncDailyDate();
     return state;
@@ -607,7 +612,7 @@
     return `<div class="p-card" id="pwParentCard">
       <h3>Подписка и доступ</h3>
       <div style="margin-bottom:10px">${statusHtml}</div>
-      ${!plus ? `<button type="button" class="big-btn" id="pwOpenFromParents" style="--c:#7D52FF;--cd:#582ED4;--fg:#fff;width:100%;font-size:15px;padding:11px 14px;margin-bottom:10px">👑 Открыть «Школа Колобка Плюс»</button>` : ''}
+      ${!plus && state.mode !== 'off' ? `<button type="button" class="big-btn" id="pwOpenFromParents" style="--c:#7D52FF;--cd:#582ED4;--fg:#fff;width:100%;font-size:15px;padding:11px 14px;margin-bottom:10px">👑 Открыть «Школа Колобка Плюс»</button>` : ''}
       <div class="setting">Режим лимита (3/день)<div class="seg" id="pwModeSeg">
         <button type="button" data-pm="soft" class="${state.mode === 'soft' ? 'on' : ''}">Активен</button>
         <button type="button" data-pm="off" class="${state.mode === 'off' ? 'on' : ''}">Свободно</button>
@@ -617,7 +622,7 @@
         <button type="button" data-pc="USD" class="${state.currency === 'USD' ? 'on' : ''}">USD $</button>
       </div></div>
       ${plus ? `<div class="setting">Статус лицензии (${esc(state.key || state.plan || 'Плюс')})<button type="button" class="big-btn ghost" id="pwResetLic" style="font-size:13px;padding:6px 12px">Сбросить</button></div>` : ''}
-      <p style="margin:8px 0 0;font-size:12px;color:var(--ink2)">Тестовый ключ для проверки: <code>KOLOBOK-TEST-14D</code> (14 дней) или <code>KOLOBOK-PLUS-2027</code> (навсегда).</p>
+      ${state.mode !== 'off' ? `<p style="margin:8px 0 0;font-size:12px;color:var(--ink2)">Тестовый ключ для проверки: <code>KOLOBOK-TEST-14D</code> (14 дней) или <code>KOLOBOK-PLUS-2027</code> (навсегда).</p>` : ''}
     </div>`;
   }
 

@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.15.1';
+const APP_VERSION = '1.15.2';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -329,7 +329,9 @@ function createRestEl({ isOverlay, saved, onUnlock }) {
   const savedHtml = savedTxt ? `<div class="rest-saved-pill">${savedTxt}</div>` : '';
   restExIdx = (restExIdx + 1) % BREAK_EXERCISES.length;
   let curEx = BREAK_EXERCISES[restExIdx];
-  const el = h(`<div class="screen${isOverlay ? ' rest-ov' : ''}" id="restScreen"><div class="scroll rest-scroll"><div class="modal rest-modal">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p class="rest-sub">Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых.</p>${savedHtml}<div class="rest-ex-card" id="restExCard">${renderRestExerciseHtml(curEx)}</div><div class="rest-cd" id="restCountdown">⏳ До новой игры: ${cdInit}</div><div class="row"><button type="button" class="big-btn" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff">🔒 Взрослый: ещё +${addMin} мин</button></div></div></div></div>`);
+  const el = h(`<div class="screen${isOverlay ? ' rest-ov' : ''}" id="restScreen"><div class="scroll rest-scroll"><div class="modal rest-modal"><button type="button" class="icon-btn sm-bar rest-music-btn" data-music-btn="1" aria-label="Фоновая музыка" title="Фоновая музыка"></button>${chEl('kolobok')}<h2>Пора отдохнуть</h2><p class="rest-sub">Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых.</p>${savedHtml}<div class="rest-ex-card" id="restExCard">${renderRestExerciseHtml(curEx)}</div><div class="rest-cd" id="restCountdown">⏳ До новой игры: ${cdInit}</div><div class="row"><button type="button" class="big-btn" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff">🔒 Взрослый: ещё +${addMin} мин</button></div></div></div></div>`);
+  const restMusicB = el.querySelector('.rest-music-btn');
+  if (restMusicB) bindMusicBtn(restMusicB);
   const bindExBtns = () => {
     const sayB = $('#restSayEx', el), nxtB = $('#restNextEx', el);
     if (sayB) sayB.onclick = () => { sfx.tap(); speak('Зарядка «' + curEx.title + '». ' + curEx.speak); };
@@ -774,8 +776,53 @@ const LESSONS = { motor: MOTOR.map(l => Object.assign({ type: 'trace' }, l)), ne
 /* ---------- navigation ---------- */
 let cleanup = null;
 let historyGuardPushed = false;
+let musicLessonActive = false;
+function syncMusicButtons(overrideOn) {
+  const on = typeof overrideOn === 'boolean' ? overrideOn : (musicLessonActive ? false : !!settings.music);
+  document.querySelectorAll('[data-music-btn]').forEach(btn => {
+    btn.classList.toggle('music-on', on);
+    btn.innerHTML = on ? IC.music : IC.musicOff;
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.title = on ? 'Выключить фоновую музыку' : 'Включить фоновую музыку';
+  });
+  const mt = document.querySelector('.toggle[data-k="music"]');
+  if (mt) mt.classList.toggle('on', !!settings.music);
+}
+function bindMusicBtn(btn) {
+  if (!btn) return;
+  btn.dataset.musicBtn = '1';
+  btn.onclick = () => {
+    if (musicLessonActive) {
+      const nextOn = !btn.classList.contains('music-on');
+      settings.music = nextOn;
+      saveSettings();
+      if (window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(nextOn); }
+      syncMusicButtons(nextOn);
+      sfx.tap();
+      return;
+    }
+    settings.music = !settings.music;
+    saveSettings();
+    if (window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(settings.music); }
+    syncMusicButtons(settings.music);
+    sfx.tap();
+  };
+  syncMusicButtons();
+}
+function mountTopMusicBtn(root) {
+  const top = root && root.querySelector('.screen > .top');
+  if (!top) return;
+  const existing = top.querySelector('#musicBtn, [data-music-btn]');
+  if (existing) { bindMusicBtn(existing); return; }
+  const btn = h('<button type="button" class="icon-btn sm-bar" id="musicBtn" data-music-btn="1" aria-label="Фоновая музыка" title="Фоновая музыка"></button>');
+  const h1 = top.querySelector('h1');
+  if (h1 && h1.nextElementSibling) top.insertBefore(btn, h1.nextElementSibling);
+  else top.appendChild(btn);
+  bindMusicBtn(btn);
+}
 function go(fn, ...a) {
   if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
+  musicLessonActive = false;
   activeAutoSave = null;
   if (restOverlayEl) { try { restOverlayEl.remove(); } catch (e) {} restOverlayEl = null; }
   stopSpeech();
@@ -786,6 +833,7 @@ function go(fn, ...a) {
   app.innerHTML = '';
   const ret = fn(...a);
   if (typeof ret === 'function' && !cleanup) cleanup = ret;
+  mountTopMusicBtn(app);
 }
 function resumeSavedSession(sess) {
   const p = curProfile();
@@ -897,7 +945,7 @@ function home() {
     <button class="prof-chip" id="profBtn" aria-label="Сменить игрока">${chEl(p.avatar, 'prof-av', p.outfit)}<span><b>${esc(p.name)}</b><small>${CH[p.avatar].name}</small></span></button>
     <div style="flex:1"></div>
     <div class="top-acts">
-      <button type="button" class="icon-btn sm-bar ${settings.music ? 'music-on' : ''}" id="musicBtn" aria-label="Фоновая музыка" title="Фоновая музыка">${settings.music ? IC.music : IC.musicOff}</button>
+      <button type="button" class="icon-btn sm-bar ${settings.music ? 'music-on' : ''}" id="musicBtn" data-music-btn="1" aria-label="Фоновая музыка" title="Фоновая музыка">${settings.music ? IC.music : IC.musicOff}</button>
       <div class="pill"><span class="st">★</span>${totalStars(p)}</div>
     </div>
   </div>
@@ -910,7 +958,7 @@ function home() {
       const secLocked = pwOn && !KBPaywall.canAccessSection(s.id);
       return `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}">${secLocked ? '<span class="plus-tag">👑 Плюс</span>' : ''}<h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'autogen', p)} из ${TRAIL_LEN}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'autogen', p) / TRAIL_LEN * 100)}%"></i></div>${chEl(s.guide)}</button>`;
     }).join('')}</div>
-    <button type="button" class="parents-link" id="par">${IC.parent}<div><b>Для взрослых</b><small>Защита от детей: профили, прогноз возраста, подписка и настройки</small></div></button>
+    <button type="button" class="parents-link" id="par">${IC.parent}<div><b>Для взрослых</b><small>${pwOn ? 'Защита от детей: профили, прогноз возраста, подписка и настройки' : 'Защита от детей: профили, прогноз возраста и настройки'}</small></div></button>
     ${verFoot()}
   </div></div>`);
   app.appendChild(el);
@@ -923,14 +971,7 @@ function home() {
       if (b) b.remove();
     };
   }
-  $('#musicBtn', el).onclick = e => {
-    settings.music = !settings.music;
-    saveSettings();
-    e.currentTarget.classList.toggle('music-on', settings.music);
-    e.currentTarget.innerHTML = settings.music ? IC.music : IC.musicOff;
-    if (window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(settings.music); }
-    sfx.tap();
-  };
+  bindMusicBtn($('#musicBtn', el));
   $('#profBtn', el).onclick = () => { sfx.tap(); go(profilePickerScreen); };
   if ($('#homePlusBtn', el)) {
     $('#homePlusBtn', el).onclick = () => {
@@ -1536,7 +1577,10 @@ function lesson(sid, idx, opts = {}) {
     return null;
   });
   const isMusicLesson = sid === 'musiclab' || ['xylorepeat', 'pitchcmp', 'soundlen', 'rhythm'].includes(L.type);
-  if (isMusicLesson && window.KBMusic) KBMusic.setEnabled(false);
+  if (isMusicLesson) {
+    musicLessonActive = true;
+    if (window.KBMusic) KBMusic.setEnabled(false);
+  }
   $('#bk', el).onclick = () => {
     clearActiveSession(p);
     if (mode === 'daily' && typeof opts.onDailyDone === 'function') opts.onDailyDone();
@@ -1551,7 +1595,10 @@ function lesson(sid, idx, opts = {}) {
   cleanup = () => {
     lessonAlive = false;
     if (typeof innerCleanup === 'function') innerCleanup();
-    if (isMusicLesson && window.KBMusic) KBMusic.setEnabled(settings.music);
+    if (isMusicLesson) {
+      musicLessonActive = false;
+      if (window.KBMusic) KBMusic.setEnabled(settings.music);
+    }
   };
 }
 function result(el, s, sid, idx, st, meta = {}) {
@@ -3088,7 +3135,10 @@ function parents() {
     settings[k] = !settings[k];
     t.classList.toggle('on');
     saveSettings();
-    if (k === 'music' && window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(settings.music); }
+    if (k === 'music') {
+      if (window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(settings.music); }
+      syncMusicButtons();
+    }
     if (k === 'featOutfits' || k === 'featExtraSections') go(parents);
   });
   el.querySelectorAll('#voiceVolSeg button').forEach(b => b.onclick = () => {
@@ -3110,6 +3160,7 @@ function parents() {
       settings.music = true;
       const mt = el.querySelector('.toggle[data-k="music"]');
       if (mt) mt.classList.add('on');
+      syncMusicButtons();
     }
     saveSettings();
     el.querySelectorAll('#mlist .vrow').forEach(x => x.classList.toggle('on', x === b));

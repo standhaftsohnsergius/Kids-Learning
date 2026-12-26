@@ -1105,9 +1105,13 @@
       const editTxt = $('#drawEditTxt', body);
       const cv = $('.draw-cv', body);
       const dc = cv.getContext('2d');
+      let ops = [];
+      let baseImg = null;
+      let view = { s: 600, cx: 0, cy: 0 };
       const undo = [];
       let hasDrawn = false, dirtyGallery = false, drawAlive = true;
       let editingItem = null;
+      let curStroke = null;
       const syncEditPill = () => {
         if (!editPill) return;
         if (editingItem) {
@@ -1118,36 +1122,153 @@
         }
       };
 
+      const toCanvas = (wx, wy) => [
+        cv.width / 2 + (wx - view.cx) * view.s,
+        cv.height / 2 + (wy - view.cy) * view.s
+      ];
+      const toWorld = (x, y) => [
+        view.cx + (x - cv.width / 2) / view.s,
+        view.cy + (y - cv.height / 2) / view.s
+      ];
+      function computeBounds() {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        let has = false;
+        const inc = (x0, y0, x1, y1) => {
+          has = true;
+          if (x0 < minX) minX = x0;
+          if (x1 > maxX) maxX = x1;
+          if (y0 < minY) minY = y0;
+          if (y1 > maxY) maxY = y1;
+        };
+        if (baseImg && baseImg.img) {
+          inc(-baseImg.worldW / 2, -baseImg.worldH / 2, baseImg.worldW / 2, baseImg.worldH / 2);
+        }
+        for (let i = 0; i < ops.length; i++) {
+          const op = ops[i];
+          if (op.kind === 'stroke' && op.tool !== 'eraser') {
+            const pad = op.worldLw / 2;
+            for (let j = 0; j < op.pts.length; j++) {
+              const pt = op.pts[j];
+              inc(pt[0] - pad, pt[1] - pad, pt[0] + pad, pt[1] + pad);
+            }
+          } else if (op.kind === 'stamp') {
+            const hs = op.worldSize / 2;
+            inc(op.wx - hs, op.wy - hs, op.wx + hs, op.wy + hs);
+          }
+        }
+        return has ? { minX, maxX, minY, maxY } : null;
+      }
+      function computeView(W, H) {
+        const natS = Math.min(W, H) || 600;
+        const b = computeBounds();
+        if (!b) return { s: natS, cx: 0, cy: 0 };
+        const pad = 0.02;
+        const bMinX = b.minX - pad, bMaxX = b.maxX + pad;
+        const bMinY = b.minY - pad, bMaxY = b.maxY + pad;
+        const halfW = W / (2 * natS), halfH = H / (2 * natS);
+        if (bMinX >= -halfW && bMaxX <= halfW && bMinY >= -halfH && bMaxY <= halfH) {
+          return { s: natS, cx: 0, cy: 0 };
+        }
+        const bw = Math.max(0.01, bMaxX - bMinX), bh = Math.max(0.01, bMaxY - bMinY);
+        const s = Math.min(natS, W / bw, H / bh);
+        const visHalfW = W / (2 * s), visHalfH = H / (2 * s);
+        const cx = (bMinX < -visHalfW || bMaxX > visHalfW) ? (bMinX + bMaxX) / 2 : 0;
+        const cy = (bMinY < -visHalfH || bMaxY > visHalfH) ? (bMinY + bMaxY) / 2 : 0;
+        return { s, cx, cy };
+      }
+      function renderOp(op) {
+        if (op.kind === 'stroke') {
+          if (!op.pts.length) return;
+          dc.save();
+          dc.lineCap = 'round';
+          dc.lineJoin = 'round';
+          dc.lineWidth = op.worldLw * view.s;
+          if (op.pts.length === 1) {
+            const [x0, y0] = toCanvas(op.pts[0][0], op.pts[0][1]);
+            dc.strokeStyle = op.tool === 'eraser' ? '#FFFFFF' : (op.color === 'rainbow' ? `hsl(${op.hue0}, 92%, 52%)` : op.color);
+            dc.beginPath();
+            dc.moveTo(x0, y0);
+            dc.lineTo(x0 + 0.1, y0 + 0.1);
+            dc.stroke();
+          } else if (op.tool === 'brush' && op.color === 'rainbow') {
+            let hue = op.hue0;
+            for (let i = 1; i < op.pts.length; i++) {
+              const p0 = op.pts[i - 1], p1 = op.pts[i];
+              hue = (hue + Math.max(2, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * 260)) % 360;
+              const [x0, y0] = toCanvas(p0[0], p0[1]);
+              const [x1, y1] = toCanvas(p1[0], p1[1]);
+              dc.strokeStyle = `hsl(${hue}, 92%, 52%)`;
+              dc.beginPath();
+              dc.moveTo(x0, y0);
+              dc.lineTo(x1, y1);
+              dc.stroke();
+            }
+          } else {
+            dc.strokeStyle = op.tool === 'eraser' ? '#FFFFFF' : op.color;
+            dc.beginPath();
+            const [x0, y0] = toCanvas(op.pts[0][0], op.pts[0][1]);
+            dc.moveTo(x0, y0);
+            for (let i = 1; i < op.pts.length; i++) {
+              const [xi, yi] = toCanvas(op.pts[i][0], op.pts[i][1]);
+              dc.lineTo(xi, yi);
+            }
+            dc.stroke();
+          }
+          dc.restore();
+        } else if (op.kind === 'stamp') {
+          const [sx, sy] = toCanvas(op.wx, op.wy);
+          const stSize = op.worldSize * view.s;
+          if (op.stampKind === 'hero') {
+            const img = getHeroImg(op.id, CH);
+            if (img && img.complete && img.naturalWidth > 0) {
+              dc.drawImage(img, sx - stSize / 2, sy - stSize / 2, stSize, stSize);
+            } else if (img) {
+              getHeroImg(op.id, CH, () => {
+                if (studioAlive && drawAlive) requestAnimationFrame(redrawAll);
+              });
+            }
+          } else {
+            dc.save();
+            dc.font = `${Math.round(stSize * 0.78)}px serif`;
+            dc.textAlign = 'center';
+            dc.textBaseline = 'middle';
+            dc.fillText(op.id, sx, sy);
+            dc.restore();
+          }
+        }
+      }
+      function redrawAll() {
+        dc.fillStyle = '#FFFFFF';
+        dc.fillRect(0, 0, cv.width, cv.height);
+        if (baseImg && baseImg.img) {
+          const [bx, by] = toCanvas(-baseImg.worldW / 2, -baseImg.worldH / 2);
+          dc.drawImage(baseImg.img, bx, by, baseImg.worldW * view.s, baseImg.worldH * view.s);
+        }
+        for (let i = 0; i < ops.length; i++) renderOp(ops[i]);
+      }
+
       function fitCanvas(preserve) {
         const r = wrapEl.getBoundingClientRect();
         if (r.width < 40 || r.height < 40) return;
         const scale = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
         const newW = Math.max(320, Math.round(r.width * scale));
         const newH = Math.max(240, Math.round(r.height * scale));
-        if (preserve && Math.abs(newW - cv.width) <= 8 && Math.abs(newH - cv.height) <= 8) return;
-        let copy = null;
-        if (preserve && cv.width > 0 && cv.height > 0) {
-          copy = document.createElement('canvas');
-          copy.width = cv.width; copy.height = cv.height;
-          copy.getContext('2d').drawImage(cv, 0, 0);
-        }
+        if (preserve && Math.abs(newW - cv.width) <= 4 && Math.abs(newH - cv.height) <= 4) return;
         cv.width = newW; cv.height = newH;
-        dc.fillStyle = '#FFFFFF';
-        dc.fillRect(0, 0, cv.width, cv.height);
-        if (copy) {
-          const s = Math.min(newW / copy.width, newH / copy.height);
-          const dw = copy.width * s, dh = copy.height * s;
-          dc.drawImage(copy, (newW - dw) / 2, (newH - dh) / 2, dw, dh);
-          undo.length = 0;
-        }
+        view = computeView(newW, newH);
+        redrawAll();
       }
       fitCanvas(false);
       const paintRestored = img => {
-        const s = Math.min(cv.width / img.width, cv.height / img.height);
-        const dw = img.width * s, dh = img.height * s;
-        dc.fillStyle = '#FFFFFF';
-        dc.fillRect(0, 0, cv.width, cv.height);
-        dc.drawImage(img, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+        const natS = Math.min(cv.width, cv.height) || 600;
+        const s0 = Math.min(cv.width / img.width, cv.height / img.height);
+        baseImg = {
+          img,
+          worldW: (img.width * s0) / natS,
+          worldH: (img.height * s0) / natS
+        };
+        view = computeView(cv.width, cv.height);
+        redrawAll();
       };
       if (pendingDrawEdit) {
         const ed = pendingDrawEdit;
@@ -1209,63 +1330,60 @@
       };
 
       const pushUndo = () => {
-        try {
-          undo.push(dc.getImageData(0, 0, cv.width, cv.height));
-          if (undo.length > MAX_UNDO) undo.shift();
-        } catch (e) {}
+        undo.push({
+          ops: ops.slice(),
+          baseImg,
+          editingItem: editingItem ? Object.assign({}, editingItem) : null,
+          hasDrawn,
+          dirtyGallery
+        });
+        if (undo.length > MAX_UNDO) undo.shift();
       };
       const doUndo = () => {
         if (!undo.length) return;
         const snap = undo.pop();
-        if (snap.width === cv.width && snap.height === cv.height) {
-          dc.putImageData(snap, 0, 0);
-        }
+        curStroke = null;
+        ops = snap.ops;
+        baseImg = snap.baseImg;
+        editingItem = snap.editingItem;
+        hasDrawn = snap.hasDrawn;
+        dirtyGallery = snap.dirtyGallery;
+        view = computeView(cv.width, cv.height);
+        redrawAll();
+        syncEditPill();
         if (sfx && sfx.tap) sfx.tap();
       };
 
-      let activeId = null, lastX = 0, lastY = 0;
-      const drawSeg = (x0, y0, x1, y1) => {
+      let activeId = null;
+      const drawLiveSeg = (op, wx0, wy0, wx1, wy1) => {
         dc.save();
         dc.lineCap = 'round';
         dc.lineJoin = 'round';
-        const k = Math.min(cv.width, cv.height) / 600;
-        const lw = (drawTool === 'eraser' ? BRUSH_SIZES[brushIdx] * 2.0 : BRUSH_SIZES[brushIdx]) * k;
-        dc.lineWidth = lw;
-        if (drawTool === 'eraser') {
+        dc.lineWidth = op.worldLw * view.s;
+        if (op.tool === 'eraser') {
           dc.strokeStyle = '#FFFFFF';
-        } else if (color === 'rainbow') {
-          rainbowHue = (rainbowHue + Math.max(2, Math.hypot(x1 - x0, y1 - y0) * 0.42)) % 360;
+        } else if (op.color === 'rainbow') {
+          rainbowHue = (rainbowHue + Math.max(2, Math.hypot(wx1 - wx0, wy1 - wy0) * 260)) % 360;
           dc.strokeStyle = `hsl(${rainbowHue}, 92%, 52%)`;
         } else {
-          dc.strokeStyle = color;
+          dc.strokeStyle = op.color;
         }
+        const [x0, y0] = toCanvas(wx0, wy0);
+        const [x1, y1] = toCanvas(wx1, wy1);
         dc.beginPath();
         dc.moveTo(x0, y0);
-        dc.lineTo(x1, y1);
+        dc.lineTo(x1 === x0 && y1 === y0 ? x1 + 0.1 : x1, y1 === y0 && x1 === x0 ? y1 + 0.1 : y1);
         dc.stroke();
         dc.restore();
-        hasDrawn = true;
-        dirtyGallery = true;
       };
 
       const placeStamp = (x, y) => {
         pushUndo();
-        const stSize = Math.round(Math.min(cv.width, cv.height) * 0.17);
-        if (selectedStamp.kind === 'hero') {
-          const img = getHeroImg(selectedStamp.id, CH, loaded => {
-            dc.drawImage(loaded, x - stSize / 2, y - stSize / 2, stSize, stSize);
-          });
-          if (img && img.complete && img.naturalWidth > 0) {
-            dc.drawImage(img, x - stSize / 2, y - stSize / 2, stSize, stSize);
-          }
-        } else {
-          dc.save();
-          dc.font = `${Math.round(stSize * 0.78)}px serif`;
-          dc.textAlign = 'center';
-          dc.textBaseline = 'middle';
-          dc.fillText(selectedStamp.id, x, y);
-          dc.restore();
-        }
+        const [wx, wy] = toWorld(x, y);
+        const worldSize = Math.round(Math.min(cv.width, cv.height) * 0.17) / view.s;
+        const op = { kind: 'stamp', stampKind: selectedStamp.kind, id: selectedStamp.id, wx, wy, worldSize };
+        ops.push(op);
+        renderOp(op);
         hasDrawn = true;
         dirtyGallery = true;
         if (sfx && sfx.tap) sfx.tap();
@@ -1281,17 +1399,31 @@
         activeId = e.pointerId;
         try { cv.setPointerCapture(e.pointerId); } catch (err) {}
         pushUndo();
-        lastX = x; lastY = y;
-        drawSeg(x, y, x + 0.1, y + 0.1);
+        const [wx, wy] = toWorld(x, y);
+        const k = Math.min(cv.width, cv.height) / 600;
+        const worldLw = ((drawTool === 'eraser' ? BRUSH_SIZES[brushIdx] * 2.0 : BRUSH_SIZES[brushIdx]) * k) / view.s;
+        curStroke = { kind: 'stroke', tool: drawTool, color, hue0: rainbowHue, worldLw, pts: [[wx, wy]] };
+        ops.push(curStroke);
+        drawLiveSeg(curStroke, wx, wy, wx, wy);
+        hasDrawn = true;
+        dirtyGallery = true;
       });
       cv.addEventListener('pointermove', e => {
-        if (activeId !== e.pointerId) return;
+        if (activeId !== e.pointerId || !curStroke) return;
         const [x, y] = canvasPoint(cv, e);
-        drawSeg(lastX, lastY, x, y);
-        lastX = x; lastY = y;
+        const [wx, wy] = toWorld(x, y);
+        const prev = curStroke.pts[curStroke.pts.length - 1];
+        if (Math.hypot(wx - prev[0], wy - prev[1]) < 0.002) return;
+        curStroke.pts.push([wx, wy]);
+        drawLiveSeg(curStroke, prev[0], prev[1], wx, wy);
+        hasDrawn = true;
+        dirtyGallery = true;
       });
       const endPtr = e => {
-        if (activeId === e.pointerId) activeId = null;
+        if (activeId === e.pointerId) {
+          activeId = null;
+          curStroke = null;
+        }
       };
       cv.addEventListener('pointerup', endPtr);
       cv.addEventListener('pointercancel', endPtr);
@@ -1327,12 +1459,15 @@
       });
       $('#editNewBtn', body).onclick = () => {
         pushUndo();
-        dc.fillStyle = '#FFFFFF';
-        dc.fillRect(0, 0, cv.width, cv.height);
+        curStroke = null;
+        ops = [];
+        baseImg = null;
         editingItem = null;
         hasDrawn = false;
         dirtyGallery = false;
         clearDraft('draw', p, store);
+        view = computeView(cv.width, cv.height);
+        redrawAll();
         syncEditPill();
         if (sfx && sfx.tap) sfx.tap();
         showToast(el, 'Чистый лист готов! ✨');
@@ -1340,12 +1475,15 @@
       $('#dUndo', body).onclick = doUndo;
       $('#dClear', body).onclick = () => {
         pushUndo();
-        dc.fillStyle = '#FFFFFF';
-        dc.fillRect(0, 0, cv.width, cv.height);
+        curStroke = null;
+        ops = [];
+        baseImg = null;
         editingItem = null;
         hasDrawn = false;
         dirtyGallery = false;
         clearDraft('draw', p, store);
+        view = computeView(cv.width, cv.height);
+        redrawAll();
         syncEditPill();
         if (sfx && sfx.tap) sfx.tap();
         showToast(el, 'Лист очищен — ↩️ вернёт назад!');
@@ -1990,6 +2128,7 @@
     const clearBtn = wrap.querySelector('#fdClear');
     let si = Math.min(scenes.length - 1, Math.max(0, Number(api.resumeStep) || 0)), scene = scenes[si], curColor = FD_SWATCHES[0], fdSizeIdx = 0, drawnLen = 0, dirtyGallery = false, undo = [], busy = false, alive = true, sparkRaf = 0;
     let sparks = [];
+    let strokes = [], curStroke = null, draftBgImg = null;
     let lastEval = null, prevDoneCount = 0, scenePen = 0, hintPulseUntil = 0, evalThrottle = 0, clearPulseTimer = 0;
 
     function recheck(playChime = false) {
@@ -2117,26 +2256,47 @@
       }
     }
 
+    function redrawDrawLayer() {
+      const W = drawCv.width, H = drawCv.height;
+      dctx.clearRect(0, 0, W, H);
+      if (draftBgImg) {
+        dctx.drawImage(draftBgImg, 0, 0, W, H);
+      }
+      const S = Math.min(W, H);
+      for (let i = 0; i < strokes.length; i++) {
+        const st = strokes[i];
+        if (!st.pts.length) continue;
+        dctx.save();
+        dctx.strokeStyle = st.color;
+        dctx.lineWidth = Math.max(12, S * (st.sizeIdx === 1 ? 0.046 : 0.026));
+        dctx.lineCap = 'round';
+        dctx.lineJoin = 'round';
+        dctx.beginPath();
+        const x0 = st.pts[0][0] * W, y0 = st.pts[0][1] * H;
+        dctx.moveTo(x0, y0);
+        if (st.pts.length === 1) {
+          dctx.lineTo(x0 + 0.1, y0 + 0.1);
+        } else {
+          for (let j = 1; j < st.pts.length; j++) {
+            dctx.lineTo(st.pts[j][0] * W, st.pts[j][1] * H);
+          }
+        }
+        dctx.stroke();
+        dctx.restore();
+      }
+    }
+
     function fitBoard(preserve) {
       const r = board.getBoundingClientRect();
       if (r.width < 40 || r.height < 40) return;
       const scale = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
       const newW = Math.max(320, Math.round(r.width * scale));
       const newH = Math.max(240, Math.round(r.height * scale));
-      if (preserve && Math.abs(newW - cv.width) <= 8 && Math.abs(newH - cv.height) <= 8) return;
-      let copy = null;
-      if (preserve && drawCv.width > 0 && drawCv.height > 0 && drawnLen > 0) {
-        copy = document.createElement('canvas');
-        copy.width = drawCv.width; copy.height = drawCv.height;
-        copy.getContext('2d').drawImage(drawCv, 0, 0);
-      }
+      if (preserve && Math.abs(newW - cv.width) <= 4 && Math.abs(newH - cv.height) <= 4) return;
       cv.width = newW; cv.height = newH;
       drawCv.width = newW; drawCv.height = newH;
-      if (copy) {
-        const s = Math.min(newW / copy.width, newH / copy.height);
-        const dw = copy.width * s, dh = copy.height * s;
-        dctx.drawImage(copy, (newW - dw) / 2, (newH - dh) / 2, dw, dh);
-        undo = [];
+      if (preserve) {
+        redrawDrawLayer();
       }
       recheck(false);
       render();
@@ -2150,6 +2310,9 @@
       curColor = scene.defaultColor || FD_SWATCHES[0];
       drawnLen = 0;
       dirtyGallery = false;
+      strokes = [];
+      curStroke = null;
+      draftBgImg = null;
       undo = [];
       sparks = [];
       busy = false;
@@ -2162,8 +2325,8 @@
       if (fdDraft && fdDraft.sceneId === scene.id && fdDraft.img) {
         drawnLen = Math.max(20, Number(fdDraft.len) || 20);
         restoreImageToCanvas(fdDraft.img, img => {
-          dctx.clearRect(0, 0, drawCv.width, drawCv.height);
-          dctx.drawImage(img, 0, 0, drawCv.width, drawCv.height);
+          draftBgImg = img;
+          redrawDrawLayer();
           recheck(false);
           render();
         }, () => alive);
@@ -2193,10 +2356,8 @@
     }
 
     const pushUndo = () => {
-      try {
-        undo.push({ img: dctx.getImageData(0, 0, drawCv.width, drawCv.height), len: drawnLen });
-        if (undo.length > MAX_UNDO) undo.shift();
-      } catch (e) {}
+      undo.push({ strokes: strokes.slice(), draftBgImg, len: drawnLen });
+      if (undo.length > MAX_UNDO) undo.shift();
     };
 
     let activeId = null, lastX = 0, lastY = 0;
@@ -2222,6 +2383,8 @@
       try { cv.setPointerCapture(e.pointerId); } catch (err) {}
       const [x, y] = canvasPoint(cv, e);
       pushUndo();
+      curStroke = { color: curColor, sizeIdx: fdSizeIdx, pts: [[x / drawCv.width, y / drawCv.height]] };
+      strokes.push(curStroke);
       lastX = x; lastY = y;
       strokeSeg(x, y, x + 0.1, y + 0.1);
       render();
@@ -2229,6 +2392,8 @@
     cv.addEventListener('pointermove', e => {
       if (busy || activeId !== e.pointerId) return;
       const [x, y] = canvasPoint(cv, e);
+      if (Math.hypot(x - lastX, y - lastY) < 1.5) return;
+      if (curStroke) curStroke.pts.push([x / drawCv.width, y / drawCv.height]);
       strokeSeg(lastX, lastY, x, y);
       lastX = x; lastY = y;
       const now = performance.now();
@@ -2241,6 +2406,7 @@
     const endPtr = e => {
       if (activeId === e.pointerId) {
         activeId = null;
+        curStroke = null;
         recheck(true);
         render();
       }
@@ -2262,23 +2428,27 @@
     wrap.querySelector('#fdUndo').onclick = () => {
       if (busy || !undo.length) return;
       const prev = undo.pop();
-      if (prev.img.width === drawCv.width && prev.img.height === drawCv.height) {
-        dctx.putImageData(prev.img, 0, 0);
-        drawnLen = prev.len;
-        recheck(false);
-        render();
-      }
+      curStroke = null;
+      strokes = prev.strokes;
+      draftBgImg = prev.draftBgImg;
+      drawnLen = prev.len;
+      redrawDrawLayer();
+      recheck(false);
+      render();
       if (sfx && sfx.tap) sfx.tap();
     };
     clearBtn.onclick = () => {
       if (busy) return;
       pushUndo();
-      dctx.clearRect(0, 0, drawCv.width, drawCv.height);
+      curStroke = null;
+      strokes = [];
+      draftBgImg = null;
       drawnLen = 0;
       dirtyGallery = false;
       clearDraft('fd', p, store);
       clearBtn.classList.remove('pulse-hint');
       hintPulseUntil = 0;
+      redrawDrawLayer();
       recheck(false);
       render();
       if (sfx && sfx.tap) sfx.tap();
