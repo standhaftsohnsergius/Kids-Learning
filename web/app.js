@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.14.1';
+const APP_VERSION = '1.14.2';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -980,7 +980,7 @@ function sectionScreen(sid) {
   const finishHtml = `<div class="t-finish ${allDone ? 'done' : ''}">
     <div class="t-finish-stone">${allDone ? '🏆' : '🏁'}</div>
     <div class="t-finish-txt">${allDone ? 'Маршрут пройден! Молодец!' : 'Финиш маршрута'}</div>
-    ${allDone ? '<button type="button" class="big-btn" id="newRouteBtn" style="margin-top:6px">Новый маршрут! 🎲</button>' : ''}
+    ${allDone ? '<button type="button" class="big-btn" id="newRouteBtn" style="margin-top:6px">Новые задания! 🎲</button>' : ''}
   </div>`;
 
   const el = h(`<div class="screen" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">

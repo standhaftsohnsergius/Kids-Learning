@@ -1070,6 +1070,7 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .r-tab{flex:1;padding:10px 12px;border:2px solid #DCE7F5;border-radius:16px;background:#fff;color:var(--ink);font-weight:800;font-size:14px;cursor:pointer}
 .r-tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .rocket-scroll{padding-top:4px}
+.rocket-scroll.shop-fit{overflow:hidden;padding:0 12px calc(10px + var(--safe-b));display:flex;flex-direction:column;max-width:760px;margin:0 auto;width:100%}
 .rocket-hud{background:rgba(255,255,255,.94);border:1.5px solid #E2EBFA;border-radius:22px;padding:12px 14px;box-shadow:0 8px 22px rgba(30,50,90,.09);margin-bottom:12px}
 .r-fuel{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:8px}
 .r-fuel small{display:block;font-size:12px;color:var(--ink2);font-weight:700}
@@ -1094,6 +1095,47 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .r-launch-btn{box-shadow:0 7px 0 #C23C0E,0 12px 26px rgba(255,107,53,.38)!important;letter-spacing:.3px}
 .r-launch-btn:active{box-shadow:0 2px 0 #C23C0E,0 4px 12px rgba(255,107,53,.32)!important}
 .ws-prev-cv{box-shadow:0 10px 24px rgba(15,23,42,.24);border:2px solid rgba(167,139,250,.3)}
+.ws-layout{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+.ws-stage{position:relative;flex:1;min-height:150px;border-radius:22px;overflow:hidden;background:#070B22;border:2px solid rgba(167,139,250,.35);box-shadow:0 12px 26px rgba(15,23,42,.22)}
+.ws-stage .ws-prev-cv{display:block;width:100%;height:100%;border:0;box-shadow:none;border-radius:0}
+.ws-badge{position:absolute;top:8px;right:10px;background:rgba(15,23,42,.58);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;pointer-events:none;z-index:2}
+.ws-panel{flex:0 0 auto;background:rgba(255,255,255,.96);border:1.5px solid #E2EBFA;border-radius:22px;padding:10px 11px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 20px rgba(30,50,90,.08)}
+.ws-sec-t{font-size:11.5px;font-weight:900;color:var(--ink2);margin:0 0 5px 2px;text-transform:uppercase;letter-spacing:.3px}
+.ws-row{display:grid;gap:6px}
+.ws-row-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.ws-row-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ws-chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 4px;border-radius:15px;border:2px solid #DCE7F5;background:#fff;cursor:pointer;color:var(--ink);font-weight:800;min-width:0;transition:transform .1s,border-color .15s,background .15s}
+.ws-chip:active{transform:scale(.96)}
+.ws-chip.on{border-color:#7D52FF;background:#F3EFFF;box-shadow:0 0 0 2px rgba(125,82,255,.16)}
+.ws-chip.locked{opacity:.52;cursor:not-allowed}
+.ws-chip b{font-size:12px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ws-chip small{font-size:10px;color:var(--ink2);font-weight:700;line-height:1.1;white-space:nowrap}
+.ws-chip .ws-dot{width:24px;height:24px;border-radius:50%;border:2.5px solid #333;flex-shrink:0}
+.ws-chip .ws-em{font-size:18px;line-height:1}
+@media(max-width:400px){
+  .ws-row-5{gap:4px}
+  .ws-chip{padding:7px 2px;border-radius:13px}
+  .ws-chip b{font-size:10.5px}
+  .ws-row-5 .ws-chip{padding:7px 1px}
+  .ws-row-5 .ws-chip b{font-size:9.5px;letter-spacing:-0.15px}
+  .ws-chip small{font-size:9px}
+  .ws-chip .ws-dot{width:22px;height:22px}
+}
+@media(min-width:680px),(orientation:landscape) and (max-height:520px){
+  .ws-layout{flex-direction:row;align-items:stretch}
+  .ws-stage{flex:0 0 42%;min-height:0}
+  .ws-panel{flex:1;justify-content:center;overflow-y:auto}
+}
+@media(orientation:landscape) and (max-height:440px){
+  .rocket-screen .top{padding:6px 12px 4px}
+  .ws-panel{padding:7px 9px;gap:5px}
+  .ws-sec-t{font-size:10.5px;margin-bottom:3px}
+  .ws-chip{padding:5px 3px;gap:2px;border-radius:12px}
+  .ws-chip .ws-dot{width:18px;height:18px}
+  .ws-chip .ws-em{font-size:15px}
+  .ws-chip b{font-size:10.5px}
+  .ws-chip small{font-size:9.5px}
+}
 @keyframes rCountPop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}
 @keyframes rFadeIn{from{opacity:0}to{opacity:1}}
 .r-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
