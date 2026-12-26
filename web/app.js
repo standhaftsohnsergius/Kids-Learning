@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.9.4';
+const APP_VERSION = '1.10.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -48,10 +48,15 @@ const store = {
   }
 };
 const settings = Object.assign({
-  voice: true, voicePack: 'xenia', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'autogen',
+  voice: true, voicePack: 'cast', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, trailMode: 'autogen',
   featRocket: false, featDaily: false, featStickers: false, featExtraSections: false, featOutfits: false
 }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
+if (!settings.castDefaulted) {
+  if (settings.voicePack === 'xenia') settings.voicePack = 'cast';
+  settings.castDefaulted = true;
+  saveSettings();
+}
 function applyVoiceVolume() {
   const v = Math.max(0.1, Math.min(1.0, Number(settings.voiceVol ?? 1.0)));
   settings.voiceVol = v;
@@ -259,7 +264,12 @@ function stopSpeech() {
 const RATE = { talk: .85, praise: .95, hint: .76, listen: .78, syl: .68 };
 /* тембр героев: выше — звонче, ниже — «медвежий» */
 const PITCH = { kolobok: 1.0, bunny: 1.18, fox: 1.1, owl: 1.06, hedgehog: 1.12, bear: .9 };
+let curHero = 'kolobok';
 let curPitch = PITCH.kolobok;
+function setHero(h) {
+  curHero = CH[h] ? h : 'kolobok';
+  curPitch = PITCH[curHero] || PITCH.kolobok;
+}
 function speak(text, rate = RATE.talk, pitch = curPitch) {
   if (!settings.voice) {
     resolveCurSpeech();
@@ -269,7 +279,7 @@ function speak(text, rate = RATE.talk, pitch = curPitch) {
   const sText = String(text);
   resolveCurSpeech();
   if (settings.voicePack !== 'tts' && window.KBVoices) {
-    const res = KBVoices.speak(sText, settings.voicePack || 'xenia', { rate });
+    const res = KBVoices.speak(sText, settings.voicePack || 'cast', { rate, hero: curHero });
     if (res && res.handled) {
       curSpeechPromise = res.done || Promise.resolve();
       return curSpeechPromise;
@@ -542,7 +552,7 @@ const profileTitleName = raw => {
 function home() {
   const p = curProfile();
   if (!p) return go(profileEditorScreen, { firstRun: true });
-  curPitch = PITCH.kolobok;
+  setHero('kolobok');
   if (window.KBModules) KBModules.ensureProfileModules(p);
   const hour = new Date().getHours();
   const hiBase = hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
@@ -608,7 +618,7 @@ function home() {
 
 /* ---------- PROFILES ---------- */
 function profilePickerScreen(editMode = false) {
-  curPitch = PITCH.kolobok;
+  setHero('kolobok');
   const active = curProfile();
   const cards = profiles.map(p => {
     const ag = KBEngine.AGE_GROUPS[p.ageGroup] || KBEngine.AGE_GROUPS['5-6'];
@@ -679,7 +689,7 @@ function profileEditorScreen(opts = {}) {
   let name = editing ? editing.name : '';
   let avatar = editing ? editing.avatar : 'kolobok';
   let ageGroup = editing ? editing.ageGroup : '5-6';
-  curPitch = PITCH[avatar] || PITCH.kolobok;
+  setHero(avatar);
 
   const kbHtml = KBEngine.KB_ROWS.map(row => `<div class="kb-row">${row.map(ch => {
     const cls = KBEngine.VOWELS.has(ch) ? 'vowel' : KBEngine.SIGNS.has(ch) ? 'sign' : 'cons';
@@ -757,7 +767,7 @@ function profileEditorScreen(opts = {}) {
     avatar = b.dataset.av;
     el.querySelectorAll('.av-btn').forEach(x => x.classList.toggle('on', x === b));
     avWrap.innerHTML = chEl(avatar, 'name-av');
-    curPitch = PITCH[avatar] || PITCH.kolobok;
+    setHero(avatar);
     sfx.tap();
     speak(`Я ${CH[avatar].name}!`);
   });
@@ -849,7 +859,7 @@ const TRAIL_DECOS = {
 function sectionScreen(sid) {
   const p = curProfile();
   if (!p) return go(profileEditorScreen, { firstRun: true });
-  curPitch = PITCH[secById(sid).guide] || PITCH.kolobok;
+  setHero(secById(sid).guide);
   const s = secById(sid);
   trackEvent('section-' + sid, 'Раздел: ' + s.name);
   const mode = 'autogen';
@@ -1007,7 +1017,7 @@ function needRest() {
 }
 function restScreen(after) {
   currentScreenFn = restScreen;
-  curPitch = PITCH.kolobok;
+  setHero('kolobok');
   const mins = Math.max(1, Math.round(sessionTimer.sec / 60));
   const addMin = settings.limit > 0 ? settings.limit : 10;
   const el = h(`<div class="screen" id="restScreen"><div class="scroll" style="display:flex;align-items:center;justify-content:center"><div class="modal" style="margin-top:60px">${chEl('kolobok')}<h2>Пора отдохнуть</h2><p>Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых. Давай сделаем зарядку «Котик проснулся»: потянись, покрути плечиками и посмотри в окно.</p><div class="row"><button class="big-btn hold" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff"><span class="fillbar"></span>Взрослый: ещё +${addMin} мин (держать 3 с)</button></div></div></div></div>`);
@@ -1049,7 +1059,7 @@ function lesson(sid, idx, opts = {}) {
       ? `Тренировка · ${tierLbl}`
       : `${mode === 'autogen' ? 'Авто-занятие' : 'Занятие'} ${idx + 1} из ${listLen} · ${tierLbl}`;
 
-  curPitch = PITCH[s.guide] || PITCH.kolobok;
+  setHero(s.guide);
   const icColor = s.id === 'puzzle' ? 'var(--puzzle-d)' : s.color;
   const el = h(`<div class="screen lesson" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>${L.t}<small>${subtitle}</small></h1><div class="dots" id="dots"></div></div>
    <div class="stage" id="stage"></div>
@@ -2061,7 +2071,7 @@ RUN.compose = (stage, L, api) => {
 function parents() {
   const p = curProfile();
   if (!p) return go(profileEditorScreen, { firstRun: true });
-  curPitch = PITCH.kolobok;
+  setHero('kolobok');
   const secs = activeSections();
   const totalLessons = SECTIONS.reduce((sum, s) => sum + LESSONS[s.id].length, 0);
   const per = secs.map(s => `<div><b>${doneCount(s.id, 'autogen', p)}/${TRAIL_LEN}</b>${s.name.split(' ')[0]}</div>`).join('');
@@ -2204,7 +2214,7 @@ function parents() {
   const renderVoices = () => {
     vcard.style.display = '';
     const builtIn = (window.KBVoices ? KBVoices.VOICES : []);
-    const activePack = settings.voicePack || 'xenia';
+    const activePack = settings.voicePack || 'cast';
     let html = '';
 
     if (builtIn.length) {
@@ -2384,7 +2394,7 @@ if (window.KBMusic) {
 }
 applyVoiceVolume();
 if (window.KBVoices && settings.voice && settings.voicePack !== 'tts') {
-  KBVoices.warmup(settings.voicePack || 'xenia');
+  KBVoices.warmup(settings.voicePack || 'cast');
 }
 if (window.AndroidApp && window.AndroidApp.setVoice && settings.voiceName) { try { window.AndroidApp.setVoice(settings.voiceName); } catch (e) {} }
 if (!window.AndroidApp && location.protocol === 'https:') {
