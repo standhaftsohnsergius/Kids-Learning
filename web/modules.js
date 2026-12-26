@@ -413,6 +413,7 @@
     let countVal = 3;
     let countTimer = null;
     let launchResizeFn = null;
+    let wsRo = null;
 
     const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
     const smoothstep = (a, b, x) => {
@@ -489,6 +490,7 @@
       if (countHideTimer) { clearTimeout(countHideTimer); countHideTimer = null; }
       if (rAudio) { rAudio.stop(); rAudio = null; }
       if (launchResizeFn) { global.removeEventListener('resize', launchResizeFn); launchResizeFn = null; }
+      if (wsRo) { wsRo.disconnect(); wsRo = null; }
     }
 
     function drawRocket(ctx, cx, cy, scale, t, flying, thrust) {
@@ -839,6 +841,7 @@
     }
 
     function renderLaunchView() {
+      body.classList.remove('shop-fit');
       const fuel = Math.max(0, Number(p.rocket.fuel) || 0);
       const preview = altForFuel(fuel);
       const pct = Math.min(100, Math.round((fuel / 52) * 100));
@@ -1555,52 +1558,90 @@
 
     function renderShopView() {
       stopAnim();
+      body.classList.add('shop-fit');
       const maxAlt = p.rocket.maxAltM || 0;
+      const totalCnt = ROCKET_BODIES.length + ROCKET_WINGS.length + ROCKET_TRAILS.length;
+      const unlockedCnt =
+        ROCKET_BODIES.filter(b => maxAlt >= b.minAlt).length +
+        ROCKET_WINGS.filter(w => maxAlt >= w.minAlt).length +
+        ROCKET_TRAILS.filter(tr => maxAlt >= tr.minAlt).length;
+
+      const wingEmoji = { classic: '🚀', delta: '🔺', star: '⭐' };
       const bodyCards = ROCKET_BODIES.map(b => {
         const locked = maxAlt < b.minAlt;
         const on = p.rocket.body === b.id;
-        return `<button type="button" class="ws-item ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-body="${b.id}" ${locked ? 'disabled' : ''}>
+        return `<button type="button" class="ws-chip ws-body ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-body="${b.id}" ${locked ? 'disabled' : ''}>
           <span class="ws-dot" style="background:${b.main};border-color:${b.dark}"></span>
-          <b>${b.name}</b><small>${locked ? 'с ' + fmtAlt(b.minAlt) : on ? 'выбрано' : 'открыто'}</small>
+          <b>${b.name}</b>${locked ? `<small>🔒 ${fmtAlt(b.minAlt)}</small>` : ''}
         </button>`;
       }).join('');
       const wingCards = ROCKET_WINGS.map(w => {
         const locked = maxAlt < w.minAlt;
         const on = p.rocket.wings === w.id;
-        return `<button type="button" class="ws-item ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-wing="${w.id}" ${locked ? 'disabled' : ''}>
-          <b>${w.name}</b><small>${locked ? 'с ' + fmtAlt(w.minAlt) : on ? 'выбрано' : 'открыто'}</small>
+        return `<button type="button" class="ws-chip ws-wing ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-wing="${w.id}" ${locked ? 'disabled' : ''}>
+          <span class="ws-em">${wingEmoji[w.id] || '🚀'}</span>
+          <b>${w.name}</b>${locked ? `<small>🔒 ${fmtAlt(w.minAlt)}</small>` : ''}
         </button>`;
       }).join('');
       const trailCards = ROCKET_TRAILS.map(tr => {
         const locked = maxAlt < tr.minAlt;
         const on = p.rocket.trail === tr.id;
-        return `<button type="button" class="ws-item ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-trail="${tr.id}" ${locked ? 'disabled' : ''}>
-          <span style="font-size:22px">${tr.emoji}</span>
-          <b>${tr.name}</b><small>${locked ? 'с ' + fmtAlt(tr.minAlt) : on ? 'выбрано' : 'открыто'}</small>
+        const label = tr.id === 'stars' ? 'Звёзды' : tr.name;
+        return `<button type="button" class="ws-chip ws-trail ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-trail="${tr.id}" ${locked ? 'disabled' : ''}>
+          <span class="ws-em">${tr.emoji}</span>
+          <b>${label}</b>${locked ? `<small>🔒 ${fmtAlt(tr.minAlt)}</small>` : ''}
         </button>`;
       }).join('');
 
       body.innerHTML = `
-        <div class="p-card"><h3>Цвет корпуса</h3><div class="workshop-grid">${bodyCards}</div></div>
-        <div class="p-card"><h3>Форма крыльев</h3><div class="workshop-grid">${wingCards}</div></div>
-        <div class="p-card"><h3>Звёздный след</h3><div class="workshop-grid">${trailCards}</div></div>
-        <div class="p-card" style="text-align:center"><canvas id="wsPrev" class="ws-prev-cv" style="width:180px;height:200px;border-radius:18px"></canvas></div>
+        <div class="ws-layout">
+          <div class="ws-stage">
+            <div class="ws-badge">🏆 ${fmtAlt(maxAlt)} · 🔓 ${unlockedCnt}/${totalCnt}</div>
+            <canvas id="wsPrev" class="ws-prev-cv"></canvas>
+          </div>
+          <div class="ws-panel">
+            <div class="ws-sec"><div class="ws-sec-t">Цвет корпуса</div><div class="ws-row ws-row-5">${bodyCards}</div></div>
+            <div class="ws-sec"><div class="ws-sec-t">Форма крыльев</div><div class="ws-row ws-row-3">${wingCards}</div></div>
+            <div class="ws-sec"><div class="ws-sec-t">Звёздный след</div><div class="ws-row ws-row-3">${trailCards}</div></div>
+          </div>
+        </div>
       `;
+
+      const stageEl = body.querySelector('.ws-stage');
       const pcv = body.querySelector('#wsPrev');
       const pctx = pcv.getContext('2d');
-      const dpr = Math.min(2, global.devicePixelRatio || 1);
-      const PW = 180, PH = 200;
-      pcv.width = PW * dpr; pcv.height = PH * dpr;
-      pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      let PW = 220, PH = 200;
+      let boostUntil = 0;
+
+      function fitPrev() {
+        if (!stageEl.isConnected) return;
+        const r = stageEl.getBoundingClientRect();
+        if (r.width < 20 || r.height < 20) return;
+        const dpr = Math.min(2, global.devicePixelRatio || 1);
+        PW = r.width;
+        PH = r.height;
+        pcv.width = Math.round(PW * dpr);
+        pcv.height = Math.round(PH * dpr);
+        pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      fitPrev();
+      launchResizeFn = fitPrev;
+      global.addEventListener('resize', launchResizeFn);
+      if (typeof ResizeObserver === 'function') {
+        wsRo = new ResizeObserver(fitPrev);
+        wsRo.observe(stageEl);
+      }
+
       const t0 = performance.now();
       function paintPrev(now) {
         if (!pcv.isConnected || tab !== 'shop') return;
-        const t = ((now || performance.now()) - t0) / 1000;
+        const curNow = now || performance.now();
+        const t = (curNow - t0) / 1000;
         const bg = pctx.createLinearGradient(0, 0, 0, PH);
         bg.addColorStop(0, '#070B22'); bg.addColorStop(1, '#1A1344');
         pctx.fillStyle = bg;
         pctx.fillRect(0, 0, PW, PH);
-        for (let i = 0; i < 24; i++) {
+        for (let i = 0; i < 28; i++) {
           const s = starsBg[i];
           const tw = 0.45 + 0.55 * Math.sin(t * 3 + s.tw);
           pctx.globalAlpha = tw;
@@ -1609,23 +1650,37 @@
           pctx.beginPath(); pctx.arc(s.x * PW, sy, s.r, 0, 6.28); pctx.fill();
         }
         pctx.globalAlpha = 1;
+        const rScale = Math.min(1.25, Math.max(0.58, Math.min(PW / 155, PH / 185)));
+        const thrust = curNow < boostUntil ? 1.15 : 0.8;
         pctx.save();
-        pctx.translate(PW / 2, 86 + Math.sin(t * 2.8) * 4);
+        pctx.translate(PW / 2, PH * 0.44 + Math.sin(t * 2.8) * 3.5);
         pctx.rotate(Math.sin(t * 1.9) * 0.03);
-        drawRocket(pctx, 0, 0, 0.88, t, true, 0.8);
+        drawRocket(pctx, 0, 0, rScale, t, true, thrust);
         pctx.restore();
         rafId = requestAnimationFrame(paintPrev);
       }
       rafId = requestAnimationFrame(paintPrev);
 
       body.querySelectorAll('[data-body]').forEach(btn => btn.onclick = () => {
-        p.rocket.body = btn.dataset.body; C.saveProfiles(); C.sfx.tap(); renderShopView();
+        if (btn.disabled) return;
+        p.rocket.body = btn.dataset.body;
+        body.querySelectorAll('[data-body]').forEach(x => x.classList.toggle('on', x === btn));
+        boostUntil = performance.now() + 450;
+        C.saveProfiles(); C.sfx.tap();
       });
       body.querySelectorAll('[data-wing]').forEach(btn => btn.onclick = () => {
-        p.rocket.wings = btn.dataset.wing; C.saveProfiles(); C.sfx.tap(); renderShopView();
+        if (btn.disabled) return;
+        p.rocket.wings = btn.dataset.wing;
+        body.querySelectorAll('[data-wing]').forEach(x => x.classList.toggle('on', x === btn));
+        boostUntil = performance.now() + 450;
+        C.saveProfiles(); C.sfx.tap();
       });
       body.querySelectorAll('[data-trail]').forEach(btn => btn.onclick = () => {
-        p.rocket.trail = btn.dataset.trail; C.saveProfiles(); C.sfx.tap(); renderShopView();
+        if (btn.disabled) return;
+        p.rocket.trail = btn.dataset.trail;
+        body.querySelectorAll('[data-trail]').forEach(x => x.classList.toggle('on', x === btn));
+        boostUntil = performance.now() + 450;
+        C.saveProfiles(); C.sfx.tap();
       });
     }
 
