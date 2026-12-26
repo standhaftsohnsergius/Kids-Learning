@@ -489,40 +489,46 @@
       prompt: 'Нарисуй солнышку яркие лучики!',
       defaultColor: '#FFB800',
       drawScene(c, W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, cy = H * 0.46;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.48;
+        const rCore = S * 0.175;
+        const rx = Math.min(W * 0.45, H * 0.56);
+        const ry = Math.min(H * 0.37, W * 0.56);
         c.fillStyle = '#F0F7FF'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#FFFFFF'; c.strokeStyle = '#CBD5E1'; c.lineWidth = Math.max(3, S * 0.006);
-        const cl = pCloud(cx - S * 0.30, cy - S * 0.30, S / 560);
+        const cl = pCloud(W * 0.18, H * 0.13, S / 560);
         c.fill(cl); c.stroke(cl);
         c.fillStyle = '#86EFAC';
-        c.beginPath(); c.ellipse(cx, H + S * 0.14, W * 0.82, S * 0.24, 0, 0, 7); c.fill();
+        c.beginPath(); c.ellipse(cx, H + S * 0.10, W * 0.85, S * 0.18, 0, 0, 7); c.fill();
         c.save();
-        c.strokeStyle = 'rgba(245,158,11,0.42)'; c.lineWidth = Math.max(5, S * 0.012);
-        c.setLineDash([S * 0.022, S * 0.028]); c.lineCap = 'round';
-        for (let i = 0; i < 8; i++) {
-          const a = i * Math.PI / 4;
+        c.strokeStyle = 'rgba(245,158,11,0.48)'; c.lineWidth = Math.max(6, S * 0.015);
+        c.setLineDash([S * 0.024, S * 0.028]); c.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3;
           c.beginPath();
-          c.moveTo(cx + Math.cos(a) * S * 0.21, cy + Math.sin(a) * S * 0.21);
-          c.lineTo(cx + Math.cos(a) * S * 0.42, cy + Math.sin(a) * S * 0.42);
+          c.moveTo(cx + Math.cos(a) * (rCore * 1.18), cy + Math.sin(a) * (rCore * 1.18));
+          c.lineTo(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry);
           c.stroke();
         }
         c.restore();
-        const sun = pCircle(cx, cy, S * 0.17);
-        c.fillStyle = '#FDE047'; c.fill(sun); strokePath(c, sun, Math.max(4, S * 0.01), '#CA8A04');
+        const sun = pCircle(cx, cy, rCore);
+        c.fillStyle = '#FDE047'; c.fill(sun); strokePath(c, sun, Math.max(4.5, S * 0.011), '#CA8A04');
         drawCuteFace(c, cx, cy, S / 420, false);
       },
       getTargets(W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, cy = H * 0.46;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.48;
+        const rCore = S * 0.175;
+        const rx = Math.min(W * 0.45, H * 0.56);
+        const ry = Math.min(H * 0.37, W * 0.56);
         const targets = [];
-        for (let i = 0; i < 8; i++) {
-          const a = i * Math.PI / 4;
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3;
           targets.push({
             kind: 'seg',
-            x1: cx + Math.cos(a) * S * 0.21, y1: cy + Math.sin(a) * S * 0.21,
-            x2: cx + Math.cos(a) * S * 0.42, y2: cy + Math.sin(a) * S * 0.42
+            x1: cx + Math.cos(a) * (rCore * 1.18), y1: cy + Math.sin(a) * (rCore * 1.18),
+            x2: cx + Math.cos(a) * rx, y2: cy + Math.sin(a) * ry
           });
         }
-        return { targets, minNeed: 5, fullNeed: 7, S };
+        return { targets, minNeed: 4, fullNeed: 6, S };
       }
     },
     {
@@ -532,31 +538,31 @@
       prompt: 'Нарисуй тучке капельки дождика!',
       defaultColor: '#2596FF',
       drawScene(c, W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, topY = H * 0.22;
+        const S = Math.min(W, H), span = Math.min(W * 0.96, H * 1.12), cx = W / 2, topY = H * 0.18;
         c.fillStyle = '#EFF6FF'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC';
-        c.beginPath(); c.ellipse(cx, H + S * 0.12, W * 0.84, S * 0.22, 0, 0, 7); c.fill();
+        c.beginPath(); c.ellipse(cx, H + S * 0.09, W * 0.85, S * 0.16, 0, 0, 7); c.fill();
         c.save();
-        c.strokeStyle = 'rgba(37,150,255,0.34)'; c.lineWidth = Math.max(5, S * 0.011);
-        c.setLineDash([S * 0.022, S * 0.032]); c.lineCap = 'round';
-        [-0.30, -0.15, 0, 0.15, 0.30].forEach(dx => {
-          const x = cx + dx * S;
+        c.strokeStyle = 'rgba(37,150,255,0.40)'; c.lineWidth = Math.max(6, S * 0.015);
+        c.setLineDash([S * 0.024, S * 0.032]); c.lineCap = 'round';
+        [-0.33, -0.11, 0.11, 0.33].forEach(dx => {
+          const x = cx + dx * span;
           c.beginPath();
-          c.moveTo(x, H * 0.36);
-          c.lineTo(x - S * 0.05, H * 0.83);
+          c.moveTo(x, H * 0.34);
+          c.lineTo(x - span * 0.04, H * 0.89);
           c.stroke();
         });
         c.restore();
-        const cl = pCloud(cx, topY, S / 220);
-        c.fillStyle = '#CBD5E1'; c.fill(cl); strokePath(c, cl, Math.max(4, S * 0.01), '#475569');
-        drawCuteFace(c, cx, topY + S * 0.01, S / 440, true);
+        const cl = pCloud(cx, topY, Math.min(W * 0.9, H * 1.1) / 195);
+        c.fillStyle = '#CBD5E1'; c.fill(cl); strokePath(c, cl, Math.max(4.5, S * 0.011), '#475569');
+        drawCuteFace(c, cx, topY + S * 0.01, S / 420, true);
       },
       getTargets(W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2;
-        const targets = [-0.30, -0.15, 0, 0.15, 0.30].map(dx => ({
+        const S = Math.min(W, H), span = Math.min(W * 0.96, H * 1.12), cx = W / 2;
+        const targets = [-0.33, -0.11, 0.11, 0.33].map(dx => ({
           kind: 'seg',
-          x1: cx + dx * S, y1: H * 0.36,
-          x2: cx + dx * S - S * 0.05, y2: H * 0.83
+          x1: cx + dx * span, y1: H * 0.34,
+          x2: cx + dx * span - span * 0.04, y2: H * 0.89
         }));
         return { targets, minNeed: 3, fullNeed: 4, S };
       }
@@ -568,54 +574,58 @@
       prompt: 'Нарисуй ёжику иголки на спинке!',
       defaultColor: '#8B5A2B',
       drawScene(c, W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, hy = H * 0.65;
+        const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.74;
+        const needleRx = Math.min(W * 0.45, H * 0.62);
+        const needleRy = Math.min(H * 0.56, W * 0.72);
         c.fillStyle = '#F7FEE7'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC'; c.fillRect(0, hy + S * 0.08, W, H);
-        // Длинные пунктирные подсказки иголок вверх в просторное небо
+        // 5 длинных, широко расставленных иголок
         c.save();
-        c.strokeStyle = 'rgba(139,90,43,0.34)'; c.lineWidth = Math.max(5, S * 0.012);
-        c.setLineDash([S * 0.020, S * 0.026]); c.lineCap = 'round';
-        for (let i = 0; i < 7; i++) {
-          const a = Math.PI * 1.06 + i * 0.25;
+        c.strokeStyle = 'rgba(139,90,43,0.42)'; c.lineWidth = Math.max(6, S * 0.016);
+        c.setLineDash([S * 0.022, S * 0.026]); c.lineCap = 'round';
+        for (let i = 0; i < 5; i++) {
+          const a = Math.PI * 1.12 + i * 0.34;
           c.beginPath();
-          c.moveTo(cx - S * 0.04 + Math.cos(a) * S * 0.26, hy - S * 0.04 + Math.sin(a) * S * 0.20);
-          c.lineTo(cx - S * 0.04 + Math.cos(a) * S * 0.45, hy - S * 0.04 + Math.sin(a) * S * 0.43);
+          c.moveTo(cx - S * 0.04 + Math.cos(a) * S * 0.25, hy - S * 0.04 + Math.sin(a) * S * 0.20);
+          c.lineTo(cx - S * 0.04 + Math.cos(a) * needleRx, hy - S * 0.04 + Math.sin(a) * needleRy);
           c.stroke();
         }
         c.restore();
         // лапки
         c.fillStyle = '#A16207';
-        c.beginPath(); c.ellipse(cx - S * 0.20, hy + S * 0.09, S * 0.065, S * 0.036, 0, 0, 7); c.fill();
-        c.beginPath(); c.ellipse(cx + S * 0.14, hy + S * 0.09, S * 0.065, S * 0.036, 0, 0, 7); c.fill();
+        c.beginPath(); c.ellipse(cx - S * 0.20, hy + S * 0.09, S * 0.068, S * 0.038, 0, 0, 7); c.fill();
+        c.beginPath(); c.ellipse(cx + S * 0.14, hy + S * 0.09, S * 0.068, S * 0.038, 0, 0, 7); c.fill();
         // спинка
         const body = P();
         body.moveTo(cx - S * 0.34, hy + S * 0.06);
-        body.quadraticCurveTo(cx - S * 0.33, hy - S * 0.29, cx + S * 0.04, hy - S * 0.27);
-        body.quadraticCurveTo(cx + S * 0.28, hy - S * 0.24, cx + S * 0.40, hy - S * 0.01);
+        body.quadraticCurveTo(cx - S * 0.33, hy - S * 0.28, cx + S * 0.04, hy - S * 0.26);
+        body.quadraticCurveTo(cx + S * 0.28, hy - S * 0.23, cx + S * 0.40, hy - S * 0.01);
         body.lineTo(cx + S * 0.20, hy + S * 0.07);
         body.closePath();
-        c.fillStyle = '#FDE68A'; c.fill(body); strokePath(c, body, Math.max(4, S * 0.01), '#78350F');
+        c.fillStyle = '#FDE68A'; c.fill(body); strokePath(c, body, Math.max(4.5, S * 0.011), '#78350F');
         // носик, глазик, улыбка
         c.fillStyle = '#1E293B';
-        c.beginPath(); c.arc(cx + S * 0.405, hy - S * 0.015, S * 0.032, 0, 7); c.fill();
-        c.beginPath(); c.arc(cx + S * 0.22, hy - S * 0.095, S * 0.022, 0, 7); c.fill();
+        c.beginPath(); c.arc(cx + S * 0.405, hy - S * 0.015, S * 0.034, 0, 7); c.fill();
+        c.beginPath(); c.arc(cx + S * 0.22, hy - S * 0.095, S * 0.023, 0, 7); c.fill();
         c.fillStyle = '#fff';
-        c.beginPath(); c.arc(cx + S * 0.228, hy - S * 0.103, S * 0.008, 0, 7); c.fill();
-        c.strokeStyle = '#78350F'; c.lineWidth = Math.max(3.5, S * 0.009); c.lineCap = 'round';
+        c.beginPath(); c.arc(cx + S * 0.228, hy - S * 0.103, S * 0.0085, 0, 7); c.fill();
+        c.strokeStyle = '#78350F'; c.lineWidth = Math.max(3.5, S * 0.01); c.lineCap = 'round';
         c.beginPath(); c.arc(cx + S * 0.26, hy - S * 0.035, S * 0.040, Math.PI * 0.2, Math.PI * 0.8); c.stroke();
       },
       getTargets(W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, hy = H * 0.65;
+        const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.74;
+        const needleRx = Math.min(W * 0.45, H * 0.62);
+        const needleRy = Math.min(H * 0.56, W * 0.72);
         const targets = [];
-        for (let i = 0; i < 7; i++) {
-          const a = Math.PI * 1.06 + i * 0.25;
+        for (let i = 0; i < 5; i++) {
+          const a = Math.PI * 1.12 + i * 0.34;
           targets.push({
             kind: 'seg',
-            x1: cx - S * 0.04 + Math.cos(a) * S * 0.26, y1: hy - S * 0.04 + Math.sin(a) * S * 0.20,
-            x2: cx - S * 0.04 + Math.cos(a) * S * 0.45, y2: hy - S * 0.04 + Math.sin(a) * S * 0.43
+            x1: cx - S * 0.04 + Math.cos(a) * S * 0.25, y1: hy - S * 0.04 + Math.sin(a) * S * 0.20,
+            x2: cx - S * 0.04 + Math.cos(a) * needleRx, y2: hy - S * 0.04 + Math.sin(a) * needleRy
           });
         }
-        return { targets, minNeed: 4, fullNeed: 6, S };
+        return { targets, minNeed: 4, fullNeed: 5, S };
       }
     },
     {
@@ -625,35 +635,53 @@
       prompt: 'Нарисуй домику окошко и дымок из трубы!',
       defaultColor: '#FF4D5E',
       drawScene(c, W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, baseY = H * 0.84;
-        c.fillStyle = '#F0F9FF'; c.fillRect(0, 0, W, H);
-        c.fillStyle = '#86EFAC'; c.fillRect(0, baseY - S * 0.04, W, H);
-        const wW = S * 0.68, wH = S * 0.38;
+        const S = Math.min(W, H), cx = W / 2, baseY = H * 0.91;
+        const wW = Math.min(W * 0.86, H * 0.92);
+        const wH = Math.min(H * 0.34, W * 0.56);
         const wX = cx - wW / 2, wY = baseY - wH;
-        const chim = pRoundRect(cx + S * 0.14, wY - S * 0.31, S * 0.12, S * 0.22, S * 0.015);
+        const roofH = Math.min(H * 0.22, wW * 0.40);
+        const chimW = wW * 0.17, chimX = cx + wW * 0.18, chimTop = wY - roofH * 0.96;
+        const r1 = Math.min(W * 0.122, H * 0.082);
+        const r2 = Math.min(W * 0.135, H * 0.092);
+        const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.25;
+        const s2x = Math.min(W - r2 * 1.16, s1x + r1 * 0.75), s2y = Math.max(r2 * 1.35, s1y - r1 - r2 - S * 0.04);
+        const winX = cx + wW * 0.02, winY = wY + wH * 0.20, winW = wW * 0.38, winH = wH * 0.58;
+
+        c.fillStyle = '#F0F9FF'; c.fillRect(0, 0, W, H);
+        c.fillStyle = '#86EFAC'; c.fillRect(0, baseY - wH * 0.10, W, H);
+        const chim = pRoundRect(chimX, chimTop, chimW, roofH * 0.78, S * 0.015);
         c.fillStyle = '#F87171'; c.fill(chim); strokePath(c, chim, Math.max(4, S * 0.01), '#991B1B');
-        const wall = pRoundRect(wX, wY, wW, wH, S * 0.022);
+        const wall = pRoundRect(wX, wY, wW, wH, S * 0.024);
         c.fillStyle = '#FEF3C7'; c.fill(wall); strokePath(c, wall, Math.max(4, S * 0.01), '#92400E');
-        const roof = pPoly([[wX - S * 0.07, wY + S * 0.02], [cx, wY - S * 0.32], [wX + wW + S * 0.07, wY + S * 0.02]]);
+        const roof = pPoly([[wX - wW * 0.07, wY + wH * 0.04], [cx, wY - roofH], [wX + wW * 1.07, wY + wH * 0.04]]);
         c.fillStyle = '#FB7185'; c.fill(roof); strokePath(c, roof, Math.max(4, S * 0.01), '#9F1239');
-        const door = pRoundRect(wX + S * 0.07, baseY - S * 0.25, S * 0.16, S * 0.25, S * 0.028);
+        const door = pRoundRect(wX + wW * 0.10, baseY - wH * 0.68, wW * 0.25, wH * 0.68, S * 0.028);
         c.fillStyle = '#D97706'; c.fill(door); strokePath(c, door, Math.max(4, S * 0.01), '#78350F');
-        // Крупное окошко и просторные кольца дымка
+        // Огромное окошко и два гигантских облачка дымка
         c.save();
-        c.strokeStyle = 'rgba(100,116,139,0.5)'; c.lineWidth = Math.max(4, S * 0.01);
-        c.setLineDash([S * 0.020, S * 0.020]);
-        c.strokeRect(cx + S * 0.03, wY + S * 0.09, S * 0.23, S * 0.20);
-        c.beginPath(); c.arc(cx + S * 0.21, wY - S * 0.40, S * 0.055, 0, 7); c.stroke();
-        c.beginPath(); c.arc(cx + S * 0.29, wY - S * 0.50, S * 0.068, 0, 7); c.stroke();
+        c.strokeStyle = 'rgba(71,85,105,0.55)'; c.lineWidth = Math.max(5, S * 0.013);
+        c.setLineDash([S * 0.022, S * 0.020]);
+        c.strokeRect(winX, winY, winW, winH);
+        c.beginPath(); c.arc(s1x, s1y, r1, 0, 7); c.stroke();
+        c.beginPath(); c.arc(s2x, s2y, r2, 0, 7); c.stroke();
         c.restore();
       },
       getTargets(W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, baseY = H * 0.84;
-        const wH = S * 0.38, wY = baseY - wH;
+        const S = Math.min(W, H), cx = W / 2, baseY = H * 0.91;
+        const wW = Math.min(W * 0.86, H * 0.92);
+        const wH = Math.min(H * 0.34, W * 0.56);
+        const wY = baseY - wH;
+        const roofH = Math.min(H * 0.22, wW * 0.40);
+        const chimW = wW * 0.17, chimX = cx + wW * 0.18, chimTop = wY - roofH * 0.96;
+        const r1 = Math.min(W * 0.122, H * 0.082);
+        const r2 = Math.min(W * 0.135, H * 0.092);
+        const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.25;
+        const s2x = Math.min(W - r2 * 1.16, s1x + r1 * 0.75), s2y = Math.max(r2 * 1.35, s1y - r1 - r2 - S * 0.04);
+        const winX = cx + wW * 0.02, winY = wY + wH * 0.20, winW = wW * 0.38, winH = wH * 0.58;
         const targets = [
-          { kind: 'rect', x: cx + S * 0.03, y: wY + S * 0.09, w: S * 0.23, h: S * 0.20 },
-          { kind: 'circle', x: cx + S * 0.21, y: wY - S * 0.40, r: S * 0.055 },
-          { kind: 'circle', x: cx + S * 0.29, y: wY - S * 0.50, r: S * 0.068 }
+          { kind: 'rect', x: winX, y: winY, w: winW, h: winH },
+          { kind: 'circle', x: s1x, y: s1y, r: r1 },
+          { kind: 'circle', x: s2x, y: s2y, r: r2 }
         ];
         return { targets, minNeed: 2, fullNeed: 3, S };
       }
@@ -665,42 +693,49 @@
       prompt: 'Нарисуй цветочку красивые лепестки!',
       defaultColor: '#FF4D5E',
       drawScene(c, W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, cy = H * 0.43;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.42;
+        const r = Math.min(W * 0.16, H * 0.115);
+        const orbit = r * 1.98;
+        const coreR = r * 0.85;
         c.fillStyle = '#F0FDF4'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC';
-        c.beginPath(); c.ellipse(cx, H + S * 0.12, W * 0.82, S * 0.22, 0, 0, 7); c.fill();
-        // стебель и листики
-        c.save(); c.strokeStyle = '#16A34A'; c.lineWidth = Math.max(12, S * 0.035); c.lineCap = 'round';
-        c.beginPath(); c.moveTo(cx, cy + S * 0.12); c.lineTo(cx, H * 0.90); c.stroke(); c.restore();
-        const lf1 = pEllipse(cx - S * 0.15, cy + S * 0.51, S * 0.13, S * 0.06, -0.45);
-        const lf2 = pEllipse(cx + S * 0.15, cy + S * 0.56, S * 0.13, S * 0.06, 0.45);
-        c.fillStyle = '#22C55E'; c.fill(lf1); strokePath(c, lf1, Math.max(3.5, S * 0.008), '#15803D');
-        c.fill(lf2); strokePath(c, lf2, Math.max(3.5, S * 0.008), '#15803D');
-        // ОГРОМНЫЕ лепестки-подсказки под детский пальчик
+        c.beginPath(); c.ellipse(cx, H + S * 0.09, W * 0.84, S * 0.16, 0, 0, 7); c.fill();
+        // стебель и листики ниже лепестков
+        const leafY = Math.min(H * 0.86, cy + orbit + r * 1.48);
+        const stemEnd = Math.min(H * 0.94, leafY + r * 0.95);
+        c.save(); c.strokeStyle = '#16A34A'; c.lineWidth = Math.max(12, S * 0.036); c.lineCap = 'round';
+        c.beginPath(); c.moveTo(cx, cy + coreR * 0.85); c.lineTo(cx, stemEnd); c.stroke(); c.restore();
+        const lf1 = pEllipse(cx - r * 1.15, leafY, r * 0.92, r * 0.42, -0.35);
+        const lf2 = pEllipse(cx + r * 1.15, leafY + r * 0.22, r * 0.92, r * 0.42, 0.35);
+        c.fillStyle = '#22C55E'; c.fill(lf1); strokePath(c, lf1, Math.max(3.5, S * 0.009), '#15803D');
+        c.fill(lf2); strokePath(c, lf2, Math.max(3.5, S * 0.009), '#15803D');
+        // 5 ГИГАНТСКИХ лепестков-подсказок под детский пальчик
         c.save();
-        c.strokeStyle = 'rgba(236,72,153,0.42)'; c.lineWidth = Math.max(4.5, S * 0.011);
-        c.setLineDash([S * 0.022, S * 0.024]);
-        for (let i = 0; i < 6; i++) {
-          const a = i * Math.PI / 3;
+        c.strokeStyle = 'rgba(236,72,153,0.48)'; c.lineWidth = Math.max(5.5, S * 0.014);
+        c.setLineDash([S * 0.024, S * 0.022]);
+        for (let i = 0; i < 5; i++) {
+          const a = -Math.PI / 2 + i * (Math.PI * 2 / 5);
           c.beginPath();
-          c.arc(cx + Math.cos(a) * S * 0.30, cy + Math.sin(a) * S * 0.30, S * 0.135, 0, 7);
+          c.arc(cx + Math.cos(a) * orbit, cy + Math.sin(a) * orbit, r, 0, 7);
           c.stroke();
         }
         c.restore();
-        const core = pCircle(cx, cy, S * 0.135);
-        c.fillStyle = '#FDE047'; c.fill(core); strokePath(c, core, Math.max(4, S * 0.01), '#CA8A04');
-        drawCuteFace(c, cx, cy, S / 560, false);
+        const core = pCircle(cx, cy, coreR);
+        c.fillStyle = '#FDE047'; c.fill(core); strokePath(c, core, Math.max(4, S * 0.011), '#CA8A04');
+        drawCuteFace(c, cx, cy, coreR / 72, false);
       },
       getTargets(W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, cy = H * 0.43;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.42;
+        const r = Math.min(W * 0.16, H * 0.115);
+        const orbit = r * 1.98;
         const targets = [];
-        for (let i = 0; i < 6; i++) {
-          const a = i * Math.PI / 3;
+        for (let i = 0; i < 5; i++) {
+          const a = -Math.PI / 2 + i * (Math.PI * 2 / 5);
           targets.push({
             kind: 'circle',
-            x: cx + Math.cos(a) * S * 0.30,
-            y: cy + Math.sin(a) * S * 0.30,
-            r: S * 0.135
+            x: cx + Math.cos(a) * orbit,
+            y: cy + Math.sin(a) * orbit,
+            r
           });
         }
         return { targets, minNeed: 4, fullNeed: 5, S };
@@ -713,46 +748,52 @@
       prompt: 'Нарисуй на дереве вкусные яблочки!',
       defaultColor: '#FF4D5E',
       drawScene(c, W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, cy = H * 0.44;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.44;
+        const crownW = Math.min(W * 0.94, H * 1.15);
+        const crownH = Math.min(H * 0.62, W * 1.05);
+        const r = Math.min(crownW * 0.142, crownH * 0.128);
+        const grassY = Math.min(H * 0.88, cy + crownH * 0.62);
         c.fillStyle = '#EFF6FF'; c.fillRect(0, 0, W, H);
-        c.fillStyle = '#86EFAC'; c.fillRect(0, cy + S * 0.38, W, H);
-        const tr = pRoundRect(cx - S * 0.09, cy + S * 0.10, S * 0.18, S * 0.34, S * 0.025);
-        c.fillStyle = '#A16207'; c.fill(tr); strokePath(c, tr, Math.max(4, S * 0.01), '#713F12');
-        // Огромная пышная крона ~88% ширины (обводка под заливкой — без внутренних швов)
+        c.fillStyle = '#86EFAC'; c.fillRect(0, grassY, W, H);
+        const trW = crownW * 0.20;
+        const tr = pRoundRect(cx - trW / 2, cy + crownH * 0.22, trW, grassY - cy - crownH * 0.16, S * 0.025);
+        c.fillStyle = '#A16207'; c.fill(tr); strokePath(c, tr, Math.max(4, S * 0.011), '#713F12');
+        // Пышная крона (обводка под заливкой — без внутренних швов)
         const lobes = [
-          pCircle(cx, cy - S * 0.10, S * 0.28),
-          pCircle(cx - S * 0.22, cy + S * 0.02, S * 0.22),
-          pCircle(cx + S * 0.22, cy + S * 0.02, S * 0.22)
+          pCircle(cx, cy - crownH * 0.14, crownW * 0.36),
+          pCircle(cx - crownW * 0.24, cy + crownH * 0.08, crownW * 0.27),
+          pCircle(cx + crownW * 0.24, cy + crownH * 0.08, crownW * 0.27)
         ];
-        const outlineW = Math.max(9, S * 0.022);
+        const outlineW = Math.max(10, S * 0.025);
         lobes.forEach(lp => strokePath(c, lp, outlineW, '#15803D'));
         c.fillStyle = '#4ADE80';
         lobes.forEach(lp => c.fill(lp));
-        // 5 КРУПНЫХ неперекрывающихся мест под яблоки
+        // 4 ГИГАНТСКИХ неперекрывающихся места под яблоки (2×2 строго внутри кроны)
         c.save();
-        c.strokeStyle = 'rgba(239,68,68,0.52)'; c.lineWidth = Math.max(4.5, S * 0.011);
-        c.setLineDash([S * 0.018, S * 0.020]);
+        c.strokeStyle = 'rgba(239,68,68,0.56)'; c.lineWidth = Math.max(5.5, S * 0.014);
+        c.setLineDash([S * 0.022, S * 0.020]);
         [
-          [cx, cy - S * 0.22],
-          [cx - S * 0.25, cy - S * 0.02],
-          [cx + S * 0.25, cy - S * 0.02],
-          [cx - S * 0.11, cy + S * 0.12],
-          [cx + S * 0.12, cy + S * 0.12]
+          [cx - crownW * 0.18, cy - crownH * 0.19],
+          [cx + crownW * 0.18, cy - crownH * 0.19],
+          [cx - crownW * 0.25, cy + crownH * 0.10],
+          [cx + crownW * 0.25, cy + crownH * 0.10]
         ].forEach(([x, y]) => {
-          c.beginPath(); c.arc(x, y, S * 0.084, 0, 7); c.stroke();
+          c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
         });
         c.restore();
       },
       getTargets(W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, cy = H * 0.44;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.44;
+        const crownW = Math.min(W * 0.94, H * 1.15);
+        const crownH = Math.min(H * 0.62, W * 1.05);
+        const r = Math.min(crownW * 0.142, crownH * 0.128);
         const targets = [
-          [cx, cy - S * 0.22],
-          [cx - S * 0.25, cy - S * 0.02],
-          [cx + S * 0.25, cy - S * 0.02],
-          [cx - S * 0.11, cy + S * 0.12],
-          [cx + S * 0.12, cy + S * 0.12]
-        ].map(([x, y]) => ({ kind: 'circle', x, y, r: S * 0.084 }));
-        return { targets, minNeed: 4, fullNeed: 5, S };
+          [cx - crownW * 0.18, cy - crownH * 0.19],
+          [cx + crownW * 0.18, cy - crownH * 0.19],
+          [cx - crownW * 0.25, cy + crownH * 0.10],
+          [cx + crownW * 0.25, cy + crownH * 0.10]
+        ].map(([x, y]) => ({ kind: 'circle', x, y, r }));
+        return { targets, minNeed: 3, fullNeed: 4, S };
       }
     },
     {
@@ -762,20 +803,26 @@
       prompt: 'Нарисуй ракете яркий огонь и звёздочки в небе!',
       defaultColor: '#FF6B35',
       drawScene(c, W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, ry = H * 0.41;
+        const S = Math.min(W, H), cx = W / 2, ry = H * 0.40;
+        const rFlame = Math.min(W * 0.18, H * 0.125);
+        const rStar = Math.min(W * 0.15, H * 0.11);
+        const stLx = Math.max(rStar * 1.15, cx - Math.min(W * 0.34, H * 0.48));
+        const stLy = Math.max(rStar * 1.35, ry - H * 0.10);
+        const stRx = Math.min(W - rStar * 1.15, cx + Math.min(W * 0.34, H * 0.48));
+        const stRy = Math.max(rStar * 1.35, ry - H * 0.03);
+        const flY = Math.min(H - rFlame * 1.08, ry + S * 0.21 + rFlame * 0.95);
         c.fillStyle = '#1E1B4B'; c.fillRect(0, 0, W, H);
         c.save();
-        c.strokeStyle = 'rgba(251,191,36,0.44)'; c.lineWidth = Math.max(4.5, S * 0.011);
-        c.setLineDash([S * 0.020, S * 0.022]); c.lineCap = 'round';
+        c.strokeStyle = 'rgba(251,191,36,0.52)'; c.lineWidth = Math.max(5.5, S * 0.014);
+        c.setLineDash([S * 0.022, S * 0.022]); c.lineCap = 'round';
         c.beginPath();
-        c.moveTo(cx - S * 0.11, ry + S * 0.19);
-        c.quadraticCurveTo(cx, ry + S * 0.56, cx + S * 0.11, ry + S * 0.19);
+        c.arc(cx, flY, rFlame, 0, 7);
         c.stroke();
-        c.stroke(pStar(cx - S * 0.34, ry - S * 0.16, S * 0.09, S * 0.04));
-        c.stroke(pStar(cx + S * 0.35, ry - S * 0.08, S * 0.085, S * 0.038));
+        c.stroke(pStar(stLx, stLy, rStar, rStar * 0.46));
+        c.stroke(pStar(stRx, stRy, rStar, rStar * 0.46));
         c.restore();
-        const wl = pPoly([[cx - S * 0.13, ry - S * 0.02], [cx - S * 0.28, ry + S * 0.20], [cx - S * 0.11, ry + S * 0.17]]);
-        const wr = pPoly([[cx + S * 0.13, ry - S * 0.02], [cx + S * 0.28, ry + S * 0.20], [cx + S * 0.11, ry + S * 0.17]]);
+        const wl = pPoly([[cx - S * 0.13, ry - S * 0.01], [cx - S * 0.29, ry + S * 0.20], [cx - S * 0.11, ry + S * 0.17]]);
+        const wr = pPoly([[cx + S * 0.13, ry - S * 0.01], [cx + S * 0.29, ry + S * 0.20], [cx + S * 0.11, ry + S * 0.17]]);
         c.fillStyle = '#EF4444'; c.fill(wl); c.fill(wr);
         strokePath(c, wl, Math.max(3.5, S * 0.009), '#991B1B');
         strokePath(c, wr, Math.max(3.5, S * 0.009), '#991B1B');
@@ -784,16 +831,23 @@
         bd.quadraticCurveTo(cx - S * 0.16, ry - S * 0.18, cx, ry - S * 0.36);
         bd.quadraticCurveTo(cx + S * 0.16, ry - S * 0.18, cx + S * 0.13, ry + S * 0.19);
         bd.closePath();
-        c.fillStyle = '#F8FAFC'; c.fill(bd); strokePath(c, bd, Math.max(4, S * 0.01), '#334155');
+        c.fillStyle = '#F8FAFC'; c.fill(bd); strokePath(c, bd, Math.max(4, S * 0.011), '#334155');
         const wn = pCircle(cx, ry - S * 0.06, S * 0.085);
-        c.fillStyle = '#38BDF8'; c.fill(wn); strokePath(c, wn, Math.max(4, S * 0.01), '#1E3A8A');
+        c.fillStyle = '#38BDF8'; c.fill(wn); strokePath(c, wn, Math.max(4, S * 0.011), '#1E3A8A');
       },
       getTargets(W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, ry = H * 0.41;
+        const S = Math.min(W, H), cx = W / 2, ry = H * 0.40;
+        const rFlame = Math.min(W * 0.18, H * 0.125);
+        const rStar = Math.min(W * 0.15, H * 0.11);
+        const stLx = Math.max(rStar * 1.15, cx - Math.min(W * 0.34, H * 0.48));
+        const stLy = Math.max(rStar * 1.35, ry - H * 0.10);
+        const stRx = Math.min(W - rStar * 1.15, cx + Math.min(W * 0.34, H * 0.48));
+        const stRy = Math.max(rStar * 1.35, ry - H * 0.03);
+        const flY = Math.min(H - rFlame * 1.08, ry + S * 0.21 + rFlame * 0.95);
         const targets = [
-          { kind: 'circle', x: cx, y: ry + S * 0.30, r: S * 0.115 },
-          { kind: 'circle', x: cx - S * 0.34, y: ry - S * 0.16, r: S * 0.09 },
-          { kind: 'circle', x: cx + S * 0.35, y: ry - S * 0.08, r: S * 0.085 }
+          { kind: 'circle', x: cx, y: flY, r: rFlame },
+          { kind: 'circle', x: stLx, y: stLy, r: rStar },
+          { kind: 'circle', x: stRx, y: stRy, r: rStar }
         ];
         return { targets, minNeed: 2, fullNeed: 3, S };
       }
@@ -805,46 +859,58 @@
       prompt: 'Укрась крылышки бабочки весёлыми узорами!',
       defaultColor: '#9333EA',
       drawScene(c, W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, cy = H * 0.49;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.50;
+        const wingW = Math.min(W * 0.44, H * 0.48);
+        const wingH = Math.min(H * 0.33, W * 0.38);
+        const rTop = Math.min(wingW * 0.34, wingH * 0.35);
+        const rBot = Math.min(wingW * 0.29, wingH * 0.30);
+        const tx = wingW * 0.52, ty = wingH * 0.52;
+        const bx = wingW * 0.46, by = wingH * 0.56;
         c.fillStyle = '#FDF2F8'; c.fillRect(0, 0, W, H);
-        const wTL = pEllipse(cx - S * 0.24, cy - S * 0.16, S * 0.24, S * 0.18, -0.32);
-        const wTR = pEllipse(cx + S * 0.24, cy - S * 0.16, S * 0.24, S * 0.18, 0.32);
-        const wBL = pEllipse(cx - S * 0.21, cy + S * 0.16, S * 0.19, S * 0.15, 0.32);
-        const wBR = pEllipse(cx + S * 0.21, cy + S * 0.16, S * 0.19, S * 0.15, -0.32);
+        const wTL = pEllipse(cx - tx, cy - ty, wingW * 0.50, wingH * 0.52, -0.24);
+        const wTR = pEllipse(cx + tx, cy - ty, wingW * 0.50, wingH * 0.52, 0.24);
+        const wBL = pEllipse(cx - bx, cy + by, wingW * 0.44, wingH * 0.46, 0.24);
+        const wBR = pEllipse(cx + bx, cy + by, wingW * 0.44, wingH * 0.46, -0.24);
         [wTL, wTR, wBL, wBR].forEach(w => {
-          c.fillStyle = '#FFFFFF'; c.fill(w); strokePath(c, w, Math.max(4, S * 0.01), '#6B21A8');
+          c.fillStyle = '#FFFFFF'; c.fill(w); strokePath(c, w, Math.max(4.5, S * 0.011), '#6B21A8');
         });
         c.save();
-        c.strokeStyle = 'rgba(147,51,234,0.38)'; c.lineWidth = Math.max(4, S * 0.01);
-        c.setLineDash([S * 0.018, S * 0.020]);
+        c.strokeStyle = 'rgba(147,51,234,0.48)'; c.lineWidth = Math.max(5.5, S * 0.014);
+        c.setLineDash([S * 0.020, S * 0.020]);
         [
-          [cx - S * 0.28, cy - S * 0.19, S * 0.095],
-          [cx + S * 0.28, cy - S * 0.19, S * 0.095],
-          [cx - S * 0.23, cy + S * 0.17, S * 0.075],
-          [cx + S * 0.23, cy + S * 0.17, S * 0.075]
+          [cx - tx * 1.08, cy - ty, rTop],
+          [cx + tx * 1.08, cy - ty, rTop],
+          [cx - bx * 1.08, cy + by, rBot],
+          [cx + bx * 1.08, cy + by, rBot]
         ].forEach(([x, y, r]) => {
           c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
         });
         c.restore();
-        const body = pEllipse(cx, cy + S * 0.02, S * 0.06, S * 0.22, 0);
-        const head = pCircle(cx, cy - S * 0.24, S * 0.075);
+        const body = pEllipse(cx, cy + wingH * 0.06, S * 0.055, wingH * 0.68, 0);
+        const head = pCircle(cx, cy - wingH * 0.72, S * 0.072);
         c.fillStyle = '#FDE047'; c.fill(body); strokePath(c, body, Math.max(4, S * 0.01), '#854D0E');
         c.fill(head); strokePath(c, head, Math.max(4, S * 0.01), '#854D0E');
         c.save(); c.strokeStyle = '#854D0E'; c.lineWidth = Math.max(3.5, S * 0.009); c.lineCap = 'round';
-        c.beginPath(); c.moveTo(cx - S * 0.03, cy - S * 0.30); c.quadraticCurveTo(cx - S * 0.08, cy - S * 0.39, cx - S * 0.13, cy - S * 0.37); c.stroke();
-        c.beginPath(); c.moveTo(cx + S * 0.03, cy - S * 0.30); c.quadraticCurveTo(cx + S * 0.08, cy - S * 0.39, cx + S * 0.13, cy - S * 0.37); c.stroke();
+        c.beginPath(); c.moveTo(cx - S * 0.03, cy - wingH * 0.72 - S * 0.06); c.quadraticCurveTo(cx - S * 0.09, cy - wingH * 0.72 - S * 0.16, cx - S * 0.14, cy - wingH * 0.72 - S * 0.14); c.stroke();
+        c.beginPath(); c.moveTo(cx + S * 0.03, cy - wingH * 0.72 - S * 0.06); c.quadraticCurveTo(cx + S * 0.09, cy - wingH * 0.72 - S * 0.16, cx + S * 0.14, cy - wingH * 0.72 - S * 0.14); c.stroke();
         c.restore();
         c.fillStyle = '#1E293B';
-        c.beginPath(); c.arc(cx - S * 0.026, cy - S * 0.25, S * 0.012, 0, 7); c.fill();
-        c.beginPath(); c.arc(cx + S * 0.026, cy - S * 0.25, S * 0.012, 0, 7); c.fill();
+        c.beginPath(); c.arc(cx - S * 0.025, cy - wingH * 0.73, S * 0.012, 0, 7); c.fill();
+        c.beginPath(); c.arc(cx + S * 0.025, cy - wingH * 0.73, S * 0.012, 0, 7); c.fill();
       },
       getTargets(W, H) {
-        const S = Math.min(W, H * 0.88), cx = W / 2, cy = H * 0.49;
+        const S = Math.min(W, H), cx = W / 2, cy = H * 0.50;
+        const wingW = Math.min(W * 0.44, H * 0.48);
+        const wingH = Math.min(H * 0.33, W * 0.38);
+        const rTop = Math.min(wingW * 0.34, wingH * 0.35);
+        const rBot = Math.min(wingW * 0.29, wingH * 0.30);
+        const tx = wingW * 0.52, ty = wingH * 0.52;
+        const bx = wingW * 0.46, by = wingH * 0.56;
         const targets = [
-          { kind: 'circle', x: cx - S * 0.28, y: cy - S * 0.19, r: S * 0.095 },
-          { kind: 'circle', x: cx + S * 0.28, y: cy - S * 0.19, r: S * 0.095 },
-          { kind: 'circle', x: cx - S * 0.23, y: cy + S * 0.17, r: S * 0.075 },
-          { kind: 'circle', x: cx + S * 0.23, y: cy + S * 0.17, r: S * 0.075 }
+          { kind: 'circle', x: cx - tx * 1.08, y: cy - ty, r: rTop },
+          { kind: 'circle', x: cx + tx * 1.08, y: cy - ty, r: rTop },
+          { kind: 'circle', x: cx - bx * 1.08, y: cy + by, r: rBot },
+          { kind: 'circle', x: cx + bx * 1.08, y: cy + by, r: rBot }
         ];
         return { targets, minNeed: 3, fullNeed: 4, S };
       }
@@ -1786,7 +1852,7 @@
       const S = Math.min(cv.width, cv.height);
       dctx.save();
       dctx.strokeStyle = curColor;
-      dctx.lineWidth = Math.max(10, S * (fdSizeIdx === 1 ? 0.038 : 0.022));
+      dctx.lineWidth = Math.max(12, S * (fdSizeIdx === 1 ? 0.046 : 0.026));
       dctx.lineCap = 'round';
       dctx.lineJoin = 'round';
       dctx.beginPath();

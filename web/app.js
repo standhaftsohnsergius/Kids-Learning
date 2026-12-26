@@ -510,7 +510,12 @@ const MOTOR = [
   { t: 'Буквы-дорожки', s: 'О, С, Г, Л', hint: 'Это части настоящих букв. Скоро ты будешь их писать!',
     paths: [{ n: 'Буква О', p: P.circle(.5, .5, .24, .34, -Math.PI / 2) }, { n: 'Буква С', p: P.fn(t => { const a = -Math.PI / 4 - t * Math.PI * 1.5; return [.52 + .28 * Math.cos(a), .5 + .34 * Math.sin(a)]; }) }, { n: 'Буква Г', p: P.poly([.3, .88], [.3, .14], [.75, .14]) }, { n: 'Буква Л', p: P.poly([.2, .86], [.5, .14], [.8, .86]) }] },
   { t: 'Без отрыва', s: 'Звезда, домик, молния', hint: 'Самое сложное! Нарисуй картинку, не отрывая пальчик.',
-    paths: [{ n: 'Молния', p: P.poly([.6, .1], [.3, .55], [.6, .5], [.38, .9]) }, { n: 'Конверт', p: P.poly([.15, .85], [.15, .4], [.85, .4], [.85, .85], [.15, .85], [.5, .55], [.85, .85]) }, { n: 'Звёздочка', p: P.poly([.5, .1], [.73, .85], [.12, .38], [.88, .38], [.27, .85], [.5, .1]) }] },
+    paths: [{ n: 'Молния', p: P.poly([.6, .1], [.3, .55], [.6, .5], [.38, .9]) }, { n: 'Конверт', p: P.poly([.15, .85], [.15, .4], [.85, .4], [.85, .85], [.15, .85], [.5, .55], [.85, .85]), alts: [
+      P.poly([.15, .85], [.15, .4], [.85, .4], [.85, .85], [.15, .85], [.5, .55], [.85, .85]),
+      P.poly([.15, .85], [.85, .85], [.85, .4], [.15, .4], [.15, .85], [.5, .55], [.85, .85]),
+      P.poly([.15, .85], [.5, .55], [.85, .85], [.85, .4], [.15, .4], [.15, .85], [.85, .85]),
+      P.poly([.15, .85], [.5, .55], [.85, .85], [.15, .85], [.15, .4], [.85, .4], [.85, .85])
+    ] }, { n: 'Звёздочка', p: P.poly([.5, .1], [.73, .85], [.12, .38], [.88, .38], [.27, .85], [.5, .1]) }] },
   { t: 'Буквы: П, И, М, З', s: 'Пишем печатные буквы', hint: 'Веди пальчик по букве без отрыва — как настоящий писатель!',
     paths: [
       { n: 'Буква П', p: P.poly([.25, .86], [.25, .16], [.75, .16], [.75, .86]) },
@@ -1382,6 +1387,7 @@ RUN.trace = (stage, L, api) => {
   const ctx = cv.getContext('2d');
   let W, H, S, ox, oy, dpr, pi = 0, samples, covered, fading = [], cur = null, activeId = null, offCount = 0, onCount = 0, complete = false, nextIdx = 0;
   let lastPx = null, lastPy = null;
+  let isClosed = false, strictDir = false, dirLocked = false, candidates = null, baseVariants = null, ring = null;
   let warnBusy = false, lastWarnAt = 0, doodleCount = 0, guidePulseUntil = 0, animRaf = 0;
   const finishEmoji = ['🥕', '🍓', '🌼', '🍎', '⭐', '🥕', '🐚', '❤️', '✏️', '🏆', '✏️', '🔢'];
   function scheduleAnim() {
@@ -1413,8 +1419,40 @@ RUN.trace = (stage, L, api) => {
   const X = p => [ox + p[0] * S, oy + p[1] * S];
   const toNorm = (px, py) => [(px - ox) / (S || 1), (py - oy) / (S || 1)];
   function load() {
-    const P0 = L.paths[pi]; samples = resample(P0.p); covered = new Array(samples.length).fill(false); fading = []; cur = null; activeId = null; lastPx = null; lastPy = null; complete = false; nextIdx = 0; doodleCount = 0; guidePulseUntil = 0;
+    const P0 = L.paths[pi];
+    samples = resample(P0.p);
+    covered = new Array(samples.length).fill(false);
+    isClosed = Math.hypot(samples[samples.length - 1][0] - samples[0][0], samples[samples.length - 1][1] - samples[0][1]) < .03;
+    strictDir = !isClosed && /^(Буква |Цифра )/.test(P0.n || '');
+    dirLocked = strictDir;
+    candidates = null;
+    if (isClosed) {
+      ring = samples.slice(0, -1);
+      baseVariants = null;
+    } else if (!strictDir) {
+      ring = null;
+      const srcs = (Array.isArray(P0.alts) && P0.alts.length) ? P0.alts : [P0.p];
+      baseVariants = [];
+      srcs.forEach(raw => {
+        const rs = resample(raw);
+        baseVariants.push(rs);
+        baseVariants.push(rs.slice().reverse());
+      });
+    } else {
+      ring = null;
+      baseVariants = null;
+    }
+    fading = []; cur = null; activeId = null; lastPx = null; lastPy = null;
+    complete = false; nextIdx = 0; doodleCount = 0; guidePulseUntil = 0;
     label.textContent = P0.n; api.dots(L.paths.length, pi); draw();
+  }
+  function bestCandidate() {
+    if (!candidates || !candidates.length) return null;
+    let best = candidates[0];
+    for (let i = 1; i < candidates.length; i++) {
+      if (candidates[i].nextIdx > best.nextIdx) best = candidates[i];
+    }
+    return best;
   }
   function draw() {
     if (!samples) return;
@@ -1427,9 +1465,12 @@ RUN.trace = (stage, L, api) => {
     const pathAll = () => { ctx.beginPath(); samples.forEach((p, i) => { const [x, y] = X(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); };
     pathAll(); ctx.strokeStyle = complete ? '#DCFCE7' : '#FFE5D6'; ctx.lineWidth = lw; ctx.stroke();
     pathAll(); ctx.setLineDash([2, 14]); ctx.strokeStyle = '#F0AD8E'; ctx.lineWidth = 6; ctx.stroke(); ctx.setLineDash([]);
-    // covered
+    // covered (from locked path OR leading candidate while choosing direction)
+    const dispCand = (!dirLocked && candidates && candidates.length) ? bestCandidate() : null;
+    const dispPts = dispCand ? dispCand.pts : samples;
+    const dispCov = dispCand ? dispCand.covered : covered;
     ctx.strokeStyle = complete ? '#22C55E' : api.color; ctx.lineWidth = lw * .55;
-    for (let i = 1; i < samples.length; i++) if (covered[i] && covered[i - 1]) { const a = X(samples[i - 1]), b = X(samples[i]); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
+    for (let i = 1; i < dispPts.length; i++) if (dispCov[i] && dispCov[i - 1]) { const a = X(dispPts[i - 1]), b = X(dispPts[i]); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
     // fading trails (normalized so resize/rotate keeps them aligned, vanish smoothly after lift)
     fading = fading.filter(st => (now - st.start) < st.dur);
     fading.forEach(st => {
@@ -1453,15 +1494,27 @@ RUN.trace = (stage, L, api) => {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    // direction arrow + start / finish
-    const [sx, sy] = X(samples[0]), last = samples[samples.length - 1], [ex, ey] = X(last);
-    const closed = Math.hypot(last[0] - samples[0][0], last[1] - samples[0][1]) < .03;
-    if (!closed) { const eIdx = (L._idx != null ? L._idx : Math.max(0, MOTOR.indexOf(L))) % finishEmoji.length; ctx.font = `${lw * 1.1}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(finishEmoji[eIdx] || '🥕', ex, ey); }
-    ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(sx, sy, lw * .42, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, sy, lw * .16, 0, 7); ctx.fill();
+    // start / finish markers
+    const [sx, sy] = X(dispPts[0]), last = dispPts[dispPts.length - 1], [ex, ey] = X(last);
+    if (!isClosed && dirLocked) {
+      const eIdx = (L._idx != null ? L._idx : Math.max(0, MOTOR.indexOf(L))) % finishEmoji.length;
+      ctx.font = `${lw * 1.1}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(finishEmoji[eIdx] || '🥕', ex, ey);
+    } else if (!isClosed && !dirLocked) {
+      // show subtle green start dots at both ends so child knows either end works
+      const endP = samples[samples.length - 1];
+      const [bx, by] = X(endP);
+      ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(bx, by, lw * .30, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, by, lw * .11, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(sx, sy, lw * .42, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, sy, lw * .16, 0, 7); ctx.fill();
+
     // next-point guide + directional chevron
     if (!complete) {
-      const guideIdx = Math.min(samples.length - 1, nextIdx + 3);
-      const [gx, gy] = X(samples[guideIdx]);
+      const curNext = dispCand ? dispCand.nextIdx : nextIdx;
+      const guideIdx = (dirLocked || curNext > 0) ? Math.min(dispPts.length - 1, curNext + 3) : 0;
+      const [gx, gy] = X(dispPts[guideIdx]);
       if (guidePulseUntil > now) {
         const t = (now % 900) / 900;
         ctx.strokeStyle = `rgba(34,197,94,${(1 - t) * .55})`;
@@ -1470,30 +1523,53 @@ RUN.trace = (stage, L, api) => {
         ctx.arc(gx, gy, lw * (.34 + t * .42), 0, 7);
         ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(255,255,255,.88)';
-      ctx.strokeStyle = '#22C55E';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(gx, gy, lw * .31, 0, 7);
-      ctx.fill();
-      ctx.stroke();
-      // directional arrow pointing forward along path tangent
-      const i0 = Math.max(0, guideIdx - 1), i1 = Math.min(samples.length - 1, guideIdx + 6);
-      const [ax0, ay0] = X(samples[i0]), [ax1, ay1] = X(samples[i1]);
-      if (Math.hypot(ax1 - ax0, ay1 - ay0) > 1.5) {
-        const ang = Math.atan2(ay1 - ay0, ax1 - ax0);
-        const r = lw * .14;
+      if (dirLocked) {
+        ctx.fillStyle = 'rgba(255,255,255,.88)';
+        ctx.strokeStyle = '#22C55E';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(gx, gy, lw * .31, 0, 7);
+        ctx.fill();
+        ctx.stroke();
+        // directional arrow pointing forward along chosen path tangent
+        const i0 = Math.max(0, guideIdx - 1), i1 = Math.min(dispPts.length - 1, guideIdx + 6);
+        const [ax0, ay0] = X(dispPts[i0]), [ax1, ay1] = X(dispPts[i1]);
+        if (Math.hypot(ax1 - ax0, ay1 - ay0) > 1.5) {
+          const ang = Math.atan2(ay1 - ay0, ax1 - ax0);
+          const r = lw * .14;
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.rotate(ang);
+          ctx.strokeStyle = '#15803D';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-r * .55, -r * .85);
+          ctx.lineTo(r * .65, 0);
+          ctx.lineTo(-r * .55, r * .85);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else {
+        // Not yet locked: subtle bidirectional arrows showing freedom to draw either way
+        ctx.fillStyle = 'rgba(255,255,255,.90)';
+        ctx.strokeStyle = '#22C55E';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(gx, gy, lw * .33, 0, 7);
+        ctx.fill();
+        ctx.stroke();
+        const r = lw * .13;
         ctx.save();
         ctx.translate(gx, gy);
-        ctx.rotate(ang);
         ctx.strokeStyle = '#15803D';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 2.6;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(-r * .55, -r * .85);
-        ctx.lineTo(r * .65, 0);
-        ctx.lineTo(-r * .55, r * .85);
+        ctx.moveTo(-r * .35, -r * .65); ctx.lineTo(-r * 1.05, 0); ctx.lineTo(-r * .35, r * .65);
+        ctx.moveTo(r * .35, -r * .65); ctx.lineTo(r * 1.05, 0); ctx.lineTo(r * .35, r * .65);
         ctx.stroke();
         ctx.restore();
       }
@@ -1501,36 +1577,117 @@ RUN.trace = (stage, L, api) => {
     if ((fading.length > 0 || (!complete && guidePulseUntil > now)) && alive) scheduleAnim();
   }
   function getTol() { return Math.max(24, S * .07 * (L.tolScale || 1)); }
-  function markPoint(px, py) {
-    const tol = getTol();
+  function stepSeq(pts, cov, curNext, px, py, tol) {
     const back = 12, ahead = 22;
-    const from = Math.max(0, nextIdx - back);
-    const to = Math.min(samples.length - 1, nextIdx + ahead);
+    const from = Math.max(0, curNext - back);
+    const to = Math.min(pts.length - 1, curNext + ahead);
     let hit = false;
-    // Sequential forward scan with corner-bridging (stays strictly below smallest loop gap)
     let bestForward = -1;
     const bridgeLim = tol * 2.0;
-    for (let i = nextIdx; i <= to; i++) {
-      const [x, y] = X(samples[i]);
+    for (let i = curNext; i <= to; i++) {
+      const [x, y] = X(pts[i]);
       const d = Math.hypot(x - px, y - py);
       if (d > bridgeLim) break;
       if (d < tol) bestForward = i;
     }
-    if (bestForward >= nextIdx) {
-      for (let k = nextIdx; k <= bestForward; k++) covered[k] = true;
-      nextIdx = Math.max(nextIdx, bestForward + 1);
+    if (bestForward >= curNext) {
+      for (let k = curNext; k <= bestForward; k++) cov[k] = true;
+      curNext = Math.max(curNext, bestForward + 1);
       hit = true;
     }
-    // Also mark nearby samples just behind/at frontier
-    const localTo = Math.min(samples.length - 1, nextIdx + 4);
+    const localTo = Math.min(pts.length - 1, curNext + 4);
     for (let i = from; i <= localTo; i++) {
-      const [x, y] = X(samples[i]);
-      if (Math.hypot(x - px, y - py) < tol) { covered[i] = true; hit = true; }
+      const [x, y] = X(pts[i]);
+      if (Math.hypot(x - px, y - py) < tol) { cov[i] = true; hit = true; }
     }
-    while (nextIdx < samples.length && covered[nextIdx]) nextIdx++;
-    if (nextIdx >= samples.length - 2) {
-      for (let k = Math.max(0, samples.length - 2); k < samples.length; k++) covered[k] = true;
-      nextIdx = samples.length;
+    while (curNext < pts.length && cov[curNext]) curNext++;
+    if (curNext >= pts.length - 2) {
+      for (let k = Math.max(0, pts.length - 2); k < pts.length; k++) cov[k] = true;
+      curNext = pts.length;
+    }
+    return { nextIdx: curNext, hit };
+  }
+  function buildCandidates(px, py) {
+    const tol = getTol();
+    const startTol = tol * 1.45;
+    const out = [];
+    if (isClosed && ring && ring.length > 2) {
+      const N = ring.length;
+      const dists = new Array(N);
+      for (let i = 0; i < N; i++) {
+        const [x, y] = X(ring[i]);
+        dists[i] = Math.hypot(x - px, y - py);
+      }
+      // Find all local minima within startTol (so crossings give 2 anchor indices!)
+      const anchors = [];
+      for (let i = 0; i < N; i++) {
+        const prevD = dists[(i - 1 + N) % N];
+        const nextD = dists[(i + 1) % N];
+        if (dists[i] < startTol && dists[i] <= prevD && dists[i] <= nextD) {
+          // skip adjacent duplicate plateau hits
+          if (!anchors.length || Math.min((i - anchors[anchors.length - 1] + N) % N, (anchors[anchors.length - 1] - i + N) % N) > 5) {
+            anchors.push(i);
+          }
+        }
+      }
+      anchors.forEach(idx => {
+        const fwd = [];
+        const bwd = [];
+        for (let k = 0; k <= N; k++) {
+          fwd.push(ring[(idx + k) % N]);
+          bwd.push(ring[(idx - k + N) % N]);
+        }
+        out.push({ pts: fwd, covered: new Array(fwd.length).fill(false), nextIdx: 0 });
+        out.push({ pts: bwd, covered: new Array(bwd.length).fill(false), nextIdx: 0 });
+      });
+    } else if (baseVariants) {
+      baseVariants.forEach(v => {
+        const [x, y] = X(v[0]);
+        if (Math.hypot(x - px, y - py) < startTol) {
+          out.push({ pts: v, covered: new Array(v.length).fill(false), nextIdx: 0 });
+        }
+      });
+    }
+    return out;
+  }
+  function tryLockCandidates() {
+    if (!candidates || !candidates.length) return false;
+    const sorted = candidates.slice().sort((a, b) => b.nextIdx - a.nextIdx);
+    const best = sorted[0];
+    const second = sorted[1] || null;
+    const gap = Math.min(24, Math.max(14, Math.round(best.pts.length * 0.14)));
+    if (best.nextIdx >= 5 && second && best.nextIdx >= second.nextIdx + gap) {
+      candidates = candidates.filter(c => c.nextIdx >= best.nextIdx - Math.floor(gap * 0.5));
+    } else if (best.nextIdx >= best.pts.length - 3) {
+      candidates = [best];
+    }
+    if (candidates.length === 1 && best.nextIdx >= 5) {
+      samples = best.pts;
+      covered = best.covered;
+      nextIdx = best.nextIdx;
+      dirLocked = true;
+      candidates = null;
+      return true;
+    }
+    return false;
+  }
+  function markPoint(px, py) {
+    const tol = getTol();
+    let hit = false;
+    if (!dirLocked) {
+      if (candidates && candidates.length) {
+        for (let i = 0; i < candidates.length; i++) {
+          const c = candidates[i];
+          const res = stepSeq(c.pts, c.covered, c.nextIdx, px, py, tol);
+          c.nextIdx = res.nextIdx;
+          if (res.hit) hit = true;
+        }
+        tryLockCandidates();
+      }
+    } else {
+      const res = stepSeq(samples, covered, nextIdx, px, py, tol);
+      nextIdx = res.nextIdx;
+      hit = res.hit;
     }
     let near = hit;
     if (!near) {
@@ -1579,6 +1736,7 @@ RUN.trace = (stage, L, api) => {
     cur = [toNorm(px, py)];
     offCount = 0; onCount = 0;
     lastPx = px; lastPy = py;
+    if (!dirLocked && (!candidates || !candidates.length || (bestCandidate() && bestCandidate().nextIdx < 5))) candidates = buildCandidates(px, py);
     markPoint(px, py);
     draw();
   });
@@ -1595,6 +1753,7 @@ RUN.trace = (stage, L, api) => {
     if (!cur || e.pointerId !== activeId) return;
     activeId = null;
     lastPx = null; lastPy = null;
+    if (!dirLocked && candidates && (!bestCandidate() || bestCandidate().nextIdx < 5)) candidates = null;
     let strokeLen = 0;
     for (let i = 1; i < cur.length; i++) strokeLen += Math.hypot(cur[i][0] - cur[i - 1][0], cur[i][1] - cur[i - 1][1]);
     const total = offCount + onCount;
