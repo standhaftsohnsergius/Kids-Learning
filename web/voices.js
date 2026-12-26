@@ -64,6 +64,10 @@
     return all[voiceId];
   }
 
+  const LETTER_CLIP_ALIAS = {
+    'х': 'ха', 'ж': 'жэ', 'ф': 'эф', 'ч': 'че', 'щ': 'ща', 'ц': 'цэ', 'й': 'и краткое'
+  };
+
   function lookupKey(map, raw, hero) {
     const k = norm(raw);
     if (!k) return null;
@@ -78,6 +82,11 @@
     }
     if (map[k]) return k;
     if (alt !== k && map[alt]) return alt;
+    const alias = LETTER_CLIP_ALIAS[k];
+    if (alias) {
+      if (hero && map[hero + ':' + alias]) return hero + ':' + alias;
+      if (map[alias]) return alias;
+    }
     return null;
   }
 
