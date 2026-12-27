@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.16.1';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -48,14 +48,15 @@ const store = {
   }
 };
 const settings = Object.assign({
-  voice: true, voicePack: 'xenia', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, breakMin: 15, trailMode: 'autogen',
+  voice: true, voicePack: 'cast', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, breakMin: 15, trailMode: 'autogen',
   readSyllables: 'auto',
   featRocket: true, featDaily: true, featExtraSections: true, featOutfits: true
 }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
-if (!settings.v113VoiceSafe) {
-  if (!settings.voicePack || settings.voicePack === 'cast') settings.voicePack = 'xenia';
+if (!settings.v1161CastDefault) {
+  if (!settings.voicePack || settings.voicePack === 'xenia') settings.voicePack = 'cast';
   settings.v113VoiceSafe = true;
+  settings.v1161CastDefault = true;
   saveSettings();
 }
 if (!settings.featRocket || !settings.featDaily || !settings.featExtraSections || !settings.featOutfits) {
@@ -1296,10 +1297,9 @@ function sectionScreen(sid) {
   const readToolsHtml = (sid === 'read' && window.KBReading)
     ? `<button type="button" class="read-chip" id="openLMap">${renderPic('🔤')} Карта букв (${KBReading.masteredCount(p)}/33)</button><button type="button" class="read-chip" id="openShelf">${renderPic('📖')} Книги (${KBReading.booksDoneCount(p)}/${KBReading.BOOKS.length})</button>`
     : '';
-  const modeSubHtml = `<div class="mode-sub">
-      <span class="lvl-pill">Твой уровень: <b>${curLvl} из 6</b></span>
-      <div class="read-tools">${readToolsHtml}<button type="button" class="action-chip" id="regenBtn">${renderPic('🎲')} Новые задания</button></div>
-    </div>`;
+  const modeSubHtml = readToolsHtml
+    ? `<div class="mode-sub read-only-sub"><div class="read-tools">${readToolsHtml}</div></div>`
+    : '';
 
   const rocketHint = (settings.featRocket && window.KBModules && typeof KBModules.getSectionRocketHint === 'function')
     ? KBModules.getSectionRocketHint(p, sid)
@@ -1319,9 +1319,11 @@ function sectionScreen(sid) {
     : '';
   const finishHtml = `<div class="t-finish ${allDone ? 'done' : ''}">
     <div class="t-finish-stone">${renderPic(allDone ? '🏆' : '🏁')}</div>
-    <div class="t-finish-txt">${allDone ? 'Маршрут пройден! Молодец!' : 'Финиш маршрута'}</div>
-    ${rocketFinishBadge}
-    ${allDone ? `<button type="button" class="big-btn" id="newRouteBtn" style="margin-top:6px">Новые задания! ${renderPic('🎲')}</button>` : ''}
+    <div class="t-finish-info">
+      <div class="t-finish-txt">${allDone ? 'Маршрут пройден! Молодец!' : 'Финиш маршрута'}</div>
+      ${rocketFinishBadge}
+      ${allDone ? `<button type="button" class="big-btn" id="newRouteBtn" style="margin-top:6px">Новые задания! ${renderPic('🎲')}</button>` : ''}
+    </div>
   </div>`;
 
   const el = h(`<div class="screen" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">
@@ -1331,7 +1333,16 @@ function sectionScreen(sid) {
       <div class="pill"><span class="st">★</span>${secStars}/${ls.length * 3}</div>
     </div>
     <div class="scroll">
-      <div class="sec-head">${chEl(s.guide)}<div><p><b>${CH[s.guide].name}:</b> ${s.desc}</p><div class="skills">${s.skills.map(k => `<span>${k}</span>`).join('')}</div></div></div>
+      <div class="sec-head">
+        ${chEl(s.guide)}
+        <div class="sec-body">
+          <div class="sec-desc-row">
+            <p><b>${CH[s.guide].name}:</b> ${s.desc}</p>
+            <span class="lvl-pill">Уровень <b>${curLvl} из 6</b></span>
+          </div>
+          <div class="skills">${s.skills.map(k => `<span>${k}</span>`).join('')}</div>
+        </div>
+      </div>
       ${modeSubHtml}
       <div class="trail" id="trail">
         <svg class="trail-svg" aria-hidden="true"></svg>
@@ -1359,8 +1370,17 @@ function sectionScreen(sid) {
     const segs = [];
     for (let k = 0; k < pts.length - 1; k++) {
       const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
-      const midY = (y0 + y1) / 2;
-      segs.push(`M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${x0.toFixed(1)} ${midY.toFixed(1)}, ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`);
+      const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+      if (dy < 36 && dx > 36) {
+        const midX = (x0 + x1) / 2;
+        segs.push(`M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${midX.toFixed(1)} ${y0.toFixed(1)}, ${midX.toFixed(1)} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`);
+      } else if (dx < 36 && dy > 36) {
+        const bend = x0 > W * 0.6 ? Math.min(156, Math.max(64, (W - x0) + 18)) : -Math.min(156, Math.max(64, x0 + 18));
+        segs.push(`M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${(x0 + bend).toFixed(1)} ${y0.toFixed(1)}, ${(x1 + bend).toFixed(1)} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`);
+      } else {
+        const midY = (y0 + y1) / 2;
+        segs.push(`M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${x0.toFixed(1)} ${midY.toFixed(1)}, ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`);
+      }
     }
     const fullD = segs.join(' ');
     const doneD = segs.filter((_, k) => k < ls.length && starsOf(sid, k, mode, p) > 0).join(' ');
@@ -1424,7 +1444,6 @@ function sectionScreen(sid) {
     sfx.ok();
     go(sectionScreen, sid);
   };
-  if ($('#regenBtn', el)) $('#regenBtn', el).onclick = regen;
   if ($('#newRouteBtn', el)) $('#newRouteBtn', el).onclick = regen;
   el.querySelectorAll('.t-hit').forEach(b => b.onclick = () => {
     sfx.tap();
