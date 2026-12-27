@@ -567,7 +567,361 @@
     }
   ];
 
-  /* ---------- 8 сюжетов для «Дорисуй картинку» ---------- */
+  /* ---------- 14 процедурных сюжетов для «Дорисуй картинку» (уровни 1–6) ---------- */
+  function fdRng(seed) {
+    let a = ((seed >>> 0) || 1) + 0x6D2B79F5;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const fdLvl = sc => Math.max(1, Math.min(6, Number(sc && sc._level) || 3));
+  const fdSeed = sc => (Number(sc && sc._seed) || 1) >>> 0;
+  const fdDashW = (S, lvl) => Math.max(5.0, S * ([0.019, 0.0175, 0.016, 0.015, 0.0135, 0.0125][lvl - 1]));
+
+  function sunLayout(W, H, sc) {
+    const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 11);
+    const S = Math.min(W, H), cx = W / 2, cy = H * 0.48;
+    const rCore = S * (lvl >= 5 ? 0.135 : 0.15);
+    const rx = Math.min(W * 0.47, H * 0.62);
+    const ry = Math.min(H * 0.42, W * 0.66);
+    const count = lvl <= 1 ? 4 : lvl <= 3 ? 6 : 8;
+    const rot = (lvl >= 3 ? rng() * (Math.PI / count) : 0);
+    const targets = [];
+    for (let i = 0; i < count; i++) {
+      const a = rot + i * (Math.PI * 2 / count);
+      targets.push({
+        kind: 'seg',
+        x1: cx + Math.cos(a) * (rCore * 1.18), y1: cy + Math.sin(a) * (rCore * 1.18),
+        x2: cx + Math.cos(a) * rx, y2: cy + Math.sin(a) * ry
+      });
+    }
+    const skies = ['#F0F7FF', '#FEF9C3', '#E0F2FE', '#FFF7ED'];
+    return { S, cx, cy, rCore, targets, sky: skies[Math.floor(rng() * skies.length)], lvl, minNeed: Math.max(3, count - 2), fullNeed: count };
+  }
+
+  function cloudLayout(W, H, sc) {
+    const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 23);
+    const S = Math.min(W, H), span = Math.min(W * 0.94, H * 1.12), cx = W / 2, topY = H * 0.18;
+    const count = lvl <= 1 ? 3 : lvl <= 3 ? 4 : (lvl === 4 ? 5 : 6);
+    const slant = (rng() < 0.5 ? -1 : 1) * span * (lvl >= 4 ? 0.05 : 0.035);
+    const targets = [];
+    for (let i = 0; i < count; i++) {
+      const frac = count === 1 ? 0 : (i / (count - 1) - 0.5) * 0.72;
+      const x = cx + frac * span;
+      const y1 = H * (lvl >= 5 && i % 2 === 1 ? 0.40 : 0.34);
+      const y2 = H * (lvl >= 5 && i % 2 === 0 ? 0.80 : 0.89);
+      targets.push({ kind: 'seg', x1: x, y1, x2: x + slant, y2 });
+    }
+    return { S, cx, topY, targets, lvl, minNeed: Math.max(2, count - 1), fullNeed: count };
+  }
+
+  function hedgehogLayout(W, H, sc) {
+    const lvl = fdLvl(sc);
+    const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.77;
+    const needleRx = Math.min(W * 0.47, H * 0.66);
+    const needleRy = Math.min(H * 0.62, W * 0.78);
+    const count = lvl <= 1 ? 3 : lvl <= 3 ? 5 : (lvl === 4 ? 6 : 7);
+    const targets = [];
+    const startA = Math.PI * 1.08, endA = Math.PI * 1.80;
+    for (let i = 0; i < count; i++) {
+      const a = startA + (i / (count - 1)) * (endA - startA);
+      targets.push({
+        kind: 'seg',
+        x1: cx - S * 0.04 + Math.cos(a) * S * 0.25, y1: hy - S * 0.04 + Math.sin(a) * S * 0.20,
+        x2: cx - S * 0.04 + Math.cos(a) * needleRx, y2: hy - S * 0.04 + Math.sin(a) * needleRy
+      });
+    }
+    return { S, cx, hy, targets, lvl, minNeed: Math.max(2, count - 1), fullNeed: count };
+  }
+
+  function houseLayout(W, H, sc) {
+    const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 37);
+    const S = Math.min(W, H), cx = W / 2, baseY = H * 0.92;
+    const wW = Math.min(W * 0.90, H * 1.04);
+    const wH = Math.min(H * 0.36, W * 0.58);
+    const wX = cx - wW / 2, wY = baseY - wH;
+    const roofH = Math.min(H * 0.20, wW * 0.36);
+    const chimW = wW * 0.16, chimX = cx + wW * 0.18, chimTop = wY - roofH * 0.96;
+    const r1 = Math.min(W * 0.13, H * 0.085);
+    const r2 = Math.min(W * 0.14, H * 0.092);
+    const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.18;
+    let s2x = Math.min(W - r2 * 1.12, W > H ? s1x + r1 + r2 * 0.90 : s1x + r1 * 0.72);
+    const s2y = Math.max(r2 * 1.18, s1y - r1 - r2 - S * 0.03);
+    const minDist = r1 + r2 + S * 0.03;
+    if (Math.hypot(s2x - s1x, s2y - s1y) < minDist) {
+      const needDx = Math.sqrt(Math.max(0, minDist * minDist - (s1y - s2y) * (s1y - s2y)));
+      s2x = (s1x + needDx <= W - r2 * 1.12) ? (s1x + needDx) : Math.max(r2 * 1.12, s1x - needDx);
+    }
+    const targets = [];
+    if (lvl >= 5) {
+      // 2 окна (слева и справа от двери по центру)
+      const doorW = wW * 0.21, doorX = cx - doorW / 2;
+      const winW = wW * 0.24, winH = wH * 0.54, winY = wY + wH * 0.22;
+      targets.push({ kind: 'rect', x: wX + wW * 0.08, y: winY, w: winW, h: winH });
+      targets.push({ kind: 'rect', x: wX + wW * 0.68, y: winY, w: winW, h: winH });
+      targets.push({ kind: 'circle', x: s1x, y: s1y, r: r1 });
+      targets.push({ kind: 'circle', x: s2x, y: s2y, r: r2 });
+      const roofs = [['#FB7185', '#9F1239'], ['#60A5FA', '#1E40AF'], ['#F59E0B', '#92400E']];
+      const rf = roofs[Math.floor(rng() * roofs.length)];
+      return { S, cx, baseY, wW, wH, wX, wY, roofH, chimW, chimX, chimTop, doorX, doorW, rf, targets, lvl, minNeed: 3, fullNeed: 4 };
+    }
+    const doorW = wW * 0.25, doorX = wX + wW * 0.09;
+    targets.push({ kind: 'rect', x: cx + wW * 0.01, y: wY + wH * 0.18, w: wW * 0.42, h: wH * 0.64 });
+    targets.push({ kind: 'circle', x: s1x, y: s1y, r: r1 });
+    if (lvl >= 3) targets.push({ kind: 'circle', x: s2x, y: s2y, r: r2 });
+    const roofs = [['#FB7185', '#9F1239'], ['#A78BFA', '#5B21B6'], ['#FB923C', '#9A3412']];
+    const rf = roofs[Math.floor(rng() * roofs.length)];
+    return { S, cx, baseY, wW, wH, wX, wY, roofH, chimW, chimX, chimTop, doorX, doorW, rf, targets, lvl, minNeed: Math.max(2, targets.length - 1), fullNeed: targets.length };
+  }
+
+  function flowerLayout(W, H, sc) {
+    const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 53);
+    const S = Math.min(W, H), cx = W / 2, cy = H * 0.43;
+    const count = lvl <= 1 ? 4 : lvl <= 3 ? 5 : (lvl === 4 ? 6 : 7);
+    const r = Math.min(W * (count >= 6 ? 0.13 : 0.17), H * (count >= 6 ? 0.10 : 0.128));
+    const orbit = r * (count >= 6 ? 2.15 : 1.94);
+    const coreR = r * 0.80;
+    const targets = [];
+    for (let i = 0; i < count; i++) {
+      const a = -Math.PI / 2 + i * (Math.PI * 2 / count);
+      targets.push({ kind: 'circle', x: cx + Math.cos(a) * orbit, y: cy + Math.sin(a) * orbit, r });
+    }
+    const cols = ['rgba(236,72,153,0.56)', 'rgba(139,92,246,0.56)', 'rgba(249,115,22,0.56)', 'rgba(59,130,246,0.56)'];
+    return { S, cx, cy, r, orbit, coreR, targets, guideCol: cols[Math.floor(rng() * cols.length)], lvl, minNeed: Math.max(3, count - 1), fullNeed: count };
+  }
+
+  function treeLayout(W, H, sc) {
+    const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 67);
+    const S = Math.min(W, H), cx = W / 2, cy = H * 0.45;
+    const crownW = Math.min(W * 0.96, H * 1.28);
+    const crownH = Math.min(H * 0.72, W * 1.18);
+    const count = lvl <= 1 ? 3 : lvl <= 3 ? 4 : (lvl === 4 ? 5 : 6);
+    const r = Math.min(crownW * (count >= 5 ? 0.125 : 0.16), crownH * (count >= 5 ? 0.118 : 0.145));
+    const grassY = Math.min(H * 0.90, cy + crownH * 0.62);
+    const coords = count === 3
+      ? [[cx, cy - crownH * 0.24], [cx - crownW * 0.24, cy + crownH * 0.10], [cx + crownW * 0.24, cy + crownH * 0.10]]
+      : count === 4
+      ? [[cx - crownW * 0.19, cy - crownH * 0.20], [cx + crownW * 0.19, cy - crownH * 0.20], [cx - crownW * 0.25, cy + crownH * 0.12], [cx + crownW * 0.25, cy + crownH * 0.12]]
+      : count === 5
+      ? [[cx, cy - crownH * 0.28], [cx - crownW * 0.22, cy - crownH * 0.08], [cx + crownW * 0.22, cy - crownH * 0.08], [cx - crownW * 0.18, cy + crownH * 0.18], [cx + crownW * 0.18, cy + crownH * 0.18]]
+      : [[cx - crownW * 0.18, cy - crownH * 0.25], [cx + crownW * 0.18, cy - crownH * 0.25], [cx - crownW * 0.29, cy + crownH * 0.03], [cx, cy - crownH * 0.01], [cx + crownW * 0.29, cy + crownH * 0.03], [cx, cy + crownH * 0.22]];
+    const targets = coords.map(([x, y]) => ({ kind: 'circle', x, y, r }));
+    const fruits = ['rgba(239,68,68,0.62)', 'rgba(249,115,22,0.62)', 'rgba(234,179,8,0.62)'];
+    return { S, cx, cy, crownW, crownH, grassY, targets, guideCol: fruits[Math.floor(rng() * fruits.length)], lvl, minNeed: Math.max(2, count - 1), fullNeed: count };
+  }
+
+  function rocketLayout(W, H, sc) {
+    const lvl = fdLvl(sc);
+    const S = Math.min(W, H), cx = W / 2, ry = H * 0.42;
+    const rFlame = Math.min(W * 0.18, H * 0.135);
+    const rStar = Math.min(W * 0.15, H * 0.115);
+    const stLx = Math.max(rStar * 1.15, cx - Math.min(W * 0.34, H * 0.48));
+    const stLy = Math.max(rStar * 1.25, ry - H * 0.12);
+    const stRx = Math.min(W - rStar * 1.15, cx + Math.min(W * 0.34, H * 0.48));
+    const stRy = Math.max(rStar * 1.25, ry - H * 0.04);
+    const flY = Math.min(H - rFlame * 1.08, ry + S * 0.21 + rFlame * 0.92);
+    const targets = [{ kind: 'circle', x: cx, y: flY, r: rFlame }];
+    targets.push({ kind: 'star', x: stLx, y: stLy, r: rStar, rIn: rStar * 0.46, spikes: 5 });
+    if (lvl >= 3) targets.push({ kind: 'star', x: stRx, y: stRy, r: rStar, rIn: rStar * 0.46, spikes: 5 });
+    if (lvl >= 5) targets.push({ kind: 'star', x: stRx - Math.min(W * 0.06, S * 0.08), y: Math.min(H - rStar * 1.15, ry + H * 0.28), r: rStar * 0.85, rIn: rStar * 0.39, spikes: 5 });
+    return { S, cx, ry, targets, lvl, minNeed: Math.max(2, targets.length - 1), fullNeed: targets.length };
+  }
+
+  function butterflyLayout(W, H, sc) {
+    const lvl = fdLvl(sc);
+    const S = Math.min(W, H), cx = W / 2, cy = H * 0.50;
+    const wingW = Math.min(W * 0.47, H * 0.56);
+    const wingH = Math.min(H * 0.42, W * 0.48);
+    const rTop = Math.min(wingW * 0.38, wingH * 0.38);
+    const rBot = Math.min(wingW * 0.33, wingH * 0.33);
+    const tx = wingW * 0.52, ty = wingH * 0.52;
+    const bx = wingW * 0.46, by = wingH * 0.56;
+    const targets = [
+      { kind: 'circle', x: cx - tx * 1.06, y: cy - ty, r: rTop },
+      { kind: 'circle', x: cx + tx * 1.06, y: cy - ty, r: rTop }
+    ];
+    if (lvl >= 3) {
+      targets.push({ kind: 'circle', x: cx - bx * 1.06, y: cy + by, r: rBot });
+      targets.push({ kind: 'circle', x: cx + bx * 1.06, y: cy + by, r: rBot });
+    }
+    if (lvl >= 5) {
+      const rIn = rBot * 0.65;
+      targets.push({ kind: 'star', x: cx - tx * 1.06, y: cy - ty, r: rIn, rIn: rIn * 0.46, spikes: 5 });
+      targets.push({ kind: 'star', x: cx + tx * 1.06, y: cy - ty, r: rIn, rIn: rIn * 0.46, spikes: 5 });
+    }
+    return { S, cx, cy, wingW, wingH, tx, ty, bx, by, targets, lvl, minNeed: Math.max(2, targets.length - 1), fullNeed: targets.length };
+  }
+
+  function caterpillarLayout(W, H, sc) {
+    const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 101);
+    const S = Math.min(W, H);
+    const count = [3, 4, 4, 5, 6, 6][lvl - 1];
+    const headR = Math.min(W / (count * 2.5 + 2.2), H * 0.22);
+    const bodyR = headR * 0.88;
+    const totalW = headR * 2 + count * (bodyR * 1.92);
+    const startX = (W - totalW) / 2 + headR;
+    const baseY = H * 0.56;
+    const amp = Math.min(H * 0.14, bodyR * 0.85);
+    const phase = rng() * Math.PI * 0.6;
+    const targets = [];
+    for (let i = 0; i < count; i++) {
+      const x = startX + headR * 1.05 + (i + 0.5) * bodyR * 1.92;
+      const y = baseY - Math.sin((i / Math.max(1, count - 1)) * Math.PI * 1.4 + phase) * amp;
+      targets.push({ kind: 'circle', x, y, r: bodyR });
+    }
+    const cols = ['#22C55E', '#10B981', '#84CC16', '#14B8A6'];
+    const bodyCol = cols[Math.floor(rng() * cols.length)];
+    return { S, headX: startX, headY: baseY, headR, bodyCol, targets, lvl, minNeed: Math.max(2, count - 1), fullNeed: count };
+  }
+
+  function trainLayout(W, H, sc) {
+    const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 131);
+    const S = Math.min(W, H);
+    const cars = lvl <= 1 ? 1 : lvl <= 3 ? 2 : 3;
+    const marginX = W * 0.06;
+    const unitW = Math.min((W - marginX * 2) / (cars + 1.25), H * 0.42);
+    const gap = unitW * 0.16;
+    const totalW = unitW * 1.08 + cars * (unitW + gap);
+    const startX = (W - totalW) / 2;
+    const trackY = Math.min(H * 0.82, H * 0.55 + unitW * 0.68);
+    const carH = Math.min(H * 0.34, unitW * 0.68);
+    const wheelR = Math.min(unitW * 0.18, H * 0.085);
+    const carY = trackY - wheelR * 1.35 - carH;
+    const targets = [];
+    for (let i = 0; i < cars; i++) {
+      const cx = startX + unitW * 1.08 + gap + i * (unitW + gap);
+      targets.push({ kind: 'rect', x: cx, y: carY, w: unitW, h: carH });
+      targets.push({ kind: 'circle', x: cx + unitW * 0.28, y: trackY - wheelR * 0.95, r: wheelR });
+      if (lvl >= 3 || i === cars - 1) {
+        targets.push({ kind: 'circle', x: cx + unitW * 0.72, y: trackY - wheelR * 0.95, r: wheelR });
+      }
+    }
+    const hues = [['#EF4444', '#991B1B'], ['#3B82F6', '#1E40AF'], ['#10B981', '#047857']];
+    const pal = hues[Math.floor(rng() * hues.length)];
+    return { S, engX: startX, engW: unitW * 1.04, carY, carH, trackY, wheelR, pal, gap, cars, unitW, targets, lvl, minNeed: Math.max(2, targets.length - 2), fullNeed: targets.length };
+  }
+
+  function cakeLayout(W, H, sc) {
+    const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 157);
+    const S = Math.min(W, H), cx = W / 2;
+    const candles = [2, 3, 4, 4, 5, 6][lvl - 1];
+    const baseW = Math.min(W * 0.80, H * 0.98);
+    const baseY = H * 0.89;
+    const h1 = Math.min(H * 0.20, S * 0.22);
+    const topW = baseW * 0.72;
+    const h2 = Math.min(H * 0.16, S * 0.18);
+    const topY = baseY - h1 - h2;
+    const cH = Math.min(H * 0.22, topY * 0.56);
+    const flR = Math.min(S * 0.055, topW / (candles * 3.4));
+    const targets = [];
+    for (let i = 0; i < candles; i++) {
+      const x = cx + (candles === 1 ? 0 : (i / (candles - 1) - 0.5) * (topW * 0.74));
+      targets.push({ kind: 'seg', x1: x, y1: topY - S * 0.01, x2: x, y2: topY - cH });
+      if (lvl >= 4) {
+        targets.push({ kind: 'circle', x, y: Math.max(flR * 1.25, topY - cH - flR * 1.35), r: flR });
+      }
+    }
+    const frost = ['#F472B6', '#60A5FA', '#FBBF24', '#A78BFA'][Math.floor(rng() * 4)];
+    return { S, cx, baseW, baseY, h1, topW, h2, topY, frost, targets, lvl, minNeed: Math.max(2, targets.length - 1), fullNeed: targets.length };
+  }
+
+  function fishLayout(W, H, sc) {
+    const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 179);
+    const S = Math.min(W, H);
+    const count = [3, 4, 5, 5, 6, 7][lvl - 1];
+    const fishR = Math.min(W * 0.20, H * 0.22);
+    const fx = W * 0.34, fy = H * 0.62;
+    const startX = fx + fishR * 1.25;
+    const availW = W - startX - S * 0.08;
+    const targets = [];
+    const maxR = Math.min(S * 0.095, availW / (count * 1.45 + 1));
+    for (let i = 0; i < count; i++) {
+      const frac = i / Math.max(1, count - 1);
+      const r = Math.max(S * 0.048, maxR * (0.68 + 0.38 * ((i % 3) / 2)));
+      const x = Math.min(W - r * 1.25, Math.max(startX + r, startX + frac * availW * 0.88 + (i % 2 === 0 ? -r * 0.2 : r * 0.4)));
+      const y = Math.max(r * 1.25, H * 0.72 - frac * H * 0.56);
+      targets.push({ kind: 'circle', x, y, r });
+    }
+    const palettes = [['#FB923C', '#C2410C'], ['#38BDF8', '#0369A1'], ['#F472B6', '#9D174D'], ['#FACC15', '#A16207']];
+    const pal = palettes[Math.floor(rng() * palettes.length)];
+    return { S, fx, fy, fishR, pal, targets, lvl, minNeed: Math.max(2, count - 1), fullNeed: count };
+  }
+
+  function symmetryLayout(W, H, sc) {
+    const lvl = fdLvl(sc);
+    const themes = ['sym_butterfly', 'sym_robot', 'sym_tree', 'sym_castle'];
+    const theme = themes[fdSeed(sc) % themes.length];
+    const S = Math.min(W, H), cx = W / 2, cy = H * 0.52;
+    const leftDraws = [];
+    const targets = [];
+    const mx = x => cx + (cx - x); // mirror X across center line
+
+    if (theme === 'sym_butterfly') {
+      const rx = Math.min(W * 0.20, H * 0.24), ry = Math.min(H * 0.16, W * 0.16);
+      const x1 = cx - rx * 1.05, y1 = cy - ry * 1.1;
+      const x2 = cx - rx * 0.82, y2 = cy + ry * 1.05;
+      leftDraws.push({ kind: 'circle', x: x1, y: y1, r: Math.min(rx, ry) * 0.88, fill: '#F472B6', stroke: '#9D174D' });
+      leftDraws.push({ kind: 'circle', x: x2, y: y2, r: Math.min(rx, ry) * 0.70, fill: '#C084FC', stroke: '#6B21A8' });
+      targets.push({ kind: 'circle', x: mx(x1), y: y1, r: Math.min(rx, ry) * 0.88 });
+      targets.push({ kind: 'circle', x: mx(x2), y: y2, r: Math.min(rx, ry) * 0.70 });
+      if (lvl >= 5) {
+        const sR = Math.min(rx, ry) * 0.42;
+        leftDraws.push({ kind: 'star', x: x1, y: y1, r: sR, fill: '#FDE047', stroke: '#CA8A04' });
+        targets.push({ kind: 'star', x: mx(x1), y: y1, r: sR, rIn: sR * 0.46, spikes: 5 });
+      }
+    } else if (theme === 'sym_robot') {
+      const u = Math.min(W * 0.11, H * 0.13);
+      leftDraws.push({ kind: 'rect', x: cx - u * 2.2, y: cy - u * 1.8, w: u * 2.0, h: u * 1.5, fill: '#60A5FA', stroke: '#1E40AF' });
+      leftDraws.push({ kind: 'circle', x: cx - u * 1.2, y: cy - u * 1.05, r: u * 0.36, fill: '#FEF08A', stroke: '#A16207' });
+      leftDraws.push({ kind: 'rect', x: cx - u * 2.4, y: cy + u * 0.1, w: u * 2.2, h: u * 1.7, fill: '#93C5FD', stroke: '#1D4ED8' });
+      targets.push({ kind: 'rect', x: cx + u * 0.2, y: cy - u * 1.8, w: u * 2.0, h: u * 1.5 });
+      targets.push({ kind: 'circle', x: mx(cx - u * 1.2), y: cy - u * 1.05, r: u * 0.36 });
+      if (lvl >= 5) targets.push({ kind: 'rect', x: cx + u * 0.2, y: cy + u * 0.1, w: u * 2.2, h: u * 1.7 });
+    } else if (theme === 'sym_tree') {
+      const r1 = Math.min(W * 0.12, H * 0.13);
+      leftDraws.push({ kind: 'seg', x1: cx - r1 * 0.2, y1: cy - r1 * 1.7, x2: cx - r1 * 2.0, y2: cy - r1 * 0.2, stroke: '#15803D' });
+      leftDraws.push({ kind: 'seg', x1: cx - r1 * 0.2, y1: cy - r1 * 0.1, x2: cx - r1 * 2.5, y2: cy + r1 * 1.4, stroke: '#15803D' });
+      leftDraws.push({ kind: 'circle', x: cx - r1 * 1.3, y: cy + r1 * 0.7, r: r1 * 0.45, fill: '#F87171', stroke: '#991B1B' });
+      targets.push({ kind: 'seg', x1: cx + r1 * 0.2, y1: cy - r1 * 1.7, x2: cx + r1 * 2.0, y2: cy - r1 * 0.2 });
+      targets.push({ kind: 'seg', x1: cx + r1 * 0.2, y1: cy - r1 * 0.1, x2: cx + r1 * 2.5, y2: cy + r1 * 1.4 });
+      if (lvl >= 5) targets.push({ kind: 'circle', x: cx + r1 * 1.3, y: cy + r1 * 0.7, r: r1 * 0.45 });
+    } else {
+      const u = Math.min(W * 0.12, H * 0.13);
+      leftDraws.push({ kind: 'rect', x: cx - u * 2.6, y: cy - u * 1.2, w: u * 1.4, h: u * 2.8, fill: '#FDE68A', stroke: '#92400E' });
+      leftDraws.push({ kind: 'circle', x: cx - u * 1.9, y: cy - u * 0.1, r: u * 0.42, fill: '#38BDF8', stroke: '#0369A1' });
+      leftDraws.push({ kind: 'star', x: cx - u * 1.9, y: cy - u * 1.9, r: u * 0.55, fill: '#FB7185', stroke: '#9F1239' });
+      targets.push({ kind: 'rect', x: cx + u * 1.2, y: cy - u * 1.2, w: u * 1.4, h: u * 2.8 });
+      targets.push({ kind: 'circle', x: cx + u * 1.9, y: cy - u * 0.1, r: u * 0.42 });
+      if (lvl >= 5) targets.push({ kind: 'star', x: cx + u * 1.9, y: cy - u * 1.9, r: u * 0.55, rIn: u * 0.25, spikes: 5 });
+    }
+    return { S, cx, cy, theme, leftDraws, targets, lvl, minNeed: Math.max(2, targets.length - 1), fullNeed: targets.length };
+  }
+
+  const CONSTELLATIONS = [
+    { name: 'Ковш', pts: [[0.12, 0.30], [0.28, 0.25], [0.43, 0.38], [0.52, 0.64], [0.82, 0.64], [0.84, 0.38], [0.60, 0.38]] },
+    { name: 'Домик', pts: [[0.24, 0.80], [0.24, 0.42], [0.50, 0.16], [0.76, 0.42], [0.76, 0.80], [0.24, 0.80]] },
+    { name: 'Ракета', pts: [[0.38, 0.82], [0.38, 0.40], [0.50, 0.16], [0.62, 0.40], [0.62, 0.82], [0.38, 0.82]] },
+    { name: 'Корона', pts: [[0.16, 0.74], [0.16, 0.28], [0.36, 0.52], [0.50, 0.22], [0.64, 0.52], [0.84, 0.28], [0.84, 0.74]] },
+    { name: 'Рыбка', pts: [[0.16, 0.28], [0.34, 0.50], [0.60, 0.24], [0.84, 0.50], [0.60, 0.76], [0.34, 0.50], [0.16, 0.72]] },
+    { name: 'Лодочка', pts: [[0.16, 0.62], [0.30, 0.82], [0.70, 0.82], [0.84, 0.62], [0.50, 0.62], [0.50, 0.20], [0.76, 0.46]] }
+  ];
+
+  function constellationLayout(W, H, sc) {
+    const lvl = fdLvl(sc);
+    const cst = CONSTELLATIONS[fdSeed(sc) % CONSTELLATIONS.length];
+    const S = Math.min(W, H);
+    const maxPts = lvl <= 2 ? 4 : lvl <= 4 ? 5 : cst.pts.length;
+    const pts = cst.pts.slice(0, maxPts).map(([nx, ny]) => [W * nx, H * ny]);
+    const targets = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      targets.push({ kind: 'seg', x1: pts[i][0], y1: pts[i][1], x2: pts[i + 1][0], y2: pts[i + 1][1] });
+    }
+    return { S, name: cst.name, pts, targets, lvl, minNeed: Math.max(2, targets.length - 1), fullNeed: targets.length };
+  }
+
   const SCENES = [
     {
       id: 'sun',
@@ -576,46 +930,25 @@
       prompt: 'Нарисуй солнышку яркие лучики!',
       defaultColor: '#FFB800',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.48;
-        const rCore = S * 0.15;
-        const rx = Math.min(W * 0.47, H * 0.62);
-        const ry = Math.min(H * 0.42, W * 0.66);
-        c.fillStyle = '#F0F7FF'; c.fillRect(0, 0, W, H);
-        c.fillStyle = '#FFFFFF'; c.strokeStyle = '#CBD5E1'; c.lineWidth = Math.max(3, S * 0.006);
-        const cl = pCloud(W * 0.18, H * 0.13, S / 560);
+        const L = sunLayout(W, H, this);
+        c.fillStyle = L.sky; c.fillRect(0, 0, W, H);
+        c.fillStyle = '#FFFFFF'; c.strokeStyle = '#CBD5E1'; c.lineWidth = Math.max(3, L.S * 0.006);
+        const cl = pCloud(W * 0.18, H * 0.13, L.S / 560);
         c.fill(cl); c.stroke(cl);
         c.fillStyle = '#86EFAC';
-        c.beginPath(); c.ellipse(cx, H + S * 0.10, W * 0.85, S * 0.18, 0, 0, 7); c.fill();
+        c.beginPath(); c.ellipse(L.cx, H + L.S * 0.10, W * 0.85, L.S * 0.18, 0, 0, 7); c.fill();
         c.save();
-        c.strokeStyle = 'rgba(245,158,11,0.52)'; c.lineWidth = Math.max(6.5, S * 0.016);
-        c.setLineDash([S * 0.024, S * 0.028]); c.lineCap = 'round';
-        for (let i = 0; i < 6; i++) {
-          const a = i * Math.PI / 3;
-          c.beginPath();
-          c.moveTo(cx + Math.cos(a) * (rCore * 1.18), cy + Math.sin(a) * (rCore * 1.18));
-          c.lineTo(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry);
-          c.stroke();
-        }
+        c.strokeStyle = 'rgba(245,158,11,0.56)'; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.024, L.S * 0.026]); c.lineCap = 'round';
+        L.targets.forEach(t => { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); });
         c.restore();
-        const sun = pCircle(cx, cy, rCore);
-        c.fillStyle = '#FDE047'; c.fill(sun); strokePath(c, sun, Math.max(4.5, S * 0.011), '#CA8A04');
-        drawCuteFace(c, cx, cy, (rCore / 0.175) / 420, false);
+        const sun = pCircle(L.cx, L.cy, L.rCore);
+        c.fillStyle = '#FDE047'; c.fill(sun); strokePath(c, sun, Math.max(4.5, L.S * 0.011), '#CA8A04');
+        drawCuteFace(c, L.cx, L.cy, (L.rCore / 0.175) / 420, false);
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.48;
-        const rCore = S * 0.15;
-        const rx = Math.min(W * 0.47, H * 0.62);
-        const ry = Math.min(H * 0.42, W * 0.66);
-        const targets = [];
-        for (let i = 0; i < 6; i++) {
-          const a = i * Math.PI / 3;
-          targets.push({
-            kind: 'seg',
-            x1: cx + Math.cos(a) * (rCore * 1.18), y1: cy + Math.sin(a) * (rCore * 1.18),
-            x2: cx + Math.cos(a) * rx, y2: cy + Math.sin(a) * ry
-          });
-        }
-        return { targets, minNeed: 4, fullNeed: 6, S };
+        const L = sunLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
       }
     },
     {
@@ -625,33 +958,22 @@
       prompt: 'Нарисуй тучке струйки дождика!',
       defaultColor: '#2596FF',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), span = Math.min(W * 0.96, H * 1.12), cx = W / 2, topY = H * 0.18;
+        const L = cloudLayout(W, H, this);
         c.fillStyle = '#EFF6FF'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC';
-        c.beginPath(); c.ellipse(cx, H + S * 0.09, W * 0.85, S * 0.16, 0, 0, 7); c.fill();
+        c.beginPath(); c.ellipse(L.cx, H + L.S * 0.09, W * 0.85, L.S * 0.16, 0, 0, 7); c.fill();
         c.save();
-        c.strokeStyle = 'rgba(37,150,255,0.46)'; c.lineWidth = Math.max(7, S * 0.017);
-        c.setLineDash([S * 0.026, S * 0.030]); c.lineCap = 'round';
-        [-0.33, -0.11, 0.11, 0.33].forEach(dx => {
-          const x = cx + dx * span;
-          c.beginPath();
-          c.moveTo(x, H * 0.34);
-          c.lineTo(x - span * 0.04, H * 0.89);
-          c.stroke();
-        });
+        c.strokeStyle = 'rgba(37,150,255,0.52)'; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.026, L.S * 0.028]); c.lineCap = 'round';
+        L.targets.forEach(t => { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); });
         c.restore();
-        const cl = pCloud(cx, topY, Math.min(W * 0.9, H * 1.1) / 195);
-        c.fillStyle = '#CBD5E1'; c.fill(cl); strokePath(c, cl, Math.max(4.5, S * 0.011), '#475569');
-        drawCuteFace(c, cx, topY + S * 0.01, S / 420, true);
+        const cl = pCloud(L.cx, L.topY, Math.min(W * 0.9, H * 1.1) / 195);
+        c.fillStyle = '#CBD5E1'; c.fill(cl); strokePath(c, cl, Math.max(4.5, L.S * 0.011), '#475569');
+        drawCuteFace(c, L.cx, L.topY + L.S * 0.01, L.S / 420, true);
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), span = Math.min(W * 0.96, H * 1.12), cx = W / 2;
-        const targets = [-0.33, -0.11, 0.11, 0.33].map(dx => ({
-          kind: 'seg',
-          x1: cx + dx * span, y1: H * 0.34,
-          x2: cx + dx * span - span * 0.04, y2: H * 0.89
-        }));
-        return { targets, minNeed: 3, fullNeed: 4, S };
+        const L = cloudLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
       }
     },
     {
@@ -661,28 +983,18 @@
       prompt: 'Нарисуй ёжику иголки на спинке!',
       defaultColor: '#8B5A2B',
       drawScene(c, W, H) {
-        const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.77;
-        const needleRx = Math.min(W * 0.47, H * 0.66);
-        const needleRy = Math.min(H * 0.62, W * 0.78);
+        const L = hedgehogLayout(W, H, this);
+        const S = L.S, cx = L.cx, hy = L.hy;
         c.fillStyle = '#F7FEE7'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC'; c.fillRect(0, hy + S * 0.08, W, H);
-        // 5 длинных, широко расставленных иголок
         c.save();
-        c.strokeStyle = 'rgba(139,90,43,0.46)'; c.lineWidth = Math.max(6.5, S * 0.017);
+        c.strokeStyle = 'rgba(139,90,43,0.52)'; c.lineWidth = fdDashW(S, L.lvl);
         c.setLineDash([S * 0.022, S * 0.026]); c.lineCap = 'round';
-        for (let i = 0; i < 5; i++) {
-          const a = Math.PI * 1.12 + i * 0.34;
-          c.beginPath();
-          c.moveTo(cx - S * 0.04 + Math.cos(a) * S * 0.25, hy - S * 0.04 + Math.sin(a) * S * 0.20);
-          c.lineTo(cx - S * 0.04 + Math.cos(a) * needleRx, hy - S * 0.04 + Math.sin(a) * needleRy);
-          c.stroke();
-        }
+        L.targets.forEach(t => { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); });
         c.restore();
-        // лапки
         c.fillStyle = '#A16207';
         c.beginPath(); c.ellipse(cx - S * 0.20, hy + S * 0.09, S * 0.068, S * 0.038, 0, 0, 7); c.fill();
         c.beginPath(); c.ellipse(cx + S * 0.14, hy + S * 0.09, S * 0.068, S * 0.038, 0, 0, 7); c.fill();
-        // спинка
         const body = P();
         body.moveTo(cx - S * 0.34, hy + S * 0.06);
         body.quadraticCurveTo(cx - S * 0.33, hy - S * 0.28, cx + S * 0.04, hy - S * 0.26);
@@ -690,7 +1002,6 @@
         body.lineTo(cx + S * 0.20, hy + S * 0.07);
         body.closePath();
         c.fillStyle = '#FDE68A'; c.fill(body); strokePath(c, body, Math.max(4.5, S * 0.011), '#78350F');
-        // носик, глазик, улыбка
         c.fillStyle = '#1E293B';
         c.beginPath(); c.arc(cx + S * 0.405, hy - S * 0.015, S * 0.034, 0, 7); c.fill();
         c.beginPath(); c.arc(cx + S * 0.22, hy - S * 0.095, S * 0.023, 0, 7); c.fill();
@@ -700,19 +1011,8 @@
         c.beginPath(); c.arc(cx + S * 0.26, hy - S * 0.035, S * 0.040, Math.PI * 0.2, Math.PI * 0.8); c.stroke();
       },
       getTargets(W, H) {
-        const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.77;
-        const needleRx = Math.min(W * 0.47, H * 0.66);
-        const needleRy = Math.min(H * 0.62, W * 0.78);
-        const targets = [];
-        for (let i = 0; i < 5; i++) {
-          const a = Math.PI * 1.12 + i * 0.34;
-          targets.push({
-            kind: 'seg',
-            x1: cx - S * 0.04 + Math.cos(a) * S * 0.25, y1: hy - S * 0.04 + Math.sin(a) * S * 0.20,
-            x2: cx - S * 0.04 + Math.cos(a) * needleRx, y2: hy - S * 0.04 + Math.sin(a) * needleRy
-          });
-        }
-        return { targets, minNeed: 4, fullNeed: 5, S };
+        const L = hedgehogLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
       }
     },
     {
@@ -722,67 +1022,29 @@
       prompt: 'Нарисуй домику окошко и дымок из трубы!',
       defaultColor: '#2596FF',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), cx = W / 2, baseY = H * 0.92;
-        const wW = Math.min(W * 0.90, H * 1.04);
-        const wH = Math.min(H * 0.36, W * 0.58);
-        const wX = cx - wW / 2, wY = baseY - wH;
-        const roofH = Math.min(H * 0.20, wW * 0.36);
-        const chimW = wW * 0.17, chimX = cx + wW * 0.18, chimTop = wY - roofH * 0.96;
-        const r1 = Math.min(W * 0.145, H * 0.092);
-        const r2 = Math.min(W * 0.155, H * 0.102);
-        const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.18;
-        let s2x = Math.min(W - r2 * 1.12, W > H ? s1x + r1 + r2 * 0.90 : s1x + r1 * 0.72);
-        const s2y = Math.max(r2 * 1.18, s1y - r1 - r2 - S * 0.03);
-        const minDist = r1 + r2 + S * 0.03;
-        if (Math.hypot(s2x - s1x, s2y - s1y) < minDist) {
-          const needDx = Math.sqrt(Math.max(0, minDist * minDist - (s1y - s2y) * (s1y - s2y)));
-          s2x = (s1x + needDx <= W - r2 * 1.12) ? (s1x + needDx) : Math.max(r2 * 1.12, s1x - needDx);
-        }
-        const winX = cx + wW * 0.01, winY = wY + wH * 0.18, winW = wW * 0.42, winH = wH * 0.64;
-
+        const L = houseLayout(W, H, this);
         c.fillStyle = '#F0F9FF'; c.fillRect(0, 0, W, H);
-        c.fillStyle = '#86EFAC'; c.fillRect(0, baseY - wH * 0.10, W, H);
-        const chim = pRoundRect(chimX, chimTop, chimW, roofH * 0.78, S * 0.015);
-        c.fillStyle = '#F87171'; c.fill(chim); strokePath(c, chim, Math.max(4, S * 0.01), '#991B1B');
-        const wall = pRoundRect(wX, wY, wW, wH, S * 0.024);
-        c.fillStyle = '#FEF3C7'; c.fill(wall); strokePath(c, wall, Math.max(4, S * 0.01), '#92400E');
-        const roof = pPoly([[wX - wW * 0.07, wY + wH * 0.04], [cx, wY - roofH], [wX + wW * 1.07, wY + wH * 0.04]]);
-        c.fillStyle = '#FB7185'; c.fill(roof); strokePath(c, roof, Math.max(4, S * 0.01), '#9F1239');
-        const door = pRoundRect(wX + wW * 0.09, baseY - wH * 0.68, wW * 0.25, wH * 0.68, S * 0.028);
-        c.fillStyle = '#D97706'; c.fill(door); strokePath(c, door, Math.max(4, S * 0.01), '#78350F');
-        // Огромное окошко и два гигантских облачка дымка
+        c.fillStyle = '#86EFAC'; c.fillRect(0, L.baseY - L.wH * 0.10, W, H);
+        const chim = pRoundRect(L.chimX, L.chimTop, L.chimW, L.roofH * 0.78, L.S * 0.015);
+        c.fillStyle = '#F87171'; c.fill(chim); strokePath(c, chim, Math.max(4, L.S * 0.01), '#991B1B');
+        const wall = pRoundRect(L.wX, L.wY, L.wW, L.wH, L.S * 0.024);
+        c.fillStyle = '#FEF3C7'; c.fill(wall); strokePath(c, wall, Math.max(4, L.S * 0.01), '#92400E');
+        const roof = pPoly([[L.wX - L.wW * 0.07, L.wY + L.wH * 0.04], [L.cx, L.wY - L.roofH], [L.wX + L.wW * 1.07, L.wY + L.wH * 0.04]]);
+        c.fillStyle = L.rf[0]; c.fill(roof); strokePath(c, roof, Math.max(4, L.S * 0.01), L.rf[1]);
+        const door = pRoundRect(L.doorX, L.baseY - L.wH * 0.68, L.doorW, L.wH * 0.68, L.S * 0.028);
+        c.fillStyle = '#D97706'; c.fill(door); strokePath(c, door, Math.max(4, L.S * 0.01), '#78350F');
         c.save();
-        c.strokeStyle = 'rgba(71,85,105,0.58)'; c.lineWidth = Math.max(6.5, S * 0.016);
-        c.setLineDash([S * 0.022, S * 0.020]);
-        c.strokeRect(winX, winY, winW, winH);
-        c.beginPath(); c.arc(s1x, s1y, r1, 0, 7); c.stroke();
-        c.beginPath(); c.arc(s2x, s2y, r2, 0, 7); c.stroke();
+        c.strokeStyle = 'rgba(71,85,105,0.58)'; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.022, L.S * 0.020]);
+        L.targets.forEach(t => {
+          if (t.kind === 'rect') c.strokeRect(t.x, t.y, t.w, t.h);
+          else { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
+        });
         c.restore();
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), cx = W / 2, baseY = H * 0.92;
-        const wW = Math.min(W * 0.90, H * 1.04);
-        const wH = Math.min(H * 0.36, W * 0.58);
-        const wY = baseY - wH;
-        const roofH = Math.min(H * 0.20, wW * 0.36);
-        const chimW = wW * 0.17, chimX = cx + wW * 0.18, chimTop = wY - roofH * 0.96;
-        const r1 = Math.min(W * 0.145, H * 0.092);
-        const r2 = Math.min(W * 0.155, H * 0.102);
-        const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.18;
-        let s2x = Math.min(W - r2 * 1.12, W > H ? s1x + r1 + r2 * 0.90 : s1x + r1 * 0.72);
-        const s2y = Math.max(r2 * 1.18, s1y - r1 - r2 - S * 0.03);
-        const minDist = r1 + r2 + S * 0.03;
-        if (Math.hypot(s2x - s1x, s2y - s1y) < minDist) {
-          const needDx = Math.sqrt(Math.max(0, minDist * minDist - (s1y - s2y) * (s1y - s2y)));
-          s2x = (s1x + needDx <= W - r2 * 1.12) ? (s1x + needDx) : Math.max(r2 * 1.12, s1x - needDx);
-        }
-        const winX = cx + wW * 0.01, winY = wY + wH * 0.18, winW = wW * 0.42, winH = wH * 0.64;
-        const targets = [
-          { kind: 'rect', x: winX, y: winY, w: winW, h: winH },
-          { kind: 'circle', x: s1x, y: s1y, r: r1 },
-          { kind: 'circle', x: s2x, y: s2y, r: r2 }
-        ];
-        return { targets, minNeed: 2, fullNeed: 3, S };
+        const L = houseLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
       }
     },
     {
@@ -792,52 +1054,30 @@
       prompt: 'Нарисуй цветочку красивые лепестки!',
       defaultColor: '#FF4D5E',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.43;
-        const r = Math.min(W * 0.172, H * 0.128);
-        const orbit = r * 1.94;
-        const coreR = r * 0.80;
+        const L = flowerLayout(W, H, this);
         c.fillStyle = '#F0FDF4'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC';
-        c.beginPath(); c.ellipse(cx, H + S * 0.09, W * 0.84, S * 0.16, 0, 0, 7); c.fill();
-        // стебель и листики ниже лепестков
-        const leafY = Math.min(H * 0.88, cy + orbit + r * 1.38);
-        const stemEnd = Math.min(H * 0.95, leafY + r * 0.90);
-        c.save(); c.strokeStyle = '#16A34A'; c.lineWidth = Math.max(12, S * 0.036); c.lineCap = 'round';
-        c.beginPath(); c.moveTo(cx, cy + coreR * 0.85); c.lineTo(cx, stemEnd); c.stroke(); c.restore();
-        const lf1 = pEllipse(cx - r * 1.15, leafY, r * 0.88, r * 0.40, -0.35);
-        const lf2 = pEllipse(cx + r * 1.15, leafY + r * 0.20, r * 0.88, r * 0.40, 0.35);
-        c.fillStyle = '#22C55E'; c.fill(lf1); strokePath(c, lf1, Math.max(3.5, S * 0.009), '#15803D');
-        c.fill(lf2); strokePath(c, lf2, Math.max(3.5, S * 0.009), '#15803D');
-        // 5 ГИГАНТСКИХ лепестков-подсказок под детский пальчик
+        c.beginPath(); c.ellipse(L.cx, H + L.S * 0.09, W * 0.84, L.S * 0.16, 0, 0, 7); c.fill();
+        const leafY = Math.min(H * 0.88, L.cy + L.orbit + L.r * 1.38);
+        const stemEnd = Math.min(H * 0.95, leafY + L.r * 0.90);
+        c.save(); c.strokeStyle = '#16A34A'; c.lineWidth = Math.max(12, L.S * 0.036); c.lineCap = 'round';
+        c.beginPath(); c.moveTo(L.cx, L.cy + L.coreR * 0.85); c.lineTo(L.cx, stemEnd); c.stroke(); c.restore();
+        const lf1 = pEllipse(L.cx - L.r * 1.15, leafY, L.r * 0.88, L.r * 0.40, -0.35);
+        const lf2 = pEllipse(L.cx + L.r * 1.15, leafY + L.r * 0.20, L.r * 0.88, L.r * 0.40, 0.35);
+        c.fillStyle = '#22C55E'; c.fill(lf1); strokePath(c, lf1, Math.max(3.5, L.S * 0.009), '#15803D');
+        c.fill(lf2); strokePath(c, lf2, Math.max(3.5, L.S * 0.009), '#15803D');
         c.save();
-        c.strokeStyle = 'rgba(236,72,153,0.54)'; c.lineWidth = Math.max(6.5, S * 0.016);
-        c.setLineDash([S * 0.024, S * 0.022]);
-        for (let i = 0; i < 5; i++) {
-          const a = -Math.PI / 2 + i * (Math.PI * 2 / 5);
-          c.beginPath();
-          c.arc(cx + Math.cos(a) * orbit, cy + Math.sin(a) * orbit, r, 0, 7);
-          c.stroke();
-        }
+        c.strokeStyle = L.guideCol; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.022, L.S * 0.020]);
+        L.targets.forEach(t => { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); });
         c.restore();
-        const core = pCircle(cx, cy, coreR);
-        c.fillStyle = '#FDE047'; c.fill(core); strokePath(c, core, Math.max(4, S * 0.011), '#CA8A04');
-        drawCuteFace(c, cx, cy, coreR / 72, false);
+        const core = pCircle(L.cx, L.cy, L.coreR);
+        c.fillStyle = '#FDE047'; c.fill(core); strokePath(c, core, Math.max(4, L.S * 0.011), '#CA8A04');
+        drawCuteFace(c, L.cx, L.cy, L.coreR / 72, false);
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.43;
-        const r = Math.min(W * 0.172, H * 0.128);
-        const orbit = r * 1.94;
-        const targets = [];
-        for (let i = 0; i < 5; i++) {
-          const a = -Math.PI / 2 + i * (Math.PI * 2 / 5);
-          targets.push({
-            kind: 'circle',
-            x: cx + Math.cos(a) * orbit,
-            y: cy + Math.sin(a) * orbit,
-            r
-          });
-        }
-        return { targets, minNeed: 4, fullNeed: 5, S };
+        const L = flowerLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
       }
     },
     {
@@ -847,52 +1087,30 @@
       prompt: 'Нарисуй на дереве вкусные яблочки!',
       defaultColor: '#FF4D5E',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.45;
-        const crownW = Math.min(W * 0.96, H * 1.28);
-        const crownH = Math.min(H * 0.72, W * 1.18);
-        const r = Math.min(crownW * 0.165, crownH * 0.148);
-        const grassY = Math.min(H * 0.90, cy + crownH * 0.62);
+        const L = treeLayout(W, H, this);
         c.fillStyle = '#EFF6FF'; c.fillRect(0, 0, W, H);
-        c.fillStyle = '#86EFAC'; c.fillRect(0, grassY, W, H);
-        const trW = crownW * 0.19;
-        const tr = pRoundRect(cx - trW / 2, cy + crownH * 0.26, trW, grassY - cy - crownH * 0.18, S * 0.025);
-        c.fillStyle = '#A16207'; c.fill(tr); strokePath(c, tr, Math.max(4, S * 0.011), '#713F12');
-        // Пышная крона (обводка под заливкой — без внутренних швов)
+        c.fillStyle = '#86EFAC'; c.fillRect(0, L.grassY, W, H);
+        const trW = L.crownW * 0.19;
+        const tr = pRoundRect(L.cx - trW / 2, L.cy + L.crownH * 0.26, trW, L.grassY - L.cy - L.crownH * 0.18, L.S * 0.025);
+        c.fillStyle = '#A16207'; c.fill(tr); strokePath(c, tr, Math.max(4, L.S * 0.011), '#713F12');
         const lobes = [
-          pCircle(cx, cy - crownH * 0.15, crownW * 0.38),
-          pCircle(cx - crownW * 0.24, cy + crownH * 0.09, crownW * 0.29),
-          pCircle(cx + crownW * 0.24, cy + crownH * 0.09, crownW * 0.29)
+          pCircle(L.cx, L.cy - L.crownH * 0.15, L.crownW * 0.38),
+          pCircle(L.cx - L.crownW * 0.24, L.cy + L.crownH * 0.09, L.crownW * 0.29),
+          pCircle(L.cx + L.crownW * 0.24, L.cy + L.crownH * 0.09, L.crownW * 0.29)
         ];
-        const outlineW = Math.max(10, S * 0.025);
+        const outlineW = Math.max(10, L.S * 0.025);
         lobes.forEach(lp => strokePath(c, lp, outlineW, '#15803D'));
         c.fillStyle = '#4ADE80';
         lobes.forEach(lp => c.fill(lp));
-        // 4 ГИГАНТСКИХ неперекрывающихся места под яблоки (2×2 строго внутри кроны)
         c.save();
-        c.strokeStyle = 'rgba(239,68,68,0.60)'; c.lineWidth = Math.max(6.5, S * 0.016);
-        c.setLineDash([S * 0.022, S * 0.020]);
-        [
-          [cx - crownW * 0.19, cy - crownH * 0.20],
-          [cx + crownW * 0.19, cy - crownH * 0.20],
-          [cx - crownW * 0.25, cy + crownH * 0.12],
-          [cx + crownW * 0.25, cy + crownH * 0.12]
-        ].forEach(([x, y]) => {
-          c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
-        });
+        c.strokeStyle = L.guideCol; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.022, L.S * 0.020]);
+        L.targets.forEach(t => { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); });
         c.restore();
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.45;
-        const crownW = Math.min(W * 0.96, H * 1.28);
-        const crownH = Math.min(H * 0.72, W * 1.18);
-        const r = Math.min(crownW * 0.165, crownH * 0.148);
-        const targets = [
-          [cx - crownW * 0.19, cy - crownH * 0.20],
-          [cx + crownW * 0.19, cy - crownH * 0.20],
-          [cx - crownW * 0.25, cy + crownH * 0.12],
-          [cx + crownW * 0.25, cy + crownH * 0.12]
-        ].map(([x, y]) => ({ kind: 'circle', x, y, r }));
-        return { targets, minNeed: 3, fullNeed: 4, S };
+        const L = treeLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
       }
     },
     {
@@ -902,23 +1120,16 @@
       prompt: 'Нарисуй ракете яркий огонь и звёздочки в небе!',
       defaultColor: '#FF6B35',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), cx = W / 2, ry = H * 0.40;
-        const rFlame = Math.min(W * 0.20, H * 0.145);
-        const rStar = Math.min(W * 0.175, H * 0.135);
-        const stLx = Math.max(rStar * 1.12, cx - Math.min(W * 0.33, H * 0.46));
-        const stLy = Math.max(rStar * 1.25, ry - H * 0.12);
-        const stRx = Math.min(W - rStar * 1.12, cx + Math.min(W * 0.33, H * 0.46));
-        const stRy = Math.max(rStar * 1.25, ry - H * 0.04);
-        const flY = Math.min(H - rFlame * 1.06, ry + S * 0.21 + rFlame * 0.92);
+        const L = rocketLayout(W, H, this);
+        const S = L.S, cx = L.cx, ry = L.ry;
         c.fillStyle = '#1E1B4B'; c.fillRect(0, 0, W, H);
         c.save();
-        c.strokeStyle = 'rgba(251,191,36,0.58)'; c.lineWidth = Math.max(6.5, S * 0.016);
+        c.strokeStyle = 'rgba(251,191,36,0.62)'; c.lineWidth = fdDashW(S, L.lvl);
         c.setLineDash([S * 0.022, S * 0.022]); c.lineCap = 'round';
-        c.beginPath();
-        c.arc(cx, flY, rFlame, 0, 7);
-        c.stroke();
-        c.stroke(pStar(stLx, stLy, rStar, rStar * 0.46));
-        c.stroke(pStar(stRx, stRy, rStar, rStar * 0.46));
+        L.targets.forEach(t => {
+          if (t.kind === 'circle') { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
+          else c.stroke(pStar(t.x, t.y, t.r, t.rIn, t.spikes));
+        });
         c.restore();
         const wl = pPoly([[cx - S * 0.13, ry - S * 0.01], [cx - S * 0.29, ry + S * 0.20], [cx - S * 0.11, ry + S * 0.17]]);
         const wr = pPoly([[cx + S * 0.13, ry - S * 0.01], [cx + S * 0.29, ry + S * 0.20], [cx + S * 0.11, ry + S * 0.17]]);
@@ -935,20 +1146,8 @@
         c.fillStyle = '#38BDF8'; c.fill(wn); strokePath(c, wn, Math.max(4, S * 0.011), '#1E3A8A');
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), cx = W / 2, ry = H * 0.40;
-        const rFlame = Math.min(W * 0.20, H * 0.145);
-        const rStar = Math.min(W * 0.175, H * 0.135);
-        const stLx = Math.max(rStar * 1.12, cx - Math.min(W * 0.33, H * 0.46));
-        const stLy = Math.max(rStar * 1.25, ry - H * 0.12);
-        const stRx = Math.min(W - rStar * 1.12, cx + Math.min(W * 0.33, H * 0.46));
-        const stRy = Math.max(rStar * 1.25, ry - H * 0.04);
-        const flY = Math.min(H - rFlame * 1.06, ry + S * 0.21 + rFlame * 0.92);
-        const targets = [
-          { kind: 'circle', x: cx, y: flY, r: rFlame },
-          { kind: 'star', x: stLx, y: stLy, r: rStar, rIn: rStar * 0.46, spikes: 5 },
-          { kind: 'star', x: stRx, y: stRy, r: rStar, rIn: rStar * 0.46, spikes: 5 }
-        ];
-        return { targets, minNeed: 2, fullNeed: 3, S };
+        const L = rocketLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
       }
     },
     {
@@ -958,60 +1157,270 @@
       prompt: 'Укрась крылышки бабочки весёлыми узорами!',
       defaultColor: '#9333EA',
       drawScene(c, W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.50;
-        const wingW = Math.min(W * 0.47, H * 0.56);
-        const wingH = Math.min(H * 0.42, W * 0.48);
-        const rTop = Math.min(wingW * 0.38, wingH * 0.38);
-        const rBot = Math.min(wingW * 0.33, wingH * 0.33);
-        const tx = wingW * 0.52, ty = wingH * 0.52;
-        const bx = wingW * 0.46, by = wingH * 0.56;
+        const L = butterflyLayout(W, H, this);
+        const S = L.S, cx = L.cx, cy = L.cy;
         c.fillStyle = '#FDF2F8'; c.fillRect(0, 0, W, H);
-        const wTL = pEllipse(cx - tx, cy - ty, wingW * 0.52, wingH * 0.53, -0.24);
-        const wTR = pEllipse(cx + tx, cy - ty, wingW * 0.52, wingH * 0.53, 0.24);
-        const wBL = pEllipse(cx - bx, cy + by, wingW * 0.46, wingH * 0.47, 0.24);
-        const wBR = pEllipse(cx + bx, cy + by, wingW * 0.46, wingH * 0.47, -0.24);
+        const wTL = pEllipse(cx - L.tx, cy - L.ty, L.wingW * 0.52, L.wingH * 0.53, -0.24);
+        const wTR = pEllipse(cx + L.tx, cy - L.ty, L.wingW * 0.52, L.wingH * 0.53, 0.24);
+        const wBL = pEllipse(cx - L.bx, cy + L.by, L.wingW * 0.46, L.wingH * 0.47, 0.24);
+        const wBR = pEllipse(cx + L.bx, cy + L.by, L.wingW * 0.46, L.wingH * 0.47, -0.24);
         [wTL, wTR, wBL, wBR].forEach(w => {
           c.fillStyle = '#FFFFFF'; c.fill(w); strokePath(c, w, Math.max(4.5, S * 0.011), '#6B21A8');
         });
         c.save();
-        c.strokeStyle = 'rgba(147,51,234,0.52)'; c.lineWidth = Math.max(6.5, S * 0.016);
+        c.strokeStyle = 'rgba(147,51,234,0.54)'; c.lineWidth = fdDashW(S, L.lvl);
         c.setLineDash([S * 0.020, S * 0.020]);
-        [
-          [cx - tx * 1.06, cy - ty, rTop],
-          [cx + tx * 1.06, cy - ty, rTop],
-          [cx - bx * 1.06, cy + by, rBot],
-          [cx + bx * 1.06, cy + by, rBot]
-        ].forEach(([x, y, r]) => {
-          c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
+        L.targets.forEach(t => {
+          if (t.kind === 'circle') { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
+          else c.stroke(pStar(t.x, t.y, t.r, t.rIn, t.spikes));
         });
         c.restore();
-        const body = pEllipse(cx, cy + wingH * 0.06, S * 0.055, wingH * 0.68, 0);
-        const head = pCircle(cx, cy - wingH * 0.72, S * 0.072);
+        const body = pEllipse(cx, cy + L.wingH * 0.06, S * 0.055, L.wingH * 0.68, 0);
+        const head = pCircle(cx, cy - L.wingH * 0.72, S * 0.072);
         c.fillStyle = '#FDE047'; c.fill(body); strokePath(c, body, Math.max(4, S * 0.01), '#854D0E');
         c.fill(head); strokePath(c, head, Math.max(4, S * 0.01), '#854D0E');
         c.save(); c.strokeStyle = '#854D0E'; c.lineWidth = Math.max(3.5, S * 0.009); c.lineCap = 'round';
-        c.beginPath(); c.moveTo(cx - S * 0.03, cy - wingH * 0.72 - S * 0.06); c.quadraticCurveTo(cx - S * 0.09, cy - wingH * 0.72 - S * 0.16, cx - S * 0.14, cy - wingH * 0.72 - S * 0.14); c.stroke();
-        c.beginPath(); c.moveTo(cx + S * 0.03, cy - wingH * 0.72 - S * 0.06); c.quadraticCurveTo(cx + S * 0.09, cy - wingH * 0.72 - S * 0.16, cx + S * 0.14, cy - wingH * 0.72 - S * 0.14); c.stroke();
+        c.beginPath(); c.moveTo(cx - S * 0.03, cy - L.wingH * 0.72 - S * 0.06); c.quadraticCurveTo(cx - S * 0.09, cy - L.wingH * 0.72 - S * 0.16, cx - S * 0.14, cy - L.wingH * 0.72 - S * 0.14); c.stroke();
+        c.beginPath(); c.moveTo(cx + S * 0.03, cy - L.wingH * 0.72 - S * 0.06); c.quadraticCurveTo(cx + S * 0.09, cy - L.wingH * 0.72 - S * 0.16, cx + S * 0.14, cy - L.wingH * 0.72 - S * 0.14); c.stroke();
         c.restore();
         c.fillStyle = '#1E293B';
-        c.beginPath(); c.arc(cx - S * 0.025, cy - wingH * 0.73, S * 0.012, 0, 7); c.fill();
-        c.beginPath(); c.arc(cx + S * 0.025, cy - wingH * 0.73, S * 0.012, 0, 7); c.fill();
+        c.beginPath(); c.arc(cx - S * 0.025, cy - L.wingH * 0.73, S * 0.012, 0, 7); c.fill();
+        c.beginPath(); c.arc(cx + S * 0.025, cy - L.wingH * 0.73, S * 0.012, 0, 7); c.fill();
       },
       getTargets(W, H) {
-        const S = Math.min(W, H), cx = W / 2, cy = H * 0.50;
-        const wingW = Math.min(W * 0.47, H * 0.56);
-        const wingH = Math.min(H * 0.42, W * 0.48);
-        const rTop = Math.min(wingW * 0.38, wingH * 0.38);
-        const rBot = Math.min(wingW * 0.33, wingH * 0.33);
-        const tx = wingW * 0.52, ty = wingH * 0.52;
-        const bx = wingW * 0.46, by = wingH * 0.56;
-        const targets = [
-          { kind: 'circle', x: cx - tx * 1.06, y: cy - ty, r: rTop },
-          { kind: 'circle', x: cx + tx * 1.06, y: cy - ty, r: rTop },
-          { kind: 'circle', x: cx - bx * 1.06, y: cy + by, r: rBot },
-          { kind: 'circle', x: cx + bx * 1.06, y: cy + by, r: rBot }
-        ];
-        return { targets, minNeed: 3, fullNeed: 4, S };
+        const L = butterflyLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
+      }
+    },
+    /* --- 6 новых процедурных семейств --- */
+    {
+      id: 'caterpillar',
+      title: 'Весёлая гусеница',
+      short: 'Гусеница',
+      prompt: 'Нарисуй весёлой гусенице колечки!',
+      defaultColor: '#22C55E',
+      drawScene(c, W, H) {
+        const L = caterpillarLayout(W, H, this);
+        c.fillStyle = '#F0FDF4'; c.fillRect(0, 0, W, H);
+        c.fillStyle = '#BBF7D0'; c.fillRect(0, H * 0.78, W, H);
+        c.save();
+        c.strokeStyle = 'rgba(22,163,74,0.58)'; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.022, L.S * 0.020]);
+        L.targets.forEach(t => { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); });
+        c.restore();
+        // усики и голова слева
+        c.save(); c.strokeStyle = '#15803D'; c.lineWidth = Math.max(4, L.S * 0.011); c.lineCap = 'round';
+        c.beginPath(); c.moveTo(L.headX - L.headR * 0.25, L.headY - L.headR * 0.85); c.lineTo(L.headX - L.headR * 0.55, L.headY - L.headR * 1.45); c.stroke();
+        c.beginPath(); c.moveTo(L.headX + L.headR * 0.20, L.headY - L.headR * 0.90); c.lineTo(L.headX + L.headR * 0.40, L.headY - L.headR * 1.48); c.stroke();
+        c.restore();
+        c.fillStyle = '#F43F5E';
+        c.beginPath(); c.arc(L.headX - L.headR * 0.55, L.headY - L.headR * 1.45, L.headR * 0.14, 0, 7); c.fill();
+        c.beginPath(); c.arc(L.headX + L.headR * 0.40, L.headY - L.headR * 1.48, L.headR * 0.14, 0, 7); c.fill();
+        const hd = pCircle(L.headX, L.headY, L.headR);
+        c.fillStyle = L.bodyCol; c.fill(hd); strokePath(c, hd, Math.max(4, L.S * 0.011), '#15803D');
+        drawCuteFace(c, L.headX, L.headY, L.headR / 72, false);
+      },
+      getTargets(W, H) {
+        const L = caterpillarLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
+      }
+    },
+    {
+      id: 'train',
+      title: 'Паровозик',
+      short: 'Паровозик',
+      prompt: 'Дорисуй паровозику вагоны и колёса!',
+      defaultColor: '#2596FF',
+      drawScene(c, W, H) {
+        const L = trainLayout(W, H, this);
+        c.fillStyle = '#EFF6FF'; c.fillRect(0, 0, W, H);
+        c.fillStyle = '#86EFAC'; c.fillRect(0, L.trackY, W, H);
+        c.strokeStyle = '#64748B'; c.lineWidth = Math.max(5, L.S * 0.014);
+        c.beginPath(); c.moveTo(0, L.trackY); c.lineTo(W, L.trackY); c.stroke();
+        // сцепки
+        c.strokeStyle = '#334155'; c.lineWidth = Math.max(4, L.S * 0.012);
+        for (let i = 0; i < L.cars; i++) {
+          const cx = L.engX + L.engW + L.gap + i * (L.unitW + L.gap);
+          c.beginPath(); c.moveTo(cx - L.gap * 1.1, L.carY + L.carH * 0.72); c.lineTo(cx, L.carY + L.carH * 0.72); c.stroke();
+        }
+        // локомотив
+        const body = pRoundRect(L.engX, L.carY - L.carH * 0.14, L.engW, L.carH * 1.14, L.S * 0.02);
+        c.fillStyle = L.pal[0]; c.fill(body); strokePath(c, body, Math.max(4, L.S * 0.01), L.pal[1]);
+        const stack = pRoundRect(L.engX + L.engW * 0.16, L.carY - L.carH * 0.56, L.engW * 0.22, L.carH * 0.44, L.S * 0.01);
+        c.fillStyle = '#334155'; c.fill(stack);
+        const win = pRoundRect(L.engX + L.engW * 0.52, L.carY + L.carH * 0.06, L.engW * 0.34, L.carH * 0.40, L.S * 0.012);
+        c.fillStyle = '#BAE6FD'; c.fill(win); strokePath(c, win, Math.max(3, L.S * 0.008), '#0369A1');
+        c.fillStyle = '#1E293B';
+        c.beginPath(); c.arc(L.engX + L.engW * 0.28, L.trackY - L.wheelR * 0.95, L.wheelR, 0, 7); c.fill();
+        c.beginPath(); c.arc(L.engX + L.engW * 0.74, L.trackY - L.wheelR * 0.95, L.wheelR, 0, 7); c.fill();
+        // пунктирные вагоны и колёса
+        c.save();
+        c.strokeStyle = 'rgba(37,99,235,0.58)'; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.020, L.S * 0.018]);
+        L.targets.forEach(t => {
+          if (t.kind === 'rect') c.strokeRect(t.x, t.y, t.w, t.h);
+          else { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
+        });
+        c.restore();
+      },
+      getTargets(W, H) {
+        const L = trainLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
+      }
+    },
+    {
+      id: 'cake',
+      title: 'Праздничный торт',
+      short: 'Тортик',
+      prompt: 'Нарисуй на торте праздничные свечки!',
+      defaultColor: '#FF6B35',
+      drawScene(c, W, H) {
+        const L = cakeLayout(W, H, this);
+        c.fillStyle = '#FFF1F2'; c.fillRect(0, 0, W, H);
+        // тарелка
+        c.fillStyle = '#E2E8F0';
+        c.beginPath(); c.ellipse(L.cx, L.baseY + L.S * 0.01, L.baseW * 0.62, L.S * 0.045, 0, 0, 7); c.fill();
+        const b1 = pRoundRect(L.cx - L.baseW / 2, L.baseY - L.h1, L.baseW, L.h1, L.S * 0.03);
+        c.fillStyle = '#FDE68A'; c.fill(b1); strokePath(c, b1, Math.max(4, L.S * 0.01), '#B45309');
+        const b2 = pRoundRect(L.cx - L.topW / 2, L.topY, L.topW, L.h2 + L.S * 0.02, L.S * 0.03);
+        c.fillStyle = L.frost; c.fill(b2); strokePath(c, b2, Math.max(4, L.S * 0.01), '#6B21A8');
+        // пунктирные свечи и огоньки
+        c.save();
+        c.strokeStyle = 'rgba(249,115,22,0.62)'; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.020, L.S * 0.018]); c.lineCap = 'round';
+        L.targets.forEach(t => {
+          if (t.kind === 'seg') { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); }
+          else { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
+        });
+        c.restore();
+      },
+      getTargets(W, H) {
+        const L = cakeLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
+      }
+    },
+    {
+      id: 'fish',
+      title: 'Рыбка и пузырьки',
+      short: 'Рыбка',
+      prompt: 'Нарисуй рыбке воздушные пузырьки!',
+      defaultColor: '#2596FF',
+      drawScene(c, W, H) {
+        const L = fishLayout(W, H, this);
+        c.fillStyle = '#E0F2FE'; c.fillRect(0, 0, W, H);
+        c.fillStyle = '#FDE68A'; c.fillRect(0, H * 0.88, W, H);
+        // водоросли
+        c.save(); c.strokeStyle = '#16A34A'; c.lineWidth = Math.max(7, L.S * 0.02); c.lineCap = 'round';
+        [0.10, 0.88].forEach(frac => {
+          const wx = W * frac;
+          c.beginPath(); c.moveTo(wx, H * 0.90);
+          c.quadraticCurveTo(wx - L.S * 0.05, H * 0.72, wx + L.S * 0.02, H * 0.56);
+          c.stroke();
+        });
+        c.restore();
+        // хвост и тело
+        const tail = pPoly([[L.fx - L.fishR * 0.95, L.fy], [L.fx - L.fishR * 1.65, L.fy - L.fishR * 0.65], [L.fx - L.fishR * 1.65, L.fy + L.fishR * 0.65]]);
+        c.fillStyle = L.pal[0]; c.fill(tail); strokePath(c, tail, Math.max(4, L.S * 0.01), L.pal[1]);
+        const body = pEllipse(L.fx, L.fy, L.fishR * 1.12, L.fishR * 0.76, 0);
+        c.fillStyle = L.pal[0]; c.fill(body); strokePath(c, body, Math.max(4.5, L.S * 0.011), L.pal[1]);
+        c.fillStyle = '#1E293B'; c.beginPath(); c.arc(L.fx + L.fishR * 0.52, L.fy - L.fishR * 0.14, L.fishR * 0.13, 0, 7); c.fill();
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(L.fx + L.fishR * 0.56, L.fy - L.fishR * 0.18, L.fishR * 0.05, 0, 7); c.fill();
+        // пузырьки
+        c.save();
+        c.strokeStyle = 'rgba(2,132,199,0.58)'; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.020, L.S * 0.018]);
+        L.targets.forEach(t => { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); });
+        c.restore();
+      },
+      getTargets(W, H) {
+        const L = fishLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
+      }
+    },
+    {
+      id: 'symmetry',
+      title: 'Зеркальный рисунок',
+      short: 'Симметрия',
+      prompt: 'Дорисуй вторую половинку картинки, как в зеркале!',
+      defaultColor: '#9333EA',
+      drawScene(c, W, H) {
+        const L = symmetryLayout(W, H, this);
+        c.fillStyle = '#FAF5FF'; c.fillRect(0, 0, W, H);
+        // ось симметрии
+        c.save();
+        c.strokeStyle = 'rgba(100,116,139,0.52)'; c.lineWidth = Math.max(4, L.S * 0.009);
+        c.setLineDash([L.S * 0.026, L.S * 0.022]);
+        c.beginPath(); c.moveTo(L.cx, H * 0.06); c.lineTo(L.cx, H * 0.94); c.stroke();
+        c.restore();
+        // левая готовая половинка
+        L.leftDraws.forEach(d => {
+          if (d.kind === 'circle') {
+            const p = pCircle(d.x, d.y, d.r);
+            c.fillStyle = d.fill; c.fill(p); strokePath(c, p, Math.max(4, L.S * 0.01), d.stroke);
+          } else if (d.kind === 'rect') {
+            const p = pRoundRect(d.x, d.y, d.w, d.h, L.S * 0.016);
+            c.fillStyle = d.fill; c.fill(p); strokePath(c, p, Math.max(4, L.S * 0.01), d.stroke);
+          } else if (d.kind === 'star') {
+            const p = pStar(d.x, d.y, d.r, d.r * 0.46, 5);
+            c.fillStyle = d.fill; c.fill(p); strokePath(c, p, Math.max(3.5, L.S * 0.009), d.stroke);
+          } else if (d.kind === 'seg') {
+            c.save(); c.strokeStyle = d.stroke; c.lineWidth = Math.max(10, L.S * 0.026); c.lineCap = 'round';
+            c.beginPath(); c.moveTo(d.x1, d.y1); c.lineTo(d.x2, d.y2); c.stroke(); c.restore();
+          }
+        });
+        // правые пунктирные цели
+        c.save();
+        c.strokeStyle = 'rgba(147,51,234,0.62)'; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.020, L.S * 0.018]); c.lineCap = 'round';
+        L.targets.forEach(t => {
+          if (t.kind === 'circle') { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
+          else if (t.kind === 'rect') c.strokeRect(t.x, t.y, t.w, t.h);
+          else if (t.kind === 'star') c.stroke(pStar(t.x, t.y, t.r, t.rIn, t.spikes));
+          else if (t.kind === 'seg') { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); }
+        });
+        c.restore();
+      },
+      getTargets(W, H) {
+        const L = symmetryLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
+      }
+    },
+    {
+      id: 'constellation',
+      title: 'Созвездие по точкам',
+      short: 'По точкам',
+      prompt: 'Соедини звёздочки по порядку, от одного дальше!',
+      defaultColor: '#FFB800',
+      drawScene(c, W, H) {
+        const L = constellationLayout(W, H, this);
+        c.fillStyle = '#0F172A'; c.fillRect(0, 0, W, H);
+        // фоновые звёзды (детерминированные)
+        const rng = fdRng(fdSeed(this) + 211);
+        c.fillStyle = 'rgba(255,255,255,0.45)';
+        for (let i = 0; i < 24; i++) {
+          c.beginPath(); c.arc(rng() * W, rng() * H, 1.5 + rng() * 2.5, 0, 7); c.fill();
+        }
+        // пунктирные линии между точками
+        c.save();
+        c.strokeStyle = 'rgba(251,191,36,0.52)'; c.lineWidth = fdDashW(L.S, L.lvl);
+        c.setLineDash([L.S * 0.022, L.S * 0.024]); c.lineCap = 'round';
+        L.targets.forEach(t => { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); });
+        c.restore();
+        // пронумерованные звёздочки
+        const dotR = Math.max(17, L.S * 0.044);
+        L.pts.forEach(([x, y], i) => {
+          c.fillStyle = i === 0 ? '#22C55E' : '#FDE047';
+          c.strokeStyle = '#FFFFFF'; c.lineWidth = Math.max(3, dotR * 0.16);
+          c.beginPath(); c.arc(x, y, dotR, 0, 7); c.fill(); c.stroke();
+          c.fillStyle = '#0F172A';
+          c.font = `900 ${Math.round(dotR * 1.1)}px Nunito,sans-serif`;
+          c.textAlign = 'center'; c.textBaseline = 'middle';
+          c.fillText(String(i + 1), x, y + 1);
+        });
+      },
+      getTargets(W, H) {
+        const L = constellationLayout(W, H, this);
+        return { targets: L.targets, minNeed: L.minNeed, fullNeed: L.fullNeed, S: L.S };
       }
     }
   ];
@@ -2025,8 +2434,11 @@
     return { edges, totalPerim: Math.max(1, totalPerim), minX, minY, maxX, maxY };
   }
 
-  function evaluateFinishDraw(drawCv, scene) {
+  function evaluateFinishDraw(drawCv, scene, level) {
     const W = drawCv.width, H = drawCv.height;
+    const lvl = Math.max(1, Math.min(6, Number(level || (scene && scene._level)) || 3));
+    const tolMult = [1.28, 1.18, 1.05, 0.98, 0.92, 0.86][lvl - 1];
+    const doneRatio = [0.80, 0.84, 0.88, 0.90, 0.90, 0.92][lvl - 1];
     const spec = (scene && scene.getTargets) ? scene.getTargets(W, H) : null;
     if (!spec || !spec.targets || !spec.targets.length || !W || !H) {
       return { status: 'ok', doneFlags: [], coverages: [], doneCount: 0, totalCount: 0, minNeed: 0, fullNeed: 0, inRatio: 1, qualityPen: 0, targets: [], S: Math.min(W, H) };
@@ -2041,7 +2453,7 @@
     const step = Math.max(3, Math.round(Math.min(W, H) / 160));
     const states = targets.map(t => {
       if (t.kind === 'circle') {
-        const ringTol = Math.min(t.r * 0.34, Math.max(12, S * 0.042));
+        const ringTol = Math.min(t.r * 0.36, Math.max(12, S * 0.042 * tolMult));
         const rMin = Math.max(0, t.r - ringTol);
         const rMax = t.r + ringTol;
         const rAllow = t.r * 1.45;
@@ -2058,8 +2470,8 @@
         const len = Math.max(1, Math.hypot(dx, dy));
         return {
           t, len, ux: dx / len, uy: dy / len,
-          hitTol: Math.max(12, S * 0.048),
-          allowTol: Math.max(18, S * 0.095),
+          hitTol: Math.max(12, S * 0.048 * tolMult),
+          allowTol: Math.max(18, S * 0.095 * tolMult),
           buckets: new Uint8Array(CONTOUR_BUCKETS)
         };
       }
@@ -2073,7 +2485,7 @@
           verts.push([t.x + Math.cos(a) * rad, t.y + Math.sin(a) * rad]);
         }
         const poly = buildPolyEdges(verts, true);
-        const edgeTol = Math.min(t.r * 0.18, Math.max(11, S * 0.030));
+        const edgeTol = Math.min(t.r * 0.22, Math.max(11, S * 0.030 * tolMult));
         const rAllow = t.r * 1.38;
         return {
           t, poly, edgeTol,
@@ -2088,7 +2500,7 @@
         [t.x + t.w, t.y + t.h],
         [t.x, t.y + t.h]
       ], true);
-      const edgeTol = Math.min(Math.min(t.w, t.h) * 0.25, Math.max(12, S * 0.042));
+      const edgeTol = Math.min(Math.min(t.w, t.h) * 0.28, Math.max(12, S * 0.042 * tolMult));
       const padA = S * 0.06;
       return {
         t, poly, edgeTol,
@@ -2180,7 +2592,7 @@
       for (let b = 0; b < CONTOUR_BUCKETS; b++) cnt += st.buckets[b];
       return cnt / CONTOUR_BUCKETS;
     });
-    const doneFlags = coverages.map(cov => cov >= CONTOUR_DONE_RATIO);
+    const doneFlags = coverages.map(cov => cov >= doneRatio);
 
     let doneCount = 0;
     for (let i = 0; i < doneFlags.length; i++) if (doneFlags[i]) doneCount++;
@@ -2236,8 +2648,14 @@
     const { curProfile, store, sfx, RATE, h } = ctx;
     const p = curProfile();
     const ids = (Array.isArray(L.scenes) && L.scenes.length) ? L.scenes : ['sun', 'cloud'];
-    const scenes = ids.map(id => SCENE_MAP[id]).filter(Boolean);
-    if (!scenes.length) scenes.push(SCENES[0]);
+    const baseLvl = Math.max(1, Math.min(6, Number(L._level) || 3));
+    const baseSeed = (Number(L._seed) || 1) >>> 0;
+    const scenes = ids.map((id, idx) => {
+      const base = SCENE_MAP[id];
+      if (!base) return null;
+      return Object.assign({}, base, { _level: baseLvl, _seed: (baseSeed + idx * 97) >>> 0 });
+    }).filter(Boolean);
+    if (!scenes.length) scenes.push(Object.assign({}, SCENES[0], { _level: baseLvl, _seed: baseSeed }));
 
     const lessonEl = stage.closest ? stage.closest('.lesson') : null;
     if (lessonEl) lessonEl.classList.add('lesson-draw');
@@ -2283,21 +2701,24 @@
     let lastEval = null, prevDoneCount = 0, scenePen = 0, hintPulseUntil = 0, evalThrottle = 0, clearPulseTimer = 0;
 
     function recheck(playChime = false) {
-      lastEval = evaluateFinishDraw(drawCv, scene);
+      lastEval = evaluateFinishDraw(drawCv, scene, scene._level);
       if (playChime && lastEval.doneCount > prevDoneCount && sfx && sfx.tap) {
         try { sfx.tap(); } catch (e) {}
       }
       prevDoneCount = lastEval.doneCount;
+      const ttl = scene.id === 'constellation'
+        ? `Созвездие «${CONSTELLATIONS[fdSeed(scene) % CONSTELLATIONS.length].name}»`
+        : scene.title;
       if (lastEval.status === 'messy') {
         lbl.textContent = `Рисуй по пунктиру! · ${lastEval.doneCount}/${lastEval.totalCount}`;
         lbl.classList.add('warn');
         lbl.classList.remove('ok');
       } else if (lastEval.status === 'ok') {
-        lbl.textContent = `${scene.title} · ${lastEval.doneCount}/${lastEval.totalCount} ✓`;
+        lbl.textContent = `${ttl} · ${lastEval.doneCount}/${lastEval.totalCount} ✓`;
         lbl.classList.add('ok');
         lbl.classList.remove('warn');
       } else {
-        lbl.textContent = `${scene.title} · ${lastEval.doneCount}/${lastEval.totalCount}`;
+        lbl.textContent = `${ttl} · ${lastEval.doneCount}/${lastEval.totalCount}`;
         lbl.classList.remove('ok', 'warn');
       }
       doneBtn.classList.toggle('ready', lastEval.status === 'ok');

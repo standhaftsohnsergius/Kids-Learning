@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.16.3';
+const APP_VERSION = '1.17.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -90,6 +90,7 @@ function makeProfile(name, avatar, ageGroup) {
     bankedStars: 0,
     letterStats: {},
     booksRead: {},
+    recentUsed: {},
     genSeed: { motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1, musiclab: 1, world: 1 },
     skill: KBEngine.defaultSkill(ag !== 'auto' ? ag : null),
     history: [],
@@ -129,6 +130,7 @@ function ensureProfiles() {
     p.bankedStars = Number(p.bankedStars) || 0;
     p.letterStats = p.letterStats && typeof p.letterStats === 'object' ? p.letterStats : {};
     p.booksRead = p.booksRead && typeof p.booksRead === 'object' ? p.booksRead : {};
+    p.recentUsed = p.recentUsed && typeof p.recentUsed === 'object' ? p.recentUsed : {};
     p.genSeed = Object.assign({ motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1, musiclab: 1, world: 1 }, p.genSeed || {});
     p.skill = Object.assign(KBEngine.defaultSkill(KBEngine.AGE_GROUPS[p.ageGroup] ? p.ageGroup : null), p.skill || {});
     p.history = Array.isArray(p.history) ? p.history : [];
@@ -329,7 +331,7 @@ function createRestEl({ isOverlay, saved, onUnlock }) {
   if (restMusicB) bindMusicBtn(restMusicB);
   const bindExBtns = () => {
     const sayB = $('#restSayEx', el), nxtB = $('#restNextEx', el);
-    if (sayB) sayB.onclick = () => { sfx.tap(); speak('Зарядка «' + curEx.title + '». ' + curEx.speak); };
+    if (sayB) sayB.onclick = () => { sfx.tap(); speak('Зарядка «' + curEx.title + '». ' + curEx.speak, { heroOverride: 'kolobok' }); };
     if (nxtB) nxtB.onclick = () => {
       sfx.tap();
       restExIdx = (restExIdx + 1) % BREAK_EXERCISES.length;
@@ -362,7 +364,7 @@ function openRestOverlay() {
   restOverlayEl = el;
   document.body.appendChild(el);
   syncMusicButtons();
-  speak('Ты отлично позанимался! Всё сохранено. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak);
+  speak('Ты отлично позанимался! Всё сохранено. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak, { heroOverride: 'kolobok' });
 }
 
 function noteInteraction() {
@@ -465,7 +467,7 @@ const sfx = {
   bad() { tone(220, .22, 'sine', .12); },
   tap() { tone(520, .06, 'triangle', .08); },
   win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, .25, 'triangle', .18, i * .12)); },
-  pad(i) { if (window.KBMusic) KBMusic.duck(1100); tone([330, 392, 494, 587][i], .3, 'triangle', .2); }
+  pad(i) { if (window.KBMusic) KBMusic.duck(1100); tone([330, 392, 494, 587, 659, 784][i % 6] || 440, .3, 'triangle', .2); }
 };
 let ruVoice = null;
 function pickVoice() {
@@ -639,7 +641,8 @@ function scene(kind) {
   const sun = kind.sky === 'night' ? `<circle cx="330" cy="70" r="34" fill="#FFF3B0"/><circle cx="345" cy="62" r="30" fill="${sky[0]}"/>${[[60,50],[120,90],[220,40],[270,110],[40,140]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#fff"/>`).join('')}` : `<circle cx="330" cy="70" r="38" fill="#FFD447"/><circle cx="330" cy="70" r="52" fill="#FFD447" opacity=".25"/>`;
   const trees = `<g><rect x="34" y="200" width="12" height="40" fill="#8B5A2B"/><path d="M40 120 L74 210 H6z" fill="#3FA65A"/><path d="M40 150 L80 230 H0z" fill="#2E8F4A"/></g><g><rect x="354" y="210" width="10" height="34" fill="#8B5A2B"/><circle cx="359" cy="196" r="30" fill="#4CB868"/></g>`;
   const flowers = [60, 120, 250, 320, 180].map((x, i) => `<g transform="translate(${x} ${340 + (i % 2) * 22})"><circle r="7" fill="${['#FF6B8A', '#FFD447', '#FFFFFF', '#B07CFF', '#FF9A3D'][i]}"/><circle r="3" fill="#F2A900"/></g>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="400" height="400" fill="url(#s)"/>${sun}<ellipse cx="90" cy="90" rx="40" ry="14" fill="#fff" opacity=".8"/><ellipse cx="200" cy="60" rx="30" ry="10" fill="#fff" opacity=".7"/><path d="M0 250 Q100 200 200 245 T400 235 V400 H0z" fill="#7BD389"/><path d="M0 300 Q120 260 230 300 T400 290 V400 H0z" fill="#5CC273"/>${trees}${flowers}${kind.chars.map(c => nest(c[0], c[1], c[2], c[3])).join('')}</svg>`;
+  const rainbow = kind.rainbow ? `<g opacity=".72" fill="none" stroke-linecap="round"><path d="M40 280 A160 160 0 0 1 360 280" stroke="#FF5C77" stroke-width="10"/><path d="M52 280 A148 148 0 0 1 348 280" stroke="#FFB800" stroke-width="10"/><path d="M64 280 A136 136 0 0 1 336 280" stroke="#22C55E" stroke-width="10"/><path d="M76 280 A124 124 0 0 1 324 280" stroke="#38BDF8" stroke-width="10"/></g>` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="400" height="400" fill="url(#s)"/>${sun}${rainbow}<ellipse cx="90" cy="90" rx="40" ry="14" fill="#fff" opacity=".8"/><ellipse cx="200" cy="60" rx="30" ry="10" fill="#fff" opacity=".7"/><path d="M0 250 Q100 200 200 245 T400 235 V400 H0z" fill="#7BD389"/><path d="M0 300 Q120 260 230 300 T400 290 V400 H0z" fill="#5CC273"/>${trees}${flowers}${kind.chars.map(c => nest(c[0], c[1], c[2], c[3])).join('')}</svg>`;
 }
 const sceneURL = k => 'url(data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(scene(k)))) + ')';
 
@@ -1487,7 +1490,7 @@ function restScreen(after) {
   });
   app.appendChild(el);
   syncMusicButtons();
-  speak('Ты отлично позанимался! Пора отдохнуть. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak);
+  speak('Ты отлично позанимался! Пора отдохнуть. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak, { heroOverride: 'kolobok' });
 }
 
 /* ---------- LESSON SHELL ---------- */
@@ -2353,7 +2356,10 @@ RUN.pattern = (stage, L, api) => {
   return choiceTasks(stage, api, tasks);
 };
 RUN.shadow = (stage, L, api) => {
-  const tasks = L.tasks.map(([a, bad]) => ({ prompt: 'Чья это тень?', display: `<span class="shadow-img">${renderPic(a)}</span>`, options: [{ html: renderPic(a), correct: true }, ...bad.map(b => ({ html: renderPic(b) }))] }));
+  const tasks = L.tasks.map(([a, bad], i) => {
+    const rot = L.rotate ? (i % 2 === 0 ? 'transform:rotate(-22deg)' : 'transform:rotate(22deg)') : '';
+    return { prompt: 'Чья это тень?', display: `<span class="shadow-img" style="display:inline-flex;${rot}">${renderPic(a)}</span>`, options: [{ html: renderPic(a), correct: true }, ...bad.map(b => ({ html: renderPic(b) }))] };
+  });
   return choiceTasks(stage, api, tasks);
 };
 RUN.odd = (stage, L, api) => {
@@ -2403,7 +2409,7 @@ RUN.memory = (stage, L, api) => {
     if (!rect.width || !rect.height) return;
     const isWide = rect.width > rect.height * 1.25;
     const cols = isWide
-      ? (cards.length <= 6 ? 3 : cards.length <= 8 ? 4 : 6)
+      ? (cards.length <= 6 ? 3 : cards.length <= 8 ? 4 : cards.length === 14 ? 7 : 6)
       : (cards.length <= 6 ? 3 : 4);
     const rows = Math.ceil(cards.length / cols);
     const gap = isWide ? 8 : 12;
@@ -2439,8 +2445,12 @@ RUN.memory = (stage, L, api) => {
 };
 /* ---- NEURO: simon ---- */
 RUN.simon = (stage, L, api) => {
-  const pads = [['#FF4D5E', '🍓'], ['#27AEFF', '🫐'], ['#22C55E', '🍏'], ['#FFC107', '🍋']];
-  const box = h(`<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="score" id="sc"></div><div class="simon">${pads.map((p, i) => `<button class="pad" data-i="${i}" style="background:${p[0]}">${renderPic(p[1])}</button>`).join('')}</div></div>`);
+  const allPads = [['#FF4D5E', '🍓'], ['#27AEFF', '🫐'], ['#22C55E', '🍏'], ['#FFC107', '🍋'], ['#9333EA', '🍇'], ['#FF6B35', '🥕']];
+  const padN = Math.max(4, Math.min(6, Number(L.padCount) || 4));
+  const pads = allPads.slice(0, padN);
+  const stepMs = Math.max(260, Number(L.stepMs) || 550);
+  const colsStyle = padN > 4 ? 'grid-template-columns:repeat(3,1fr);aspect-ratio:3/2;width:min(88vw,460px,calc((100vh - 280px) * 1.45))' : '';
+  const box = h(`<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="score" id="sc"></div><div class="simon" style="${colsStyle}">${pads.map((p, i) => `<button class="pad" data-i="${i}" style="background:${p[0]}">${renderPic(p[1])}</button>`).join('')}</div></div>`);
   stage.appendChild(box);
   const els = box.querySelectorAll('.pad'), sc = box.querySelector('#sc');
   let seq = [], input = [], len = 2, accept = false, alive = true;
@@ -2457,11 +2467,11 @@ RUN.simon = (stage, L, api) => {
     for (const i of seq.slice(0, len)) {
       await waitWhileRest();
       if (!alive) return;
-      els[i].classList.add('lit'); sfx.pad(i); await sleep(550); els[i].classList.remove('lit'); await sleep(250);
+      els[i].classList.add('lit'); sfx.pad(i); await sleep(stepMs); els[i].classList.remove('lit'); await sleep(Math.max(140, Math.round(stepMs * 0.45)));
     }
     accept = true; api.say('Теперь твоя очередь!');
   }
-  function newSeq() { seq = Array.from({ length: L.max }, () => rnd(4)); for (let i = 1; i < seq.length; i++) if (seq[i] === seq[i - 1] && Math.random() < .6) seq[i] = (seq[i] + 1) % 4; }
+  function newSeq() { seq = Array.from({ length: L.max }, () => rnd(padN)); for (let i = 1; i < seq.length; i++) if (seq[i] === seq[i - 1] && Math.random() < .6) seq[i] = (seq[i] + 1) % padN; }
   els.forEach(b => b.onpointerdown = async () => {
     if (!accept) return; const i = +b.dataset.i; b.classList.add('lit'); sfx.pad(i); setTimeout(() => b.classList.remove('lit'), 220);
     input.push(i);
@@ -2490,7 +2500,10 @@ RUN.simon = (stage, L, api) => {
 };
 /* ---- NEURO: go/no-go ---- */
 RUN.whack = (stage, L, api) => {
-  const box = h(`<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="score" id="sc">Поймано: 0 из ${L.goal}</div><div class="holes">${Array.from({ length: 9 }, (_, i) => `<button class="hole" data-i="${i}"></button>`).join('')}</div></div>`);
+  const tList = (Array.isArray(L.targets) && L.targets.length) ? L.targets : [L.target];
+  const isMulti = tList.length > 1;
+  const tgIcons = tList.map(e => renderPic(e)).join(' ');
+  const box = h(`<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="score" id="sc">Лови ${tgIcons} · 0 из ${L.goal}</div><div class="holes">${Array.from({ length: 9 }, (_, i) => `<button class="hole" data-i="${i}"></button>`).join('')}</div></div>`);
   stage.appendChild(box);
   const holes = box.querySelectorAll('.hole'), sc = box.querySelector('#sc');
   let caught = 0, t, alive = true, speed = L.speed;
@@ -2499,19 +2512,37 @@ RUN.whack = (stage, L, api) => {
     if (!alive) return;
     if (isRestActive()) { t = setTimeout(spawn, 800); return; }
     holes.forEach(x => { x.innerHTML = ''; x.dataset.k = ''; });
-    const n = 1 + (caught > 4 ? 1 : 0); const idx = shuffle([...Array(9).keys()]).slice(0, n);
+    const n = 1 + (caught > 3 || isMulti ? 1 : 0); const idx = shuffle([...Array(9).keys()]).slice(0, n);
     let hasTarget = false;
-    idx.forEach((i, j) => { const tg = j === 0 ? Math.random() < .62 : !hasTarget; if (tg) hasTarget = true; const e = tg ? L.target : L.other[rnd(L.other.length)]; holes[i].innerHTML = `<span>${renderPic(e)}</span>`; holes[i].dataset.k = tg ? 't' : 'o'; });
+    idx.forEach((i, j) => {
+      const tg = j === 0 ? Math.random() < .62 : !hasTarget;
+      if (tg) hasTarget = true;
+      const e = tg ? tList[rnd(tList.length)] : L.other[rnd(L.other.length)];
+      holes[i].innerHTML = `<span>${renderPic(e)}</span>`;
+      holes[i].dataset.k = tg ? 't' : 'o';
+    });
     t = setTimeout(spawn, speed);
   }
   holes.forEach(b => b.onpointerdown = () => {
     if (!b.dataset.k) return;
-    if (b.dataset.k === 't') { caught++; sfx.ok(); b.dataset.k = ''; b.innerHTML = `<span>${renderPic('✨')}</span>`; sc.textContent = `Поймано: ${caught} из ${L.goal}`; api.dots(L.goal, caught); speed = Math.max(900, speed - 40);
-      if (caught >= L.goal) { alive = false; clearTimeout(t); const winTxt = L.target === '🍓' ? 'Все ягодки собраны!' : `Все ${L.label || 'картинки'} собраны!`; api.good(winTxt, L.target === '🍓' ? {} : { speak: 'Супер!' }); api.done(0); } }
-    else { b.dataset.k = ''; b.innerHTML = `<span>${renderPic('😮')}</span>`; if (L.target === '🍓') api.bad('Ой! Это не ягодка. Будь внимателен!'); else api.bad(`Ой! Это не ${L.target}. Будь внимателен!`, { speak: L.hint || 'Почти! Попробуй ещё.' }); }
+    if (b.dataset.k === 't') {
+      caught++; sfx.ok(); b.dataset.k = ''; b.innerHTML = `<span>${renderPic('✨')}</span>`;
+      sc.innerHTML = `Лови ${tgIcons} · ${caught} из ${L.goal}`;
+      api.dots(L.goal, caught); speed = Math.max(850, speed - 38);
+      if (caught >= L.goal) {
+        alive = false; clearTimeout(t);
+        const winTxt = tList[0] === '🍓' && !isMulti ? 'Все ягодки собраны!' : `Все ${L.label || 'картинки'} собраны!`;
+        api.good(winTxt, (tList[0] === '🍓' && !isMulti) ? {} : { speak: 'Супер!' });
+        api.done(0);
+      }
+    } else {
+      b.dataset.k = ''; b.innerHTML = `<span>${renderPic('😮')}</span>`;
+      if (tList[0] === '🍓' && !isMulti) api.bad('Ой! Это не ягодка. Будь внимателен!');
+      else api.bad('Ой! Это лишняя картинка. Будь внимателен!', { speak: L.hint || 'Почти! Попробуй ещё.' });
+    }
   });
   t = setTimeout(spawn, 1500);
-  api.onHint(() => api.say('Жми только на ' + L.target + '. Если видишь ' + L.other.join(' или ') + ' — стоп, руки за спину!', { speak: L.target === '🍓' ? 'Жми только на ягодку. Пчёлку и грибок не трогай.' : (L.hint || 'Нажимай только на нужные картинки!'), rate: RATE.hint }));
+  api.onHint(() => api.say(L.hint || 'Нажимай только на нужные картинки! Другие не трогай.', { rate: RATE.hint }));
   return () => { alive = false; clearTimeout(t); };
 };
 /* ---- NEURO: two hands ---- */
@@ -2548,31 +2579,91 @@ RUN.bihand = (stage, L, api) => {
 };
 /* ---- NEURO: mirror ---- */
 RUN.mirror = (stage, L, api) => {
-  const R = L.rows, Hf = L.half, C = Hf * 2; let round = 0, target, filled, alive = true, locked = false;
-  const box = h('<div style="flex:1;display:flex;align-items:center"></div>'); stage.appendChild(box);
-  function gen() { const cells = new Set(); const n = 3 + round * 2; while (cells.size < n) cells.add(rnd(R) * Hf + rnd(Hf)); return [...cells]; }
+  const colorN = L.colorCount === 2 ? 2 : 1;
+  const isHoriz = L.axis === 'h';
+  const R = isHoriz ? 6 : L.rows;
+  const Hf = isHoriz ? 3 : L.half;
+  const C = isHoriz ? Math.min(6, L.half * 2) : Hf * 2;
+  const cCols = [null, '#14C49B', '#F97316'];
+  let round = 0, targetMap = new Map(), userMap = new Map(), alive = true, locked = false;
+  const box = h('<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px"></div>');
+  stage.appendChild(box);
+  function gen() {
+    const map = new Map();
+    const n = 3 + round * 2;
+    const maxR = isHoriz ? Hf : R, maxC = isHoriz ? C : Hf;
+    while (map.size < Math.min(n, maxR * maxC - 1)) {
+      const r = rnd(maxR), c = rnd(maxC);
+      const col = colorN === 2 ? (1 + rnd(2)) : 1;
+      map.set(`${r},${c}`, col);
+    }
+    return map;
+  }
+  function checkWin() {
+    if (userMap.size !== targetMap.size) return false;
+    for (const [k, v] of targetMap.entries()) if (userMap.get(k) !== v) return false;
+    return true;
+  }
   function show() {
     locked = false;
-    api.dots(L.rounds, round); const left = gen(); target = new Set(left.map(v => { const r = Math.floor(v / Hf), c = v % Hf; return r * C + (C - 1 - c); })); filled = new Set();
+    api.dots(L.rounds, round);
+    const srcMap = gen();
+    targetMap = new Map(); userMap = new Map();
+    srcMap.forEach((col, k) => {
+      const [r, c] = k.split(',').map(Number);
+      const tk = isHoriz ? `${R - 1 - r},${c}` : `${r},${C - 1 - c}`;
+      targetMap.set(tk, col);
+    });
+    const legend = colorN === 2
+      ? `<div style="display:flex;gap:12px;align-items:center;font-size:13px;font-weight:800;color:var(--ink2)"><span>Нажми:</span><span style="display:inline-flex;align-items:center;gap:4px"><i style="width:14px;height:14px;border-radius:4px;background:${cCols[1]};display:inline-block"></i>1×</span><span style="display:inline-flex;align-items:center;gap:4px"><i style="width:14px;height:14px;border-radius:4px;background:${cCols[2]};display:inline-block"></i>2×</span></div>`
+      : '';
     const g = h(`<div class="mirror" style="grid-template-columns:repeat(${C},1fr)"></div>`);
-    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const id = r * C + c; const isL = c < Hf; const on = isL && left.includes(r * Hf + c); const d = h(`<button class="mc ${isL ? 'l' : ''} ${on ? 'fill' : ''} ${c === Hf ? 'sep' : ''}"></button>`); if (!isL) d.onclick = () => tap(d, id); g.appendChild(d); }
-    box.innerHTML = ''; box.appendChild(g);
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      const k = `${r},${c}`;
+      const isSrc = isHoriz ? r < Hf : c < Hf;
+      const onCol = isSrc ? (srcMap.get(k) || 0) : 0;
+      const styleStr = onCol ? `background:${cCols[onCol]};border-color:${cCols[onCol]}` : '';
+      const axisCls = isHoriz ? (r === Hf ? 'sep-h' : '') : (c === Hf ? 'sep' : '');
+      const d = h(`<button class="mc ${isSrc ? 'l' : ''} ${onCol ? 'fill' : ''} ${axisCls}" data-k="${k}" style="${styleStr}"></button>`);
+      if (!isSrc) d.onclick = () => tap(d, k);
+      g.appendChild(d);
+    }
+    box.innerHTML = legend; box.appendChild(g);
   }
-  async function tap(d, id) {
-    if (locked || filled.has(id)) return;
-    if (target.has(id)) {
-      filled.add(id); d.classList.add('fill'); sfx.tap();
-      if (filled.size === target.size) {
-        locked = true; round++;
-        await api.good('Точное отражение!');
-        if (!alive) return;
-        if (round >= L.rounds) { api.dots(L.rounds, round); api.done(0); }
-        else { await sleep(settings.voice ? 250 : 750); if (alive) show(); }
-      }
-    } else { d.classList.add('err'); setTimeout(() => d.classList.remove('err'), 400); api.bad('В зеркале эта клеточка пустая. Посмотри на левую сторону.'); }
+  async function tap(d, k) {
+    if (locked) return;
+    if (!targetMap.has(k)) {
+      d.classList.add('err'); setTimeout(() => d.classList.remove('err'), 400);
+      api.bad('В зеркале эта клеточка пустая. Посмотри на левую сторону.');
+      return;
+    }
+    const want = targetMap.get(k);
+    if (colorN === 1) {
+      if (userMap.has(k)) return;
+      userMap.set(k, 1); d.classList.add('fill'); d.style.background = cCols[1]; d.style.borderColor = cCols[1]; sfx.tap();
+    } else {
+      const next = ((userMap.get(k) || 0) + 1) % 3;
+      if (next === 0) { userMap.delete(k); d.classList.remove('fill'); d.style.background = ''; d.style.borderColor = ''; }
+      else { userMap.set(k, next); d.classList.add('fill'); d.style.background = cCols[next]; d.style.borderColor = cCols[next]; }
+      sfx.tap();
+      if (next !== want && next !== 0) return; // let user cycle cleanly to 2nd color
+    }
+    if (checkWin()) {
+      locked = true; round++;
+      await api.good('Точное отражение!');
+      if (!alive) return;
+      if (round >= L.rounds) { api.dots(L.rounds, round); api.done(0); }
+      else { await sleep(settings.voice ? 250 : 750); if (alive) show(); }
+    }
   }
   show();
-  api.onHint(() => { const rest = [...target].filter(x => !filled.has(x)); if (!rest.length) return; const cells = box.querySelectorAll('.mc'); const d = cells[rest[0]]; d.style.outline = '4px solid ' + api.color; setTimeout(() => d.style.outline = '', 1200); api.say('Вот одна клеточка!', { silent: true }); });
+  api.onHint(() => {
+    const rest = [...targetMap.entries()].filter(([k, v]) => userMap.get(k) !== v);
+    if (!rest.length) return;
+    const d = box.querySelector(`.mc[data-k="${rest[0][0]}"]`);
+    if (d) { d.style.outline = `4px solid ${cCols[rest[0][1]] || api.color}`; setTimeout(() => d.style.outline = '', 1200); }
+    api.say('Вот одна клеточка!', { silent: true });
+  });
   return () => { alive = false; };
 };
 
@@ -2709,6 +2800,16 @@ RUN.maze = (stage, L, api) => {
     return n * 2;
   })();
   let pos = [0, 0], trail = [[0, 0]], steps = 0, S, cell, won = false;
+  const starCells = [];
+  const starWant = Math.max(0, Math.min(3, Number(L.collectStars) || 0));
+  if (starWant > 0) {
+    const cands = [];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      if ((x === 0 && y === 0) || (x === n - 1 && y === n - 1)) continue;
+      cands.push([x, y]);
+    }
+    shuffle(cands).slice(0, starWant).forEach(pt => starCells.push({ x: pt[0], y: pt[1], got: false }));
+  }
   const imgs = {}; ['fox', 'kolobok'].forEach(k => { const im = new Image(); im.onload = draw; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(CH[k].svg); imgs[k] = im; });
   function size() {
     const r = stage.getBoundingClientRect();
@@ -2723,9 +2824,20 @@ RUN.maze = (stage, L, api) => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cell = S / n; draw();
   }
+  function drawStar(cx, cy, r) {
+    ctx.save(); ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 === 0 ? r : r * 0.46;
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fillStyle = '#FACC15'; ctx.fill(); ctx.strokeStyle = '#B45309'; ctx.lineWidth = Math.max(1.5, r * 0.14); ctx.stroke(); ctx.restore();
+  }
   function draw() {
     if (!cell) return; ctx.fillStyle = '#E9F7E4'; ctx.fillRect(0, 0, S, S);
     ctx.strokeStyle = 'rgba(242,169,0,.45)'; ctx.lineWidth = cell * .3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); trail.forEach(([x, y], i) => { const px = (x + .5) * cell, py = (y + .5) * cell; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke();
+    starCells.forEach(sc => { if (!sc.got) drawStar((sc.x + 0.5) * cell, (sc.y + 0.5) * cell, cell * 0.28); });
     ctx.strokeStyle = '#5B8C3A'; ctx.lineWidth = Math.max(4, cell * .1);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const w = walls[y][x], X0 = x * cell, Y0 = y * cell; ctx.beginPath();
       if (w.n) { ctx.moveTo(X0, Y0); ctx.lineTo(X0 + cell, Y0); } if (w.w) { ctx.moveTo(X0, Y0); ctx.lineTo(X0, Y0 + cell); }
@@ -2739,7 +2851,10 @@ RUN.maze = (stage, L, api) => {
     if (walls[y][x][w]) return false;
     pos = [x + dx, y + dy]; steps++;
     const prev = trail[trail.length - 2]; if (prev && prev[0] === pos[0] && prev[1] === pos[1]) trail.pop(); else trail.push(pos);
-    sfx.tap(); draw();
+    let gotStar = false;
+    starCells.forEach(sc => { if (!sc.got && sc.x === pos[0] && sc.y === pos[1]) { sc.got = true; gotStar = true; } });
+    if (gotStar) sfx.ok(); else sfx.tap();
+    draw();
     if (pos[0] === n - 1 && pos[1] === n - 1) { won = true; api.dots(1, 1); api.good('Лисичка нашла Колобка! Ура!'); api.done(0, Math.floor(Math.max(0, steps - shortestLen) / 3)); }
     return true;
   }
@@ -2869,19 +2984,38 @@ RUN.compare = (stage, L, api) => {
   const lo = Math.max(1, L.min || 1);
   const hi = Math.max(lo + 1, L.max || 5);
   const isNum = !!L.numeric;
+  const isExpr = !!L.exprCompare;
+  function makeExpr(val, maxVal) {
+    const canSub = val >= 2 && maxVal >= val + 2 && rnd(2) === 0;
+    if (canSub) {
+      const b = 1 + rnd(Math.min(9, maxVal - val));
+      return `${val + b} − ${b}`;
+    }
+    const safeVal = Math.max(2, val);
+    const a = 1 + rnd(safeVal - 1);
+    return `${a} + ${safeVal - a}`;
+  }
   const tasks = kinds.map((sign, ri) => {
     const em = MATH_EMOJI[ri % MATH_EMOJI.length];
     const emH = renderPic(em);
+    const eLo = isExpr ? Math.max(2, lo) : lo;
+    const eHi = Math.max(eLo + 1, hi);
     let a, b;
-    if (sign === '=') { a = lo + rnd(hi - lo + 1); b = a; }
-    else if (sign === '>') { a = (lo + 1) + rnd(Math.max(1, hi - lo)); b = lo + rnd(Math.max(1, a - lo)); }
-    else { b = (lo + 1) + rnd(Math.max(1, hi - lo)); a = lo + rnd(Math.max(1, b - lo)); }
-    const boxHtml = n => isNum
-      ? `<div class="math-num-box">${n}</div>`
-      : `<div class="cmp-box">${Array.from({ length: n }, () => `<span>${emH}</span>`).join('')}</div>`;
+    if (sign === '=') { a = eLo + rnd(eHi - eLo + 1); b = a; }
+    else if (sign === '>') { a = (eLo + 1) + rnd(Math.max(1, eHi - eLo)); b = eLo + rnd(Math.max(1, a - eLo)); }
+    else { b = (eLo + 1) + rnd(Math.max(1, eHi - eLo)); a = eLo + rnd(Math.max(1, b - eLo)); }
+    const boxHtml = n => isExpr
+      ? `<div class="math-num-box expr">${makeExpr(n, eHi)}</div>`
+      : isNum
+        ? `<div class="math-num-box">${n}</div>`
+        : `<div class="cmp-box">${Array.from({ length: n }, () => `<span>${emH}</span>`).join('')}</div>`;
     return {
       prompt: 'Поставь знак: больше, меньше или равно?',
-      speak: isNum ? 'Сравни два числа: слева больше, меньше или равно?' : 'Сравни две кучки: слева больше, меньше или поровну?',
+      speak: isExpr
+        ? 'Сравни два выражения: больше, меньше или равно?'
+        : isNum
+          ? 'Сравни два числа: слева больше, меньше или равно?'
+          : 'Сравни две кучки: слева больше, меньше или поровну?',
       small: true,
       display: `<div class="cmp-row">${boxHtml(a)}<div class="cmp-mid">?</div>${boxHtml(b)}</div>`,
       options: [
@@ -2890,23 +3024,26 @@ RUN.compare = (stage, L, api) => {
         { html: '<span>&lt;</span><small>меньше</small>', txt: 1, cls: 'cmp-opt', correct: sign === '<' }
       ],
       praise: sign === '=' ? `Верно! ${a} равно ${b}!` : `Верно! ${a} ${sign === '>' ? 'больше' : 'меньше'} ${b}!`,
-      hint: isNum ? `Подумай, какое число больше: ${a} или ${b}. Клювик знака смотрит туда, где меньше!` : `Слева ${a}, а справа ${b}. Клювик знака смотрит туда, где меньше!`
+      hint: `Слева ${a}, а справа ${b}. Клювик знака смотрит туда, где меньше!`
     };
   });
   return choiceTasks(stage, api, tasks);
 };
 RUN.neighbors = (stage, L, api) => {
+  const step = Math.max(1, L.step || 1);
   const lo = Math.max(1, L.min || 1);
-  const hi = Math.max(lo + 3, L.max || 10);
+  const hi = Math.max(lo + 3 * step, L.max || 10);
+  const maxStart = Math.max(lo, hi - 3 * step);
   const tasks = Array.from({ length: L.rounds }, () => {
-    const start = lo + rnd(Math.max(1, hi - lo - 2));
-    const seq = [start, start + 1, start + 2, start + 3];
+    let start = lo + rnd(Math.max(1, maxStart - lo + 1));
+    if (step === 2 && start % 2 !== 0 && start + 1 <= maxStart) start++;
+    const seq = [start, start + step, start + 2 * step, start + 3 * step];
     const missIdx = rnd(4);
     const ans = seq[missIdx];
-    const opts = mathChoices(ans, lo, hi);
+    const opts = mathChoices(ans, lo, Math.max(hi, ans + step));
     return {
-      prompt: 'Какая цифра спряталась?',
-      speak: 'Посчитай по порядку и найди, какая цифра спряталась.',
+      prompt: step === 2 ? 'Считай через два! Какое число спряталось?' : 'Какая цифра спряталась?',
+      speak: step === 2 ? 'Считай через два! Какое число спряталось?' : 'Посчитай по порядку и найди, какая цифра спряталась.',
       small: true,
       display: `<div class="num-row">${seq.map((v, i) => `<div class="num-tile ${i === missIdx ? 'q' : ''}">${i === missIdx ? '?' : v}</div>`).join('')}</div>`,
       options: opts.map(v => ({ html: v, txt: 1, correct: v === ans })),
@@ -2921,6 +3058,60 @@ RUN.mathops = (stage, L, api) => {
     const em = MATH_EMOJI[ri % MATH_EMOJI.length];
     const emH = renderPic(em);
     const op = L.op === 'mix' ? (ri % 2 === 0 ? '+' : '-') : L.op;
+    if (op === 'missing') {
+      const loS = Math.max(4, L.minSum || 4);
+      const hiS = Math.max(loS, L.maxSum || 15);
+      const c = loS + rnd(hiS - loS + 1);
+      const a = 1 + rnd(c - 1);
+      const b = c - a;
+      const missFirst = ri % 2 === 1;
+      const ans = missFirst ? a : b;
+      const known = missFirst ? b : a;
+      const opts = mathChoices(ans, 1, Math.max(hiS, ans + 3));
+      const visual = missFirst
+        ? `<div class="math-ops-row"><div class="math-num-box q">?</div><span class="math-plus">+</span><div class="math-num-box">${b}</div><span class="math-plus">=</span><div class="math-num-box">${c}</div></div>`
+        : `<div class="math-ops-row"><div class="math-num-box">${a}</div><span class="math-plus">+</span><div class="math-num-box q">?</div><span class="math-plus">=</span><div class="math-num-box">${c}</div></div>`;
+      return {
+        prompt: 'Найди пропущенное число!',
+        speak: 'Найди пропущенное число!',
+        small: true,
+        display: visual,
+        options: opts.map(v => ({ html: v, txt: 1, correct: v === ans })),
+        praise: `Верно! ${a} плюс ${b} равно ${c}!`,
+        hint: `У нас есть ${known}. Сколько не хватает, чтобы стало ${c}?`
+      };
+    }
+    if (op === 'chain') {
+      const hiS = Math.max(8, L.maxSum || 20);
+      const addFirst = ri % 2 === 0;
+      let a, b, c, s1, s2, mid, ans;
+      if (addFirst) {
+        s1 = '+'; s2 = '−';
+        mid = Math.min(hiS, 5 + rnd(Math.max(1, hiS - 4)));
+        a = 1 + rnd(mid - 1);
+        b = mid - a;
+        c = 1 + rnd(Math.max(1, mid - 1));
+        ans = mid - c;
+      } else {
+        s1 = '−'; s2 = '+';
+        a = 4 + rnd(Math.max(1, hiS - 3));
+        b = 1 + rnd(Math.max(1, a - 2));
+        mid = a - b;
+        const maxC = Math.max(1, hiS - mid);
+        c = 1 + rnd(Math.min(maxC, Math.max(2, Math.floor(hiS / 2))));
+        ans = mid + c;
+      }
+      const opts = mathChoices(ans, 1, Math.max(hiS, ans + 2));
+      return {
+        prompt: 'Реши цепочку по порядку!',
+        speak: 'Реши цепочку по порядку!',
+        small: true,
+        display: `<div class="math-ops-row chain"><div class="math-num-box">${a}</div><span class="math-plus">${s1}</span><div class="math-num-box">${b}</div><span class="math-plus">${s2}</span><div class="math-num-box">${c}</div><span class="math-plus">=</span><div class="math-num-box q">?</div></div>`,
+        options: opts.map(v => ({ html: v, txt: 1, correct: v === ans })),
+        praise: `Точно! Это ${ans}!`,
+        hint: `Точно! Это ${ans}!`
+      };
+    }
     if (op === '+') {
       const loS = Math.max(2, L.minSum || 2);
       const hiS = Math.max(loS, L.maxSum || 5);
@@ -3330,6 +3521,7 @@ function parents() {
     delete p.stickers;
     p.letterStats = {};
     p.booksRead = {};
+    p.recentUsed = {};
     p.outfit = 'none';
     clearActiveSession(p);
     saveProfiles();

@@ -140,17 +140,12 @@
 
   function allKeys(map, parts, hero) {
     const out = [];
-    let anyHero = false, anyPlain = false;
     for (const p of parts) {
       if (p == null) return null;
       const r = lookupKeyMeta(map, p, hero);
       if (!r) return null;
-      if (r.heroMatched) anyHero = true;
-      else anyPlain = true;
       out.push(r.key);
     }
-    // В режиме cast не склеиваем внутри одной фразы голос другого героя с дефолтным Колобком
-    if (hero && hero !== 'kolobok' && anyHero && anyPlain) return null;
     return out.length ? out : null;
   }
 
@@ -309,7 +304,7 @@
     if (m) return allKeys(map, ['прибавь к', m[1], 'ещё', m[2], 'получится', m[3]], hero);
 
     m = low.match(/^отсчитай от (\d+) назад (\d+) раз(а)?:\s*получится (\d+)[.!?]*$/);
-    if (m) return m[3] ? allKeys(map, ['отсчитай от', m[1], 'назад', m[2], 'раза получится', m[4]], hero) : null;
+    if (m) return allKeys(map, ['отсчитай от', m[1], 'назад', m[2], m[3] ? 'раза получится' : 'раз получится', m[4]], hero);
 
     m = low.match(/^назови числа по порядку:\s*([^?]+)\??$/);
     if (m) {
@@ -318,7 +313,21 @@
       if (r) return r;
     }
 
-    // 7. Зарядка (EXER): "<название>. <шаги>"
+    // 7. Экран отдыха и зарядка (BREAK_EXERCISES / EXER)
+    m = low.match(/^ты отлично позанимался!\s*(всё сохранено|пора отдохнуть)\.\s*давай сделаем зарядку\s*[«"]([^»"]+)[»"]:\s*(.+)$/);
+    if (m) {
+      const r = allKeys(map, ['ты отлично позанимался ' + m[1], 'давай сделаем зарядку', m[2], m[3]], hero)
+        || allKeys(map, ['ты отлично позанимался ' + m[1], 'давай сделаем зарядку', m[3]], hero);
+      if (r) return r;
+    }
+
+    m = low.match(/^зарядка\s*[«"]([^»"]+)[»"]\.\s*(.+)$/);
+    if (m) {
+      const r = allKeys(map, ['зарядка', m[1], m[2]], hero)
+        || allKeys(map, ['зарядка', m[2]], hero);
+      if (r) return r;
+    }
+
     const dotPos = raw.indexOf('. ');
     if (dotPos > 0) {
       const partA = raw.slice(0, dotPos);

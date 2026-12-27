@@ -561,9 +561,72 @@
     { sky: 'day', chars: [['hedgehog', 70, 190, 130], ['bunny', 230, 170, 130]] },
     { sky: 'spring', chars: [['owl', 110, 120, 150], ['bear', 220, 220, 140]] }
   ];
+  const HERO_IDS_ALL = ['kolobok', 'fox', 'bear', 'bunny', 'owl', 'hedgehog'];
+  function buildProceduralJigScene(rng, li) {
+    const skies = ['day', 'dusk', 'night', 'spring'];
+    const sky = skies[rInt(rng, skies.length)];
+    const charCount = li <= 1 ? 1 + (rng() < 0.35 ? 1 : 0) : (li <= 3 ? 2 : (rng() < 0.5 ? 2 : 3));
+    const heroes = seededShuffle(HERO_IDS_ALL, rng).slice(0, charCount);
+    const slots = charCount === 1
+      ? [[120, 165, 175]]
+      : charCount === 2
+      ? [[55 + rInt(rng, 25), 165 + rInt(rng, 25), 135], [220 + rInt(rng, 25), 185 + rInt(rng, 25), 125]]
+      : [[35, 185, 115], [148, 138, 122], [255, 200, 110]];
+    const chars = heroes.map((h, i) => [h, slots[i][0], slots[i][1], slots[i][2]]);
+    return { sky, chars, rainbow: (sky === 'day' || sky === 'spring') && rng() < 0.6 };
+  }
+
+  /* Проверенные наборы WebP-иконок (все есть в web/art.js) */
+  const PATTERN_GROUPS = [
+    ['🔴', '🔵', '🟢', '🟡', '🔺', '🟦'],
+    ['🍎', '🍐', '🍌', '🍓', '🍇', '🍋'],
+    ['🐻', '🦊', '🐰', '🦔', '🦉', '🐱'],
+    ['☀️', '🌙', '⭐', '🌸', '🌻', '🍀'],
+    ['🚗', '🚌', '🚲', '🚀', '⛵', '🚂'],
+    ['⚽', '🏀', '🎈', '🎁', '🔔', '🥁']
+  ];
   const PATTERNS_SIMPLE = [['🔴🔵🔴🔵🔴', '🔵', ['🔴', '🟢']], ['🍎🍐🍎🍐🍎', '🍐', ['🍌', '🍎']], ['⭐⭐🌙⭐⭐', '🌙', ['⭐', '☀️']], ['🐻🦊🐻🦊🐻', '🦊', ['🐰', '🐻']], ['🟡🟡🟢🟡🟡', '🟢', ['🟡', '🔴']], ['🌸🍀🌸🍀🌸', '🍀', ['🌸', '🍁']]];
-  const PATTERNS_HARD = [['🔺🟦🟡🔺🟦', '🟡', ['🔺', '🟦']], ['🍓🍓🍋🍋🍓🍓', '🍋', ['🍓', '🍏']], ['🐣🐥🐔🐣🐥', '🐔', ['🐣', '🦆']], ['1️⃣2️⃣3️⃣1️⃣2️⃣', '3️⃣', ['1️⃣', '4️⃣']], ['🌑🌓🌕🌑🌓', '🌕', ['🌑', '🌗']], ['🚗🚌🚲🚗🚌', '🚲', ['🚗', '🚂']]];
-  const SHADOW_POOL = ['🐘', '🦒', '🚲', '🍐', '🦋', '🐢', '🐇', '🦉', '🚗', '🚀', '🌳', '🍄', '🐟', '🦆', '⭐', '🍎', '🐱', '🐻'];
+  const PATTERNS_HARD = [['🔺🟦🟡🔺🟦', '🟡', ['🔺', '🟦']], ['🍓🍓🍋🍋🍓🍓', '🍋', ['🍓', '🍏']], ['🐣🐥🐔🐣🐥', '🐔', ['🐣', '🦆']], ['🌑🌓🌕🌑🌓', '🌕', ['🌑', '🌗']], ['🚗🚌🚲🚗🚌', '🚲', ['🚗', '🚂']]];
+  function buildProceduralPattern(rng, li, usedSet) {
+    const g = PATTERN_GROUPS[rInt(rng, PATTERN_GROUPS.length)];
+    const pool = seededShuffle(g, rng);
+    const rules = li <= 1
+      ? [[0, 1, 0, 1, 0, 1], [0, 0, 1, 0, 0, 1]]
+      : li <= 3
+      ? [[0, 1, 2, 0, 1, 2], [0, 0, 1, 1, 0, 0, 1], [0, 1, 1, 0, 1, 1]]
+      : [[0, 1, 2, 3, 0, 1, 2, 3], [0, 1, 0, 2, 0, 1, 0, 2], [0, 0, 1, 1, 2, 0, 0, 1, 1, 2], [0, 1, 2, 1, 0, 1, 2, 1]];
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const pat = rules[rInt(rng, rules.length)];
+      const seq = pat.slice(0, -1).map(idx => pool[idx % pool.length]).join('');
+      const ans = pool[pat[pat.length - 1] % pool.length];
+      if (usedSet && usedSet.has(seq) && attempt < 7) continue;
+      const decoyCount = li >= 4 ? 3 : 2;
+      const bad = pool.filter(x => x !== ans).slice(0, decoyCount);
+      if (usedSet) usedSet.add(seq);
+      return [seq, ans, bad];
+    }
+    return PATTERNS_SIMPLE[0];
+  }
+
+  const SHADOW_POOL = [
+    '🐘', '🦒', '🚲', '🍐', '🦋', '🐢', '🐇', '🦉', '🚗', '🚀', '🌳', '🍄', '🐟', '🦆', '⭐', '🍎', '🐱', '🐻',
+    '🦕', '🐳', '🐬', '🐙', '🦀', '🦭', '🐧', '🦩', '🐓', '🐴', '🐮', '🐷', '🐑', '🐐', '🚌', '🚂', '✈️',
+    '⛵', '☂️', '🔑', '🎩', '👑', '🥁', '🔔', '🎁', '🎈', '🌙', '🌲'
+  ];
+
+  const ODD_TAXONOMY = [
+    { id: 'fruit', name: 'фрукты', near: ['veg', 'sweet'], items: ['🍎', '🍐', '🍌', '🍓', '🍇', '🍋', '🍏', '🫐', '🍉'] },
+    { id: 'veg', name: 'овощи', near: ['fruit'], items: ['🥕', '🥒', '🍅', '🧅', '🌶️'] },
+    { id: 'sweet', name: 'сладости', near: ['fruit'], items: ['🍪', '🧁', '🍦', '🍯'] },
+    { id: 'transport', name: 'транспорт', near: ['sky_obj'], items: ['🚗', '🚌', '🚲', '🚀', '⛵', '🚂', '✈️'] },
+    { id: 'wild', name: 'лесные звери', near: ['farm', 'sea'], items: ['🐺', '🦔', '🐿️', '🐻', '🦊', '🐰'] },
+    { id: 'farm', name: 'домашние животные', near: ['wild', 'bird'], items: ['🐶', '🐱', '🐄', '🐷', '🐔', '🐑', '🐴', '🐐'] },
+    { id: 'sea', name: 'морские жители', near: ['wild', 'bird'], items: ['🐳', '🐬', '🐙', '🐟', '🐠', '🦀', '🦭'] },
+    { id: 'bird', name: 'птицы', near: ['farm', 'sky_obj'], items: ['🦅', '🦉', '🦆', '🐔', '🐧', '🦩', '🐦'] },
+    { id: 'clothes', name: 'одежда и обувь', near: ['toys'], items: ['👟', '🧦', '🥾', '🎩', '👑', '🧢', '🧥', '🧤', '🧣'] },
+    { id: 'sky_obj', name: 'небо и космос', near: ['transport', 'bird'], items: ['☀️', '🌙', '⭐', '🌟', '☁️', '🌈', '🪐', '☄️'] },
+    { id: 'toys', name: 'вещи и игрушки', near: ['clothes'], items: ['⚽', '🏀', '🎈', '🎁', '🧩', '📚', '✏️', '🥁', '🧸'] }
+  ];
   const ODD_BANK = [
     [['🍎', '🍐', '🍌'], '🚗', 'Яблоко, груша и банан — фрукты, а машина нет.'],
     [['🐶', '🐱', '🐰'], '🌷', 'Это звери, а цветок — растение.'],
@@ -576,26 +639,240 @@
     [['🦅', '🦉', '🦆'], '🐢', 'Это птицы, а черепаха — нет.'],
     [['📚', '✏️', '📐'], '🍦', 'Это школьные вещи, а мороженое — лакомство.']
   ];
+  function buildProceduralOdd(rng, li) {
+    const catA = ODD_TAXONOMY[rInt(rng, ODD_TAXONOMY.length)];
+    let catB;
+    if (li >= 3 && catA.near && catA.near.length && rng() < 0.65) {
+      const nearId = catA.near[rInt(rng, catA.near.length)];
+      catB = ODD_TAXONOMY.find(c => c.id === nearId) || ODD_TAXONOMY[0];
+    } else {
+      const others = ODD_TAXONOMY.filter(c => c.id !== catA.id);
+      catB = others[rInt(rng, others.length)];
+    }
+    const group = seededShuffle(catA.items, rng).slice(0, 3);
+    const groupSet = new Set(group);
+    const oddPool = catB.items.filter(x => !groupSet.has(x));
+    const odd = oddPool.length ? oddPool[rInt(rng, oddPool.length)] : '🚂';
+    return [group, odd, `Три картинки — это ${catA.name}, а одна — ${catB.name}.`];
+  }
 
-  /* ---------- защита от повторов в сессии и внутри одной тропинки ---------- */
+  /* Расширенные банки для Neuro */
+  const MEM_CATEGORIES = [
+    ['🍓', '🍯', '🍄', '🌰', '🍎', '🥕', '🍐', '🍌'],
+    ['🐻', '🦊', '🐰', '🦔', '🐸', '🦉', '🐺', '🐿️'],
+    ['🚗', '🚌', '🚲', '🚀', '⛵', '🚂', '✈️'],
+    ['🌸', '🌻', '🌷', '🍀', '🌼', '🌹', '🌺', '🌿'],
+    ['⚽', '🏀', '🎈', '🎁', '⭐', '🥁', '🔔', '🧩'],
+    ['🐳', '🐬', '🐙', '🐟', '🐠', '🦀', '🦭', '🐧'],
+    ['🐶', '🐱', '🐄', '🐷', '🐔', '🐑', '🐴', '🐐']
+  ];
+  const WHACK_SETS_EXT = [
+    { target: '🍓', other: ['🐝', '🍄'], label: 'ягодки' },
+    { target: '🍎', other: ['🐛', '🍂'], label: 'яблочки' },
+    { target: '⭐', other: ['☁️', '⚡'], label: 'звёздочки' },
+    { target: '🥕', other: ['🌶️', '🪨'], label: 'морковки' },
+    { target: '🦋', other: ['🐝', '🌸'], label: 'бабочек' },
+    { target: '🍄', other: ['🍂', '🌰'], label: 'грибочки' },
+    { target: '🌸', other: ['🌿', '🍀'], label: 'цветочки' },
+    { target: '🐟', other: ['🦀', '🐚'], label: 'рыбок' }
+  ];
+  const WHACK_MULTI_SETS = [
+    { targets: ['🍓', '🍎'], other: ['🐝', '🪨'], label: 'фрукты и ягодки' },
+    { targets: ['🦋', '🐝'], other: ['🌸', '🍂'], label: 'насекомых' },
+    { targets: ['⭐', '🌙'], other: ['☁️', '💧'], label: 'небесные огни' },
+    { targets: ['🥕', '🍅'], other: ['🍪', '🧁'], label: 'овощи' }
+  ];
+
+  /* Расширенный словарь слов для Чтения (все иконки проверены в KBArt.META) */
+  const READ_WORD_BANK = [
+    { word: 'КОТ', pic: '🐱', syls: ['КОТ'], first: 'К' },
+    { word: 'ДОМ', pic: '🏠', syls: ['ДОМ'], first: 'Д' },
+    { word: 'СЫР', pic: '🧀', syls: ['СЫР'], first: 'С' },
+    { word: 'МЯЧ', pic: '⚽', syls: ['МЯЧ'], first: 'М' },
+    { word: 'ШАР', pic: '🎈', syls: ['ШАР'], first: 'Ш' },
+    { word: 'СОК', pic: '🧃', syls: ['СОК'], first: 'С' },
+    { word: 'ЛЕС', pic: '🌲', syls: ['ЛЕС'], first: 'Л' },
+    { word: 'МАК', pic: '🌺', syls: ['МАК'], first: 'М' },
+    { word: 'ЖУК', pic: '🪲', syls: ['ЖУК'], first: 'Ж' },
+    { word: 'СУП', pic: '🍲', syls: ['СУП'], first: 'С' },
+    { word: 'НОС', pic: '👃', syls: ['НОС'], first: 'Н' },
+    { word: 'ЛУК', pic: '🧅', syls: ['ЛУК'], first: 'Л' },
+    { word: 'КИТ', pic: '🐋', syls: ['КИТ'], first: 'К' },
+    { word: 'СЛОН', pic: '🐘', syls: ['СЛОН'], first: 'С' },
+    { word: 'ВОЛК', pic: '🐺', syls: ['ВОЛК'], first: 'В' },
+    { word: 'ТИГР', pic: '🐯', syls: ['ТИГР'], first: 'Т' },
+    { word: 'ГРИБ', pic: '🍄', syls: ['ГРИБ'], first: 'Г' },
+    { word: 'МОСТ', pic: '🌉', syls: ['МОСТ'], first: 'М' },
+    { word: 'СНЕГ', pic: '❄️', syls: ['СНЕГ'], first: 'С' },
+    { word: 'ЛУНА', pic: '🌙', syls: ['ЛУ', 'НА'], first: 'Л' },
+    { word: 'РЫБА', pic: '🐟', syls: ['РЫ', 'БА'], first: 'Р' },
+    { word: 'СОВА', pic: '🦉', syls: ['СО', 'ВА'], first: 'С' },
+    { word: 'ЛИСА', pic: '🦊', syls: ['ЛИ', 'СА'], first: 'Л' },
+    { word: 'РОЗА', pic: '🌹', syls: ['РО', 'ЗА'], first: 'Р' },
+    { word: 'КОЗА', pic: '🐐', syls: ['КО', 'ЗА'], first: 'К' },
+    { word: 'УТКА', pic: '🦆', syls: ['УТ', 'КА'], first: 'У' },
+    { word: 'МАМА', pic: '👩', syls: ['МА', 'МА'], first: 'М' },
+    { word: 'ВОДА', pic: '💧', syls: ['ВО', 'ДА'], first: 'В' },
+    { word: 'ГОРА', pic: '⛰️', syls: ['ГО', 'РА'], first: 'Г' },
+    { word: 'КАША', pic: '🥣', syls: ['КА', 'ША'], first: 'К' },
+    { word: 'ТУЧА', pic: '☁️', syls: ['ТУ', 'ЧА'], first: 'Т' },
+    { word: 'КРАБ', pic: '🦀', syls: ['КРАБ'], first: 'К' },
+    { word: 'ЗОНТ', pic: '☂️', syls: ['ЗОНТ'], first: 'З' },
+    { word: 'КЛЮЧ', pic: '🔑', syls: ['КЛЮЧ'], first: 'К' },
+    { word: 'СТУЛ', pic: '🪑', syls: ['СТУЛ'], first: 'С' },
+    { word: 'ШУБА', pic: '🧥', syls: ['ШУ', 'БА'], first: 'Ш' },
+    { word: 'АРБУЗ', pic: '🍉', syls: ['АР', 'БУЗ'], first: 'А' },
+    { word: 'ЁЖИК', pic: '🦔', syls: ['Ё', 'ЖИК'], first: 'Ё' }
+  ];
+
+  /* Комбинаторная матрица правда/небылица (100% грамматически верный русский) */
+  const TF_FACTS = [
+    { subj: 'КОТ', ok: 'ПЬЁТ МОЛОКО', bad: 'ЛЕТАЕТ В НЕБЕ', picOk: '🐱🥛', picBad: '🐱☁️' },
+    { subj: 'РЫБА', ok: 'ПЛАВАЕТ В ВОДЕ', bad: 'СПИТ В ГНЕЗДЕ', picOk: '🐟🌊', picBad: '🐟🌳' },
+    { subj: 'ПТИЦА', ok: 'ЛЕТАЕТ В НЕБЕ', bad: 'ЕДЕТ НА ПОЕЗДЕ', picOk: '🐦☁️', picBad: '🐦🚂' },
+    { subj: 'ЗАЙКА', ok: 'ГРЫЗЁТ МОРКОВКУ', bad: 'ПЛАВАЕТ В МОРЕ', picOk: '🐰🥕', picBad: '🐰🌊' },
+    { subj: 'МЕДВЕДЬ', ok: 'ЛЮБИТ МЁД', bad: 'РАСТЁТ НА ЁЛКЕ', picOk: '🐻🍯', picBad: '🐻🌲' },
+    { subj: 'СЛОН', ok: 'БОЛЬШОЙ И СИЛЬНЫЙ', bad: 'ЖИВЁТ В ЧАШКЕ', picOk: '🐘', picBad: '🐘🍵' },
+    { subj: 'КОРОВА', ok: 'ДАЁТ МОЛОКО', bad: 'ПЛАВАЕТ С КИТАМИ', picOk: '🐄🥛', picBad: '🐄🐳' },
+    { subj: 'СОБАКА', ok: 'ВИЛЯЕТ ХВОСТОМ', bad: 'ЦВЕТЁТ НА ГРЯДКЕ', picOk: '🐶', picBad: '🐶🌷' },
+    { subj: 'ЛЯГУШКА', ok: 'ПРЫГАЕТ У ВОДЫ', bad: 'ЛЕТИТ К ЗВЁЗДАМ', picOk: '🐸💧', picBad: '🐸🚀' },
+    { subj: 'ЁЖИК', ok: 'НОСИТ ИГОЛКИ', bad: 'ВАРИТ СУП', picOk: '🦔', picBad: '🦔🍲' },
+    { subj: 'ПЧЕЛА', ok: 'ДЕЛАЕТ МЁД', bad: 'КАТАЕТСЯ НА САНКАХ', picOk: '🐝🍯', picBad: '🐝🛷' },
+    { subj: 'УТКА', ok: 'ПЛАВАЕТ В ПРУДУ', bad: 'СПИТ В ЧАЙНИКЕ', picOk: '🦆💧', picBad: '🦆🫖' },
+    { subj: 'МЫШКА', ok: 'ЛЮБИТ СЫР', bad: 'ГОНЯЕТСЯ ЗА КОТОМ', picOk: '🐭🧀', picBad: '🐭🐱' },
+    { subj: 'СОВА', ok: 'ВИДИТ В ТЕМНОТЕ', bad: 'ЕСТ КАМНИ', picOk: '🦉🌙', picBad: '🦉🪨' },
+    { subj: 'ПИНГВИН', ok: 'ЛЮБИТ ХОЛОДНЫЙ ЛЁД', bad: 'СПИТ НА ЯБЛОНЕ', picOk: '🐧🧊', picBad: '🐧🍎' },
+    { subj: 'ЛОШАДЬ', ok: 'БЫСТРО СКАЧЕТ', bad: 'КВАКАЕТ В ТРАВЕ', picOk: '🐴', picBad: '🐴🌿' }
+  ];
+
+  /* Расширенный банк фраз для fillphrase (32 шт.) */
+  const READ_FILLPHRASE_EXT = [
+    ...READ_FILLPHRASE,
+    { before: 'ЗИМОЙ МЫ ЛЕПИМ', ans: 'СНЕГОВИКА', after: '', bad: ['ПОМИДОР', 'БАНАН', 'КОРАБЛЬ'], pic: '⛄' },
+    { before: 'НА ГОЛОВУ НАДЕВАЕМ', ans: 'ШАПКУ', after: '', bad: ['ЧАШКУ', 'ТАРЕЛКУ', 'ЛОЖКУ'], pic: '🧢' },
+    { before: 'НОЧЬЮ НА НЕБЕ МЕРЦАЮТ', ans: 'ЗВЁЗДЫ', after: '', bad: ['ГРИБЫ', 'ЛОЖКИ', 'НОСКИ'], pic: '🌟' },
+    { before: 'НА ЦВЕТОК СЕЛА', ans: 'БАБОЧКА', after: '', bad: ['МАШИНА', 'КАСТРЮЛЯ', 'ТАРЕЛКА'], pic: '🦋' },
+    { before: 'В ОГОРОДЕ РАСТЁТ', ans: 'МОРКОВКА', after: '', bad: ['РАКЕТА', 'ЛАМПА', 'СУМКА'], pic: '🥕' },
+    { before: 'В МОРЕ ПЛЫВЁТ БОЛЬШОЙ', ans: 'КИТ', after: '', bad: ['СТОЛ', 'ГРИБ', 'МЯЧ'], pic: '🐋' },
+    { before: 'НА НОГИ НАДЕВАЮТ', ans: 'БОТИНКИ', after: '', bad: ['ПОДУШКИ', 'ПИРОЖКИ', 'ШАРЫ'], pic: '🥾' },
+    { before: 'В ЛЕСУ КРУЖИТСЯ', ans: 'СНЕЖИНКА', after: '', bad: ['КАСТРЮЛЯ', 'АВТОБУС', 'КНИГА'], pic: '❄️' },
+    { before: 'ХЛЕБ ХРАНЯТ В', ans: 'ХЛЕБНИЦЕ', after: '', bad: ['КЛУМБЕ', 'ЛУЖЕ', 'ШАПКЕ'], pic: '🍞' },
+    { before: 'ГРИБЫ СОБИРАЮТ В', ans: 'КОРЗИНКУ', after: '', bad: ['ЧАШКУ', 'ШАПКУ', 'ЛОДКУ'], pic: '🧺' },
+    { before: 'УТРОМ ЗВЕНЯТ', ans: 'БУДИЛЬНИК', after: '', bad: ['ВАЛЕНКИ', 'ОГУРЦЫ', 'ОРЕХИ'], pic: '🔔' },
+    { before: 'ДЛЯ СУПА НУЖНА', ans: 'ЛОЖКА', after: '', bad: ['ЛИНЕЙКА', 'ШАПКА', 'КНИЖКА'], pic: '🍲' },
+    { before: 'ПО РЕЛЬСАМ ЕДЕТ', ans: 'ПОЕЗД', after: '', bad: ['ЯБЛОКО', 'ШАРФИК', 'ЗОНТИК'], pic: '🚂' },
+    { before: 'ЦВЕТЫ ПОЛИВАЮТ ИЗ', ans: 'ЛЕЙКИ', after: '', bad: ['ЧАШКИ', 'КАСТРЮЛИ', 'ШАПКИ'], pic: '🚿' }
+  ];
+
+  /* ---------- процедурный генератор кривых для «Ловких пальчиков» ---------- */
+  function generateProceduralTrace(li, rng, cycle) {
+    const families = li <= 1
+      ? ['wave', 'zigzag', 'steps']
+      : li <= 3
+      ? ['wave', 'zigzag', 'steps', 'castle', 'arch']
+      : ['wave', 'zigzag', 'steps', 'castle', 'spiral', 'lissajous'];
+    const fam = families[rInt(rng, families.length)];
+    const flip = rng() < 0.5;
+    if (fam === 'wave') {
+      const freq = 1.5 + Math.min(3, li * 0.5) + (cycle % 2) * 0.5;
+      const amp = 0.14 + Math.min(0.14, li * 0.025);
+      const pts = fnPts(t => flip
+        ? [0.5 + amp * Math.sin(t * Math.PI * 2 * freq), 0.10 + 0.80 * t]
+        : [0.09 + 0.82 * t, 0.5 + amp * Math.sin(t * Math.PI * 2 * freq)], 160);
+      return { n: 'Волна-змейка', p: pts };
+    }
+    if (fam === 'zigzag') {
+      const peaks = 2 + Math.min(4, Math.floor(li * 0.9) + (cycle % 2));
+      const pts = [];
+      for (let i = 0; i <= peaks * 2; i++) {
+        const u = i / (peaks * 2);
+        const y = i % 2 === 0 ? 0.76 : 0.24;
+        pts.push(flip ? [y, 0.10 + 0.80 * u] : [0.09 + 0.82 * u, y]);
+      }
+      return { n: 'Зубцы гор', p: pts };
+    }
+    if (fam === 'steps') {
+      const steps = 2 + Math.min(4, Math.floor(li * 0.85));
+      const pts = [];
+      for (let i = 0; i < steps; i++) {
+        const x0 = 0.12 + (0.76 * i) / steps;
+        const x1 = 0.12 + (0.76 * (i + 1)) / steps;
+        const y = flip ? (0.20 + (0.60 * i) / steps) : (0.80 - (0.60 * i) / steps);
+        pts.push([x0, y], [x1, y]);
+      }
+      return { n: 'Лесенка-чудесенка', p: pts };
+    }
+    if (fam === 'castle') {
+      const teeth = 2 + Math.min(3, Math.floor(li * 0.6));
+      const pts = [];
+      for (let i = 0; i < teeth; i++) {
+        const x0 = 0.10 + (0.80 * i) / teeth;
+        const xm = x0 + 0.40 / teeth;
+        const x1 = 0.10 + (0.80 * (i + 1)) / teeth;
+        pts.push([x0, 0.72], [x0, 0.28], [xm, 0.28], [xm, 0.72], [x1, 0.72]);
+      }
+      return { n: 'Крепостная стена', p: pts };
+    }
+    if (fam === 'arch') {
+      const arches = 2 + (li >= 3 ? 1 : 0);
+      const pts = fnPts(t => [0.10 + 0.80 * t, 0.72 - 0.36 * Math.abs(Math.sin(t * Math.PI * arches))], 160);
+      return { n: 'Прыжки зайки', p: pts };
+    }
+    if (fam === 'spiral') {
+      const turns = 1.8 + Math.min(1.4, li * 0.22 + (cycle % 2) * 0.25);
+      const dir = flip ? -1 : 1;
+      const pts = fnPts(t => {
+        const u = flip ? (1 - t) : t;
+        const a = dir * t * Math.PI * 2 * turns;
+        const r = 0.06 + 0.34 * u;
+        return [0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)];
+      }, 220);
+      return { n: 'Волшебная спираль', p: pts };
+    }
+    // lissajous
+    const kx = 2 + (cycle % 2);
+    const ky = 3;
+    const pts = fnPts(t => {
+      const a = t * Math.PI * 2;
+      return [0.5 + 0.36 * Math.sin(kx * a), 0.5 + 0.34 * Math.sin(ky * a + 0.3)];
+    }, 220);
+    return { n: 'Петли Лиссажу', p: pts };
+  }
+
+  /* ---------- защита от повторов в сессии, в профиле (localStorage) и внутри одной тропинки ---------- */
   const sessionHistory = {};
+  function getCycle(profile, sid) {
+    return Math.max(1, Number((profile && profile.genSeed && profile.genSeed[sid]) || 1));
+  }
   function sessBucketSet(profile, bucket, create) {
     const pid = (profile && profile.id) ? profile.id : 'default';
     const k = pid + ':' + bucket;
     if (!sessionHistory[k] && create) sessionHistory[k] = new Set();
     return sessionHistory[k] || null;
   }
+  function persistedBucketSet(profile, bucket) {
+    if (!profile || !profile.recentUsed || !Array.isArray(profile.recentUsed[bucket])) return null;
+    return new Set(profile.recentUsed[bucket]);
+  }
   function markSessionUsed(profile, L) {
     if (!L || !L._usedKeys || typeof L._usedKeys !== 'object') return;
+    if (profile && (!profile.recentUsed || typeof profile.recentUsed !== 'object')) {
+      profile.recentUsed = {};
+    }
     Object.keys(L._usedKeys).forEach(bucket => {
       const list = L._usedKeys[bucket];
       if (!Array.isArray(list) || !list.length) return;
       const set = sessBucketSet(profile, bucket, true);
       list.forEach(key => set.add(key));
+      if (profile && profile.recentUsed) {
+        const cur = Array.isArray(profile.recentUsed[bucket]) ? profile.recentUsed[bucket] : [];
+        const merged = cur.filter(x => !list.includes(x)).concat(list);
+        profile.recentUsed[bucket] = merged.slice(-40);
+      }
     });
   }
 
-  /* ---------- процедурный генератор одного занятия (6 уровней «Умная лестница») ---------- */
+  /* ---------- процедурный генератор одного занятия (6 уровней «Умная лестница» + циклы) ---------- */
   function generateLesson(sid, skillVal, seed, opts) {
     const rng = mulberry32(seed);
     const sk = clamp(Number(skillVal) || DEFAULT_START_SKILL, 0.2, 3.0);
@@ -604,10 +881,12 @@
     const tier = tierOf(sk);
     const age = AGE_ORDER[tier];
     const usedKeys = {};
-    const base = { _diff: +sk.toFixed(2), _skill: +sk.toFixed(2), _tier: tier, _level: lvl, _levelLabel: 'Уровень ' + lvl, _tierLabel: 'Уровень ' + lvl, _seed: seed, _generated: true, _usedKeys: usedKeys, age };
     const preferredType = opts && opts.type;
     const stepIdx = (opts && Number.isInteger(opts.stepIdx)) ? opts.stepIdx : null;
     const profile = opts && opts.profile;
+    const cycle = Math.max(1, Number((opts && opts.cycle) || getCycle(profile, sid)) || 1);
+    const masterTier = li >= 4 ? Math.min(3, Math.max(0, cycle - 1)) : 0;
+    const base = { _diff: +sk.toFixed(2), _skill: +sk.toFixed(2), _tier: tier, _level: lvl, _cycle: cycle, _levelLabel: 'Уровень ' + lvl, _tierLabel: 'Уровень ' + lvl, _seed: seed, _generated: true, _usedKeys: usedKeys, age };
 
     const pick = arr => arr[rInt(rng, arr.length)];
     const chooseType = list => (preferredType && list.includes(preferredType)) ? preferredType : pick(list);
@@ -620,10 +899,11 @@
         trailSet = trailUsedMap[bucket];
       }
       const sessSet = (!opts || !opts.ignoreSession) ? sessBucketSet(profile, bucket, false) : null;
+      const persSet = (!opts || !opts.ignoreSession) ? persistedBucketSet(profile, bucket) : null;
       const chosen = [];
       const chosenKeys = new Set();
 
-      const addFrom = (pool, skipTrail, skipSess) => {
+      const addFrom = (pool, skipTrail, skipSess, skipPers) => {
         if (chosen.length >= count || !pool || !pool.length) return;
         const shuf = seededShuffle(pool, rng);
         for (let i = 0; i < shuf.length && chosen.length < count; i++) {
@@ -632,21 +912,24 @@
           if (chosenKeys.has(k)) continue;
           if (skipTrail && trailSet && trailSet.has(k)) continue;
           if (skipSess && sessSet && sessSet.has(k)) continue;
+          if (skipPers && persSet && persSet.has(k)) continue;
           chosen.push(item);
           chosenKeys.add(k);
         }
       };
 
-      // 1. Fresh in BOTH trail and current session (primary pool)
-      addFrom(items, true, true);
-      // 2. Fresh in BOTH trail and session (fallback pool, e.g. adjacent difficulty band)
-      addFrom(fallbackItems, true, true);
-      // 3. Fresh in trail (recycle session-used items before repeating in the same trail)
-      addFrom(items, true, false);
-      addFrom(fallbackItems, true, false);
-      // 4. Last resort (if bank is smaller than trail demand)
-      addFrom(items, false, false);
-      addFrom(fallbackItems, false, false);
+      // 1. Fresh in trail + session + persisted history
+      addFrom(items, true, true, true);
+      addFrom(fallbackItems, true, true, true);
+      // 2. Fresh in trail + session (allowing older persisted items)
+      addFrom(items, true, true, false);
+      addFrom(fallbackItems, true, true, false);
+      // 3. Fresh in trail only
+      addFrom(items, true, false, false);
+      addFrom(fallbackItems, true, false, false);
+      // 4. Last resort
+      addFrom(items, false, false, false);
+      addFrom(fallbackItems, false, false, false);
 
       if (!usedKeys[bucket]) usedKeys[bucket] = [];
       chosenKeys.forEach(k => {
@@ -657,23 +940,41 @@
     }
 
     const FINISH_DRAW_BANK = [
-      { id: 'sun', short: 'Солнышко' },
-      { id: 'cloud', short: 'Тучка' },
-      { id: 'hedgehog', short: 'Ёжик' },
-      { id: 'house', short: 'Домик' },
-      { id: 'flower', short: 'Цветочек' },
-      { id: 'tree', short: 'Дерево' },
-      { id: 'rocket', short: 'Ракета' },
-      { id: 'butterfly', short: 'Бабочка' }
+      { id: 'sun', short: 'Солнышко', minLvl: 1 },
+      { id: 'cloud', short: 'Тучка', minLvl: 1 },
+      { id: 'hedgehog', short: 'Ёжик', minLvl: 1 },
+      { id: 'house', short: 'Домик', minLvl: 1 },
+      { id: 'flower', short: 'Цветочек', minLvl: 1 },
+      { id: 'tree', short: 'Дерево', minLvl: 1 },
+      { id: 'caterpillar', short: 'Гусеница', minLvl: 1 },
+      { id: 'fish', short: 'Рыбка', minLvl: 1 },
+      { id: 'rocket', short: 'Ракета', minLvl: 3 },
+      { id: 'butterfly', short: 'Бабочка', minLvl: 3 },
+      { id: 'train', short: 'Паровозик', minLvl: 3 },
+      { id: 'cake', short: 'Тортик', minLvl: 3 },
+      { id: 'constellation', short: 'По точкам', minLvl: 3 },
+      { id: 'symmetry', short: 'Симметрия', minLvl: 5 }
     ];
 
     if (sid === 'motor') {
       const mType = preferredType ? preferredType : pick(['trace', 'trace', 'finishdraw']);
       if (mType === 'finishdraw') {
-        const scenes = pickFresh(FINISH_DRAW_BANK, 2, 'motor_fd', x => x.id);
+        const easyPool = FINISH_DRAW_BANK.filter(x => x.minLvl <= 1);
+        const midPool = FINISH_DRAW_BANK.filter(x => x.minLvl <= 3);
+        const hardSpecial = FINISH_DRAW_BANK.filter(x => x.id === 'symmetry' || x.id === 'constellation');
+        let scenes;
+        if (li <= 1) {
+          scenes = pickFresh(easyPool, 2, 'motor_fd', x => x.id, midPool);
+        } else if (li <= 3) {
+          scenes = pickFresh(midPool, 2, 'motor_fd', x => x.id, easyPool);
+        } else {
+          const first = pickFresh(hardSpecial, 1, 'motor_fd', x => x.id, FINISH_DRAW_BANK);
+          const rest = pickFresh(FINISH_DRAW_BANK.filter(x => x.id !== (first[0] && first[0].id)), 1, 'motor_fd', x => x.id, midPool);
+          scenes = [...first, ...rest];
+        }
         return Object.assign(base, {
-          t: 'Дорисуй картинку',
-          s: `${scenes.map(x => x.short).join(' и ')} · Творчество`,
+          t: li >= 4 ? 'Мастер рисунка' : 'Дорисуй картинку',
+          s: `${scenes.map(x => x.short).join(' и ')} · Ур. ${lvl}`,
           type: 'finishdraw',
           scenes: scenes.map(x => x.id),
           hint: 'Нарисуй пальчиком, чего не хватает на картинке, и нажми Готово!'
@@ -683,7 +984,13 @@
       const bank = TRACE_BANK[bankIdx];
       const fallbackBank = bankIdx === 2 ? TRACE_BANK[1] : bankIdx === 1 ? TRACE_BANK[2] : TRACE_BANK[1];
       const count = [2, 2, 3, 3, 4, 4][li];
-      const paths = pickFresh(bank, count, 'motor_trace', x => x.n, fallbackBank);
+      const procCount = (li >= 4 || cycle >= 2) ? 2 : 1;
+      const handPaths = pickFresh(bank, Math.max(1, count - procCount), 'motor_trace', x => x.n, fallbackBank);
+      const procPaths = [];
+      for (let pi = 0; pi < count - handPaths.length; pi++) {
+        procPaths.push(generateProceduralTrace(li, mulberry32(seed + (pi + 1) * 3571 + cycle * 19), cycle + pi));
+      }
+      const paths = seededShuffle([...handPaths, ...procPaths], rng);
       const titlesByBand = [
         ['Прямые дорожки', 'Весёлые волны', 'Первые кружочки', 'Тропинка малыша', 'Дорожки для зайки', 'Мостик и радуга'],
         ['Тропинка ловкости', 'Фигуры и углы', 'Речка и облачко', 'Заборчик и лесенка', 'Корона и кораблик', 'Пишем по контуру'],
@@ -696,7 +1003,7 @@
         s: `${count} ${ruPlural(count, 'дорожка', 'дорожки', 'дорожек')} · Ур. ${lvl}`,
         type: 'trace',
         paths,
-        tolScale: [1.38, 1.24, 1.08, 0.96, 0.86, 0.78][li],
+        tolScale: [1.38, 1.24, 1.08, 0.96, 0.86, Math.max(0.70, 0.78 - masterTier * 0.03)][li],
         hint: 'Поставь пальчик на зелёный кружок и веди по дорожке!'
       });
     }
@@ -712,25 +1019,43 @@
       ];
       const type = chooseType(nPools[li]);
       if (type === 'memory') {
-        const set = pickFresh(MEM_SETS, 1, 'neuro_mem', s => s.join(''))[0] || MEM_SETS[0];
-        const pairs = [2, 3, 4, 4, 5, 6][li];
+        const pairs = li === 5 && cycle >= 2 ? 7 : [2, 3, 4, 4, 5, 6][li];
+        let set;
+        if (li >= 3) {
+          // Сложнее: одна категория похожих картинок
+          const cat = MEM_CATEGORIES[(rInt(rng, MEM_CATEGORIES.length) + cycle) % MEM_CATEGORIES.length];
+          set = seededShuffle(cat, rng).slice(0, Math.min(cat.length, Math.max(pairs, 6)));
+        } else {
+          const allFlat = MEM_CATEGORIES.flat();
+          set = seededShuffle([...new Set(allFlat)], rng).slice(0, Math.max(pairs, 6));
+        }
         return Object.assign(base, {
           t: 'Найди пару', s: `Память · ${pairs} ${ruPlural(pairs, 'пара', 'пары', 'пар')}`, type: 'memory',
-          pairs, set, peekMs: [3600, 3100, 2500, 2100, 1750, 1450][li],
+          pairs, set, peekMs: [3600, 3100, 2500, 2100, 1750, Math.max(1150, 1450 - masterTier * 100)][li],
           hint: 'Запомни картинки и открой все одинаковые пары!'
         });
       }
       if (type === 'simon') {
-        const max = [3, 3, 4, 5, 6, 6][li];
+        const max = li === 5 && cycle >= 2 ? 7 : [3, 3, 4, 5, 6, 6][li];
+        const padCount = li >= 4 ? (li === 5 && cycle >= 2 ? 6 : 5) : 4;
+        const stepMs = [620, 580, 520, 470, 420, Math.max(310, 370 - masterTier * 20)][li];
         return Object.assign(base, {
-          t: 'Огоньки', s: `До ${max} огоньков`, type: 'simon', max,
+          t: 'Огоньки', s: `До ${max} огоньков · ${padCount} цв.`, type: 'simon', max, padCount, stepMs,
           hint: 'Смотри, какие огоньки зажгутся, и повтори порядок!'
         });
       }
       if (type === 'whack') {
-        const ws = pickFresh(WHACK_SETS, 1, 'neuro_whack', x => x.label)[0] || WHACK_SETS[0];
-        const goal = [5, 6, 8, 10, 12, 14][li];
-        const speed = [2050, 1800, 1550, 1350, 1180, 1020][li];
+        const goal = [5, 6, 8, 10, 12, 14 + masterTier][li];
+        const speed = [2050, 1800, 1550, 1350, 1180, Math.max(880, 1020 - masterTier * 50)][li];
+        if (li >= 4 && rng() < 0.65) {
+          const wm = pickFresh(WHACK_MULTI_SETS, 1, 'neuro_whack_m', x => x.label)[0] || WHACK_MULTI_SETS[0];
+          return Object.assign(base, {
+            t: `Лови ${wm.label}`, s: `Цель: ${goal} · 2 вида`, type: 'whack',
+            target: wm.targets[0], targets: wm.targets, other: wm.other, label: wm.label, goal, speed,
+            hint: 'Лови оба вида картинок! Другие не трогай.'
+          });
+        }
+        const ws = pickFresh(WHACK_SETS_EXT, 1, 'neuro_whack', x => x.label)[0] || WHACK_SETS_EXT[0];
         return Object.assign(base, {
           t: `Лови ${ws.label}`, s: `Цель: ${goal}`, type: 'whack',
           target: ws.target, other: ws.other, label: ws.label, goal, speed,
@@ -738,20 +1063,25 @@
         });
       }
       if (type === 'bihand') {
-        const rounds = [4, 5, 6, 8, 9, 10][li];
+        const rounds = [4, 5, 6, 8, 9, 10 + masterTier][li];
         return Object.assign(base, {
           t: 'Две ладошки', s: `${rounds} ${ruPlural(rounds, 'раунд', 'раунда', 'раундов')}`, type: 'bihand',
-          rounds, syncMs: [2000, 1750, 1450, 1200, 1000, 850][li],
+          rounds, syncMs: [2000, 1750, 1450, 1200, 1000, Math.max(720, 850 - masterTier * 40)][li],
           hint: 'Нажми на оба кружка одновременно — двумя руками!'
         });
       }
       const rows = li >= 4 ? 5 : 4;
       const half = li >= 4 ? 4 : 3;
       const rounds = [2, 2, 2, 3, 3, 4][li];
+      const colorCount = li >= 4 ? 2 : 1;
+      const axis = (li === 5 && cycle >= 2 && rng() < 0.5) ? 'h' : 'v';
       return Object.assign(base, {
-        t: 'Зеркало', s: `${rounds} ${ruPlural(rounds, 'отражение', 'отражения', 'отражений')} · ${rows}×${half * 2}`, type: 'mirror',
-        rows, half, rounds,
-        hint: 'Закрась клеточки справа так, как в зеркале.'
+        t: colorCount === 2 ? 'Цветное зеркало' : 'Зеркало',
+        s: `${rounds} ${ruPlural(rounds, 'отражение', 'отражения', 'отражений')} · ${rows}×${half * 2}${axis === 'h' ? ' · низ' : ''}`,
+        type: 'mirror', rows, half, rounds, colorCount, axis,
+        hint: colorCount === 2
+          ? 'Закрась клеточки справа тем же цветом, как в зеркале!'
+          : (axis === 'h' ? 'Закрась клеточки снизу так, как в зеркале!' : 'Закрась клеточки справа так, как в зеркале.')
       });
     }
 
@@ -768,10 +1098,10 @@
       const lStats = (opts && opts.profile && opts.profile.letterStats) || {};
       const letterPriority = ch => {
         const s = lStats[ch];
-        if (!s || (!(s.ok > 0) && !(s.bad > 0))) return 1; // unseen
-        if (s.bad > s.ok) return 0; // weak -> highest priority!
-        if (s.ok >= 2 && s.ok >= s.bad * 2) return 3; // mastered
-        return 2; // learning
+        if (!s || (!(s.ok > 0) && !(s.bad > 0))) return 1;
+        if (s.bad > s.ok) return 0;
+        if (s.ok >= 2 && s.ok >= s.bad * 2) return 3;
+        return 2;
       };
 
       if (type === 'lookalike') {
@@ -787,9 +1117,13 @@
       }
       if (type === 'truefalse') {
         const count = [4, 4, 4, 4, 5, 6][li];
+        const comboTrue = TF_FACTS.map(f => ({ text: `${f.subj} ${f.ok}.`, isTrue: true, pic: f.picOk }));
+        const comboFalse = TF_FACTS.map(f => ({ text: `${f.subj} ${f.bad}.`, isTrue: false, pic: f.picBad }));
+        const allT = [...READ_TRUEFALSE.filter(x => x.isTrue), ...comboTrue];
+        const allF = [...READ_TRUEFALSE.filter(x => !x.isTrue), ...comboFalse];
         const half = Math.floor(count / 2);
-        const trues = pickFresh(READ_TRUEFALSE.filter(x => x.isTrue), half, 'read_tf', x => x.text);
-        const falses = pickFresh(READ_TRUEFALSE.filter(x => !x.isTrue), count - half, 'read_tf', x => x.text);
+        const trues = pickFresh(allT, half, 'read_tf', x => x.text);
+        const falses = pickFresh(allF, count - half, 'read_tf', x => x.text);
         const items = seededShuffle([...trues, ...falses], rng);
         return Object.assign(base, {
           t: 'Правда или небылица?', s: `${count} ${ruPlural(count, 'фраза', 'фразы', 'фраз')} · читай сам`, type: 'truefalse', items,
@@ -799,7 +1133,7 @@
       if (type === 'fillphrase') {
         const count = [4, 4, 4, 4, 5, 5][li];
         const badCnt = li >= 4 ? 3 : 2;
-        const items = pickFresh(READ_FILLPHRASE, count, 'read_fill', it => it.before + it.ans).map(it => ({
+        const items = pickFresh(READ_FILLPHRASE_EXT, count, 'read_fill', it => it.before + it.ans).map(it => ({
           before: it.before, ans: it.ans, after: it.after, pic: it.pic,
           bad: seededShuffle(it.bad, rng).slice(0, badCnt)
         }));
@@ -852,7 +1186,9 @@
       }
       if (type === 'clapsyll') {
         const count = [4, 4, 5, 5, 6, 6][li];
-        const pool = li <= 1 ? READ_CLAP.filter(x => x.syls.length <= 2) : READ_CLAP;
+        const extraClap = READ_WORD_BANK.filter(w => !READ_CLAP.some(x => x.word === w.word)).map(w => ({ word: w.word, syls: w.syls, pic: w.pic }));
+        const combined = [...READ_CLAP, ...extraClap];
+        const pool = li <= 1 ? combined.filter(x => x.syls.length <= 2) : combined;
         const items = pickFresh(pool, count, 'read_clap', it => it.word);
         return Object.assign(base, {
           t: 'Хлопни слоги', s: `${count} ${ruPlural(count, 'слово', 'слова', 'слов')} · посчитай слоги`, type: 'clapsyll',
@@ -885,7 +1221,11 @@
       if (type === 'wordpic') {
         const isPhrase = li >= 4;
         const itemCnt = [4, 4, 5, 5, 6, 6][li];
-        const items = pickFresh(isPhrase ? READ_WORDPIC_2 : READ_WORDPIC_1, itemCnt, 'read_wp', it => it[0], isPhrase ? READ_WORDPIC_1 : READ_WORDPIC_2);
+        const bankPics = READ_WORD_BANK.map(w => w.pic);
+        const augWP = READ_WORD_BANK.filter(w => !READ_WORDPIC_1.some(x => x[0] === w.word))
+          .map(w => [w.word, w.pic, seededShuffle(bankPics.filter(p => p !== w.pic), rng).slice(0, 2)]);
+        const wp1 = [...READ_WORDPIC_1, ...augWP];
+        const items = pickFresh(isPhrase ? READ_WORDPIC_2 : wp1, itemCnt, 'read_wp', it => it[0], isPhrase ? wp1 : READ_WORDPIC_2);
         return Object.assign(base, {
           t: isPhrase ? 'Читаем фразы' : 'Слово и картинка',
           s: isPhrase ? `${itemCnt} ${ruPlural(itemCnt, 'фраза', 'фразы', 'фраз')}` : `${itemCnt} ${ruPlural(itemCnt, 'слово', 'слова', 'слов')}`,
@@ -895,7 +1235,10 @@
       }
       const firstCnt = [4, 4, 5, 5, 6, 6][li];
       const extraLetters = ['А', 'Б', 'В', 'Г', 'Д', 'К', 'Л', 'М', 'Н', 'О', 'П', 'Р', 'С', 'Т', 'У', 'Ш'];
-      const sortedFirst = seededShuffle(READ_FIRST, rng).sort((a, b) => letterPriority(a[2]) - letterPriority(b[2]));
+      const augFirst = READ_WORD_BANK.filter(w => !READ_FIRST.some(x => x[0] === w.word))
+        .map(w => [w.word, w.pic, w.first, seededShuffle(extraLetters.filter(l => l !== w.first), rng).slice(0, 2)]);
+      const allFirst = [...READ_FIRST, ...augFirst];
+      const sortedFirst = seededShuffle(allFirst, rng).sort((a, b) => letterPriority(a[2]) - letterPriority(b[2]));
       const items = pickFresh(sortedFirst, firstCnt, 'read_first', it => it[0]).map(([w, pic, l, bad]) => {
         if (li < 4) return [w, pic, l, bad.slice()];
         const avail = extraLetters.filter(ch => ch !== l && !bad.includes(ch));
@@ -919,9 +1262,13 @@
       ];
       const type = chooseType(pPools[li]);
       if (type === 'jigsaw') {
-        const dims = [[2, 2, .45], [2, 2, .36], [2, 3, .26], [2, 3, .18], [3, 3, .14], [3, 4, .09]][li];
+        const dims = (li === 5 && cycle >= 2)
+          ? [4, 4, 0.04]
+          : [[2, 2, .45], [2, 2, .36], [2, 3, .26], [3, 3, .18], [3, 3, .12], [3, 4, .08]][li];
         const pieces = dims[0] * dims[1];
-        const sc = pickFresh(JIG_SCENES, 1, 'puzz_jig', x => x.sky + ':' + x.chars.map(c => c[0]).join(','))[0] || JIG_SCENES[0];
+        const sc = (cycle >= 2 || rng() < 0.65)
+          ? buildProceduralJigScene(rng, li)
+          : (pickFresh(JIG_SCENES, 1, 'puzz_jig', x => x.sky + ':' + x.chars.map(c => c[0]).join(','))[0] || JIG_SCENES[0]);
         return Object.assign(base, {
           t: 'Собери пазл', s: `${pieces} ${ruPlural(pieces, 'кусочек', 'кусочка', 'кусочков')}`, type: 'jigsaw',
           r: dims[0], c: dims[1], ghost: dims[2], sc,
@@ -930,9 +1277,16 @@
       }
       if (type === 'pattern') {
         const pCnt = [4, 4, 5, 5, 6, 6][li];
-        const src = li >= 4 ? PATTERNS_HARD : li <= 1 ? PATTERNS_SIMPLE : [...PATTERNS_SIMPLE, ...PATTERNS_HARD];
-        const fb = li >= 4 ? PATTERNS_SIMPLE : PATTERNS_HARD;
-        const tasks = pickFresh(src, pCnt, 'puzz_pat', t => t[0], fb);
+        const patUsed = new Set();
+        const tasks = [];
+        for (let i = 0; i < pCnt; i++) {
+          if (i === 0 && cycle === 1 && rng() < 0.4) {
+            const src = li >= 4 ? PATTERNS_HARD : PATTERNS_SIMPLE;
+            const c = pickFresh(src, 1, 'puzz_pat', t => t[0])[0];
+            if (c) { patUsed.add(c[0]); tasks.push(c); continue; }
+          }
+          tasks.push(buildProceduralPattern(rng, li, patUsed));
+        }
         return Object.assign(base, {
           t: li >= 4 ? 'Хитрые узоры' : 'Продолжи узор',
           s: `${tasks.length} ${ruPlural(tasks.length, 'загадка', 'загадки', 'загадок')}`, type: 'pattern', tasks,
@@ -944,22 +1298,36 @@
         const decoyCnt = li <= 1 ? 2 : 3;
         const chosen = pickFresh(SHADOW_POOL, sCnt, 'puzz_sh', a => a);
         const tasks = chosen.map(a => [a, seededShuffle(SHADOW_POOL.filter(x => x !== a), rng).slice(0, decoyCnt)]);
+        const rotate = li >= 4;
         return Object.assign(base, {
-          t: 'Чья тень?', s: li <= 1 ? 'Узнай по силуэту' : `${sCnt} силуэтов · ${decoyCnt + 1} варианта`, type: 'shadow', tasks,
+          t: rotate ? 'Повёрнутая тень' : 'Чья тень?',
+          s: li <= 1 ? 'Узнай по силуэту' : `${sCnt} силуэтов · ${decoyCnt + 1} варианта`,
+          type: 'shadow', tasks, rotate,
           hint: 'Сравни очертания силуэта с картинками!'
         });
       }
       if (type === 'odd') {
         const oCnt = [4, 4, 5, 5, 6, 6][li];
-        const tasks = pickFresh(ODD_BANK, oCnt, 'puzz_odd', t => t[1]);
+        const procCnt = Math.max(2, Math.ceil(oCnt * 0.7));
+        const curated = pickFresh(ODD_BANK, oCnt - procCnt, 'puzz_odd', t => t[1]);
+        const proc = [];
+        const usedOdd = new Set(curated.map(x => x[1]));
+        for (let i = 0; i < 16 && proc.length < procCnt; i++) {
+          const item = buildProceduralOdd(rng, li);
+          if (usedOdd.has(item[1])) continue;
+          usedOdd.add(item[1]);
+          proc.push(item);
+        }
+        const tasks = seededShuffle([...curated, ...proc], rng);
         return Object.assign(base, {
-          t: 'Что лишнее?', s: `${oCnt} ${ruPlural(oCnt, 'загадка', 'загадки', 'загадок')}`, type: 'odd', tasks,
+          t: 'Что лишнее?', s: `${tasks.length} ${ruPlural(tasks.length, 'загадка', 'загадки', 'загадок')}`, type: 'odd', tasks,
           hint: 'Три картинки дружат между собой, а одна лишняя!'
         });
       }
-      const n = [4, 4, 4, 5, 6, 7][li];
+      const n = (li === 5 && cycle >= 2) ? 8 : [4, 4, 5, 5, 6, 7][li];
+      const collectStars = li >= 4 ? 2 : 0;
       return Object.assign(base, {
-        t: 'Лабиринт', s: `Поле ${n}×${n}`, type: 'maze', n,
+        t: 'Лабиринт', s: `Поле ${n}×${n}${collectStars ? ' · ⭐' : ''}`, type: 'maze', n, collectStars,
         hint: 'Веди Лисичку пальчиком к Колобку!'
       });
     }
@@ -975,7 +1343,7 @@
       ];
       const mType = chooseType(mPools[li]);
       if (mType === 'xylorepeat') {
-        const notes = [2, 2, 3, 4, 5, 5][li];
+        const notes = (li === 5 && cycle >= 2) ? 6 : [2, 2, 3, 4, 5, 5][li];
         const poolSize = [4, 4, 5, 6, 7, 7][li];
         const rounds = [3, 3, 4, 4, 4, 5][li];
         return Object.assign(base, {
@@ -986,7 +1354,7 @@
       }
       if (mType === 'pitchcmp') {
         const rounds = [4, 4, 5, 5, 6, 6][li];
-        const minSemi = [8, 7, 5, 4, 3, 2][li];
+        const minSemi = (li === 5 && cycle >= 2) ? 1 : [8, 7, 5, 4, 3, 2][li];
         return Object.assign(base, {
           t: 'Выше или ниже?', s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
           type: 'pitchcmp', rounds, minSemi, seed,
@@ -1001,7 +1369,7 @@
           hint: 'Послушай звук: он короткий или длинный?'
         });
       }
-      const beats = [3, 3, 4, 4, 5, 6][li];
+      const beats = (li === 5 && cycle >= 2) ? 7 : [3, 3, 4, 4, 5, 6][li];
       const rounds = [3, 3, 3, 3, 4, 4][li];
       return Object.assign(base, {
         t: 'Повтори ритм', s: `${beats} ${ruPlural(beats, 'удар', 'удара', 'ударов')} · ${rounds} ${ruPlural(rounds, 'раунд', 'раунда', 'раундов')}`,
@@ -1023,18 +1391,22 @@
       const rounds = [4, 4, 5, 5, 6, 6][li];
       const optCount = [3, 3, 3, 3, 4, 4][li];
       if (wType === 'colors') {
+        const combo = li >= 4 && (cycle >= 2 || rng() < 0.6);
+        const mix = !combo && li >= 2;
         return Object.assign(base, {
-          t: li >= 4 ? 'Смешиваем краски' : 'Цвета вокруг',
+          t: combo ? 'Цвет и фигура' : (mix ? 'Смешиваем краски' : 'Цвета вокруг'),
           s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
-          type: 'colors', rounds, optCount, mix: li >= 2, seed,
-          hint: li >= 2 ? 'Подумай, какой цвет получится или какой нужен!' : 'Найди нужный цвет!'
+          type: 'colors', rounds, optCount, mix, combo, seed,
+          hint: combo ? 'Найди фигуру нужного цвета и формы!' : (mix ? 'Какой цвет получится?' : 'Найди нужный цвет!')
         });
       }
       if (wType === 'shapes') {
+        const cornersMode = li >= 4 && (cycle >= 2 || rng() < 0.55);
         return Object.assign(base, {
-          t: 'Фигуры', s: `${rounds} ${ruPlural(rounds, 'фигура', 'фигуры', 'фигур')}`,
-          type: 'shapes', rounds, optCount, maxShapes: [4, 4, 5, 6, 7, 8][li], seed,
-          hint: 'Найди правильную геометрическую фигуру!'
+          t: cornersMode ? 'Сколько углов?' : 'Фигуры',
+          s: `${rounds} ${ruPlural(rounds, 'фигура', 'фигуры', 'фигур')}`,
+          type: 'shapes', rounds, optCount, maxShapes: [4, 4, 5, 6, 7, 8][li], cornersMode, seed,
+          hint: cornersMode ? 'Сколько углов у этой фигуры?' : 'Найди правильную геометрическую фигуру!'
         });
       }
       if (wType === 'seasons') {
@@ -1047,20 +1419,20 @@
       }
       if (wType === 'edible') {
         return Object.assign(base, {
-          t: li >= 4 ? 'Съедобное и нет' : 'Что можно съесть?',
+          t: li >= 2 ? 'Съедобное и нет' : 'Что можно съесть?',
           s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
-          type: 'edible', rounds, optCount, allowNon: li >= 4, seed,
-          hint: li >= 4 ? 'Читай внимательно: просим съедобное или несъедобное!' : 'Выбери то, что можно скушать!'
+          type: 'edible', rounds, optCount, allowNon: li >= 2, seed,
+          hint: li >= 2 ? 'Выбери несъедобное!' : 'Выбери то, что можно съесть!'
         });
       }
-        return Object.assign(base, {
-          t: 'Кто где живёт?', s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
-          type: 'habitat', rounds, optCount, seed,
-          hint: 'Выбери, кто живёт в этом месте!'
-        });
+      return Object.assign(base, {
+        t: 'Кто где живёт?', s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
+        type: 'habitat', rounds, optCount, seed,
+        hint: 'Выбери, кто живёт в этом месте!'
+      });
     }
 
-    // math (default) — 6 smooth levels
+    // math (default) — 6 smooth levels + cycle 2+ escalation
     const maPools = [
       ['numintro', 'count'],
       ['numintro', 'count', 'compare'],
@@ -1070,6 +1442,7 @@
       ['mathops', 'neighbors', 'compose', 'compare']
     ];
     const type = chooseType(maPools[li]);
+    const capMax = li === 5 && cycle >= 2 ? Math.min(30, 20 + (cycle - 1) * 5) : 20;
     if (type === 'numintro') {
       const nums = li === 0 ? [1, 2, 3, 4, 5] : (rng() < 0.5 ? [1, 2, 3, 4, 5] : [6, 7, 8, 9, 10]);
       const isNums = nums[nums.length - 1] >= 10;
@@ -1089,29 +1462,38 @@
     }
     if (type === 'compare') {
       const min = li >= 5 ? 6 : 1;
-      const max = [4, 5, 7, 9, 15, 20][li];
+      const max = [4, 5, 7, 9, 15, capMax][li];
       const rounds = [4, 4, 5, 5, 6, 6][li];
       const numeric = li >= 5;
+      const exprCompare = li === 5 && (cycle >= 2 || rng() < 0.55);
       return Object.assign(base, {
-        t: numeric ? 'Сравни числа' : 'Больше или меньше?',
-        s: `Числа до ${max}`, type: 'compare', min, max, rounds, numeric,
-        hint: numeric ? 'Сравни два числа: больше, меньше или равно?' : 'Сравни две группы: больше, меньше или равно?'
+        t: exprCompare ? 'Сравни выражения' : (numeric ? 'Сравни числа' : 'Больше или меньше?'),
+        s: exprCompare ? `Примеры до ${max}` : `Числа до ${max}`,
+        type: 'compare', min, max, rounds, numeric, exprCompare,
+        hint: exprCompare
+          ? 'Сравни два выражения: больше, меньше или равно?'
+          : (numeric ? 'Сравни два числа: больше, меньше или равно?' : 'Сравни две группы: больше, меньше или равно?')
       });
     }
     if (type === 'neighbors') {
-      const min = li >= 5 ? 6 : 1;
-      const max = [5, 6, 8, 10, 15, 20][li];
+      const step = li >= 4 && rng() < 0.5 ? 2 : 1;
+      const min = step === 2 ? 2 : (li >= 5 ? 6 : 1);
+      const max = [5, 6, 8, 10, 15, capMax][li];
       const rounds = [4, 4, 5, 5, 6, 6][li];
       return Object.assign(base, {
-        t: 'Соседи числа', s: min > 1 ? `Ряд ${min}–${max}` : `Ряд до ${max}`, type: 'neighbors', min, max, rounds,
-        hint: max >= 10 ? 'Какое число спряталось на месте вопроса?' : 'Какая цифра спряталась на месте вопроса?'
+        t: step === 2 ? 'Счёт двойками' : 'Соседи числа',
+        s: step === 2 ? `Через два до ${max}` : (min > 1 ? `Ряд ${min}–${max}` : `Ряд до ${max}`),
+        type: 'neighbors', min, max, rounds, step,
+        hint: step === 2
+          ? 'Считай через два! Какое число спряталось?'
+          : (max >= 10 ? 'Какое число спряталось на месте вопроса?' : 'Какая цифра спряталась на месте вопроса?')
       });
     }
     if (type === 'compose') {
       if (li >= 5) {
-        const targets = seededShuffle([11, 12, 14, 15, 16, 18], rng);
+        const targets = seededShuffle(cycle >= 2 ? [12, 15, 16, 18, 20, 22] : [11, 12, 14, 15, 16, 18], rng);
         return Object.assign(base, {
-          t: 'Состав числа до 18', s: 'В уме до 18', type: 'compose',
+          t: `Состав числа до ${Math.max(...targets)}`, s: `В уме до ${Math.max(...targets)}`, type: 'compose',
           targets, noFrame: true,
           hint: 'Подумай в уме, сколько не хватает до нужного числа!'
         });
@@ -1123,15 +1505,26 @@
         hint: li === 4 ? 'Подумай в уме, сколько не хватает до нужного числа!' : 'Посчитай, сколько пустых клеточек нужно заполнить!'
       });
     }
-    const op = li <= 1 ? '+' : pick(['+', '-', 'mix']);
+    const opChoices = li <= 1 ? ['+'] : li <= 3 ? ['+', '-', 'mix'] : (li === 4 ? ['+', '-', 'mix', 'missing'] : ['+', '-', 'mix', 'missing', 'chain']);
+    const op = pick(opChoices);
     const minVal = li >= 5 ? 11 : li === 4 ? 5 : li >= 2 ? 3 : 2;
-    const maxVal = [5, 5, 8, 10, 15, 20][li];
+    const maxVal = [5, 5, 8, 10, 15, capMax][li];
     const rounds = [4, 4, 5, 5, 6, 6][li];
+    const title = op === '+' ? `Сложение до ${maxVal}`
+      : op === '-' ? `Вычитание до ${maxVal}`
+      : op === 'missing' ? `Пропущенное число до ${maxVal}`
+      : op === 'chain' ? `Цепочки до ${maxVal}`
+      : `Задачки до ${maxVal}`;
+    const hint = op === '+' ? 'Посчитай, сколько стало вместе!'
+      : op === '-' ? 'Посчитай, сколько осталось!'
+      : op === 'missing' ? 'Найди пропущенное число!'
+      : op === 'chain' ? 'Реши цепочку по порядку!'
+      : 'Внимательно смотри на знак: плюс или минус!';
     return Object.assign(base, {
-      t: op === '+' ? `Сложение до ${maxVal}` : op === '-' ? `Вычитание до ${maxVal}` : `Задачки до ${maxVal}`,
-      s: li >= 5 ? `Примеры ${minVal}–${maxVal}` : `${rounds} ${ruPlural(rounds, 'пример', 'примера', 'примеров')}`,
+      t: title,
+      s: li >= 5 ? `Примеры до ${maxVal}` : `${rounds} ${ruPlural(rounds, 'пример', 'примера', 'примеров')}`,
       type: 'mathops', op, minSum: minVal, maxSum: maxVal, minNum: minVal, maxNum: maxVal, rounds,
-      hint: op === '+' ? 'Посчитай, сколько стало вместе!' : op === '-' ? 'Посчитай, сколько осталось!' : 'Внимательно смотри на знак: плюс или минус!'
+      hint
     });
   }
 

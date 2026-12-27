@@ -663,7 +663,9 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .mc.l{background:#E8F0FF}
 .mc.fill{background:var(--c);border-color:var(--cd);box-shadow:inset 0 2px 0 rgba(255,255,255,.3)}
 .mc.err{background:var(--bad);border-color:var(--bad-d)}
-.mc.sep{border-left:5px solid var(--ink)}
+.mc.sep,.mc.sep-h{position:relative}
+.mc.sep::before{content:"";position:absolute;left:-6px;top:-4px;bottom:-4px;width:4px;background:var(--ink);border-radius:2px;pointer-events:none}
+.mc.sep-h::before{content:"";position:absolute;top:-6px;left:-4px;right:-4px;height:4px;background:var(--ink);border-radius:2px;pointer-events:none}
 
 /* exercise */
 .ex-anim{font-size:clamp(80px,24vw,140px);line-height:1;min-height:1.1em}
@@ -1039,6 +1041,25 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .math-num-box.q{
   border-style:dashed;border-color:var(--c);background:var(--cl);color:var(--cd);box-shadow:none;
 }
+.display .math-num-box.q{
+  width:auto;min-width:64px;height:74px;font-size:clamp(30px,8vw,44px);border:3px dashed var(--c);
+}
+.display .math-ops-row.chain .math-num-box.q{
+  min-width:46px;height:56px;font-size:clamp(20px,5.2vw,30px);
+}
+.display .num-tile.q{
+  width:62px;height:72px;font-size:32px;border:3px dashed var(--c);border-radius:18px;
+}
+@media (max-width:430px){
+  .display .math-num-box.q{min-width:52px;height:56px;font-size:26px}
+  .display .num-tile.q{width:48px;height:54px;font-size:24px}
+}
+.math-num-box.expr{
+  min-width:96px;padding:0 12px;font-size:clamp(22px,6vw,34px);white-space:nowrap;
+}
+.math-ops-row.chain{gap:6px;flex-wrap:nowrap}
+.math-ops-row.chain .math-num-box{min-width:46px;height:56px;padding:0 8px;border-radius:15px;font-size:clamp(20px,5.2vw,30px)}
+.math-ops-row.chain .math-plus{font-size:clamp(22px,5.5vw,32px)}
 
 /* аналитика и профили в разделе «Для взрослых» */
 .p-prof-list{display:flex;flex-direction:column;gap:8px}

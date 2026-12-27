@@ -3306,10 +3306,67 @@
         seq.forEach((nIdx, k) => later(() => flash(nIdx), 350 + k * 560));
         later(() => { lock = false; api.say('Повтори на ксилофоне!', { silent: true }); }, 420 + seq.length * 560);
       }
+      function mkRng(s) {
+        let a = (s >>> 0) || 1;
+        return () => {
+          a = (a + 0x6D2B79F5) >>> 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function buildMotif(len, maxN, rIdx) {
+        const rng = mkRng(((L.seed || 101) * 7919 + (rIdx + 1) * 104729) >>> 0);
+        const ri = n => Math.floor(rng() * n);
+        const fam = (rIdx + ri(4)) % 4;
+        const out = [];
+        if (fam === 0) {
+          // stepwise walk
+          let cur = ri(maxN);
+          out.push(cur);
+          for (let i = 1; i < len; i++) {
+            const step = rng() < 0.5 ? 1 : -1;
+            let nxt = cur + step;
+            if (nxt < 0 || nxt >= maxN) nxt = cur - step;
+            cur = Math.max(0, Math.min(maxN - 1, nxt));
+            out.push(cur);
+          }
+        } else if (fam === 1) {
+          // triad arpeggio
+          const root = ri(Math.max(1, maxN - 2));
+          const tri = [root, Math.min(maxN - 1, root + 2), Math.min(maxN - 1, root + 4)];
+          const rev = rng() < 0.5;
+          for (let i = 0; i < len; i++) {
+            const idx = rev ? (tri.length - 1 - (i % tri.length)) : (i % tri.length);
+            out.push(tri[idx]);
+          }
+        } else if (fam === 2) {
+          // repeated hook (a, b, a, c, ...)
+          const a = ri(maxN);
+          let b = (a + 1 + ri(Math.max(1, maxN - 1))) % maxN;
+          for (let i = 0; i < len; i++) {
+            if (i % 2 === 0) out.push(a);
+            else out.push(i === 1 ? b : ri(maxN));
+          }
+        } else {
+          // mirror contour
+          const half = Math.ceil(len / 2);
+          const head = [];
+          for (let i = 0; i < half; i++) {
+            let v = ri(maxN);
+            if (i > 0 && v === head[i - 1]) v = (v + 1 + ri(Math.max(1, maxN - 1))) % maxN;
+            head.push(v);
+          }
+          for (let i = 0; i < len; i++) {
+            out.push(i < half ? head[i] : head[len - 1 - i]);
+          }
+        }
+        return out;
+      }
       function nextRound() {
         api.dots(L.rounds, round);
         pos = 0;
-        seq = Array.from({ length: L.notes || 2 }, () => C.rnd(bars.length));
+        seq = buildMotif(Math.max(2, Math.min(6, L.notes || 2)), bars.length, round);
         playSeq();
       }
       btns.forEach(b => b.onclick = () => {
@@ -3504,11 +3561,31 @@
         });
         later(() => { lock = false; paintDots(0); api.say('Постучи по барабану!', { silent: true }); }, t + 200);
       }
+      function mkRngR(s) {
+        let a = (s >>> 0) || 1;
+        return () => {
+          a = (a + 0x6D2B79F5) >>> 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
       function nextRound() {
         api.dots(rounds, round); pos = 0; taps = [];
-        pattern = Array.from({ length: beats }, (_, i) => i === beats - 1 ? 1 : (C.rnd(2) === 0 ? 1 : 2));
-        if (beats >= 3 && !pattern.slice(0, -1).includes(2)) {
-          pattern[C.rnd(beats - 1)] = 2;
+        const bLen = Math.max(3, Math.min(7, beats));
+        const rng = mkRngR(((L.seed || 211) * 6151 + (round + 1) * 98317) >>> 0);
+        const synco = {
+          5: [[1, 2, 1, 1, 2], [2, 1, 1, 2, 1], [1, 1, 2, 1, 1]],
+          6: [[2, 1, 1, 2, 1, 1], [1, 2, 1, 1, 2, 1], [1, 1, 2, 2, 1, 1]],
+          7: [[1, 1, 2, 1, 2, 1, 1], [2, 1, 2, 1, 1, 2, 1], [1, 2, 1, 2, 1, 1, 1]]
+        };
+        if (bLen >= 5 && synco[bLen] && rng() < 0.75) {
+          pattern = synco[bLen][Math.floor(rng() * synco[bLen].length)].slice();
+        } else {
+          pattern = Array.from({ length: bLen }, (_, i) => i === bLen - 1 ? 1 : (rng() < 0.48 ? 1 : 2));
+          const body = pattern.slice(0, -1);
+          if (!body.includes(2)) pattern[Math.floor(rng() * body.length)] = 2;
+          if (!body.includes(1)) pattern[Math.floor(rng() * body.length)] = 1;
         }
         playPat();
       }
@@ -3562,8 +3639,37 @@
       }
       return out;
     }
+    const COMBO_COLORS = COLOR_BANK.slice(0, 6); // красный, синий, жёлтый, зелёный, оранжевый, фиолетовый (все м.р.)
+    const COMBO_SHAPES = [
+      { n: 'круг', svg: '<circle cx="50" cy="50" r="36" fill="CUR"/>' },
+      { n: 'квадрат', svg: '<rect x="16" y="16" width="68" height="68" rx="6" fill="CUR"/>' },
+      { n: 'треугольник', svg: '<polygon points="50,12 88,84 12,84" fill="CUR"/>' },
+      { n: 'овал', svg: '<ellipse cx="50" cy="50" rx="42" ry="26" fill="CUR"/>' },
+      { n: 'прямоугольник', svg: '<rect x="10" y="26" width="80" height="48" rx="6" fill="CUR"/>' },
+      { n: 'ромб', svg: '<polygon points="50,10 88,50 50,90 12,50" fill="CUR"/>' }
+    ];
     RUN.colors = (stage, L, api) => {
       const rounds = L.rounds || 4, optN = L.optCount || 3;
+      if (L.combo) {
+        const allPairs = [];
+        COMBO_COLORS.forEach(c => COMBO_SHAPES.forEach(s => allPairs.push({ c, s })));
+        const pickedPairs = takeUnique(allPairs, rounds);
+        const tasks = pickedPairs.map(ans => {
+          const sameCol = C.shuffle(COMBO_SHAPES.filter(s => s.n !== ans.s.n)).slice(0, 1).map(s => ({ c: ans.c, s }));
+          const sameShp = C.shuffle(COMBO_COLORS.filter(c => c.n !== ans.c.n)).slice(0, 1).map(c => ({ c, s: ans.s }));
+          const otherPool = C.shuffle(allPairs.filter(p => !(p.c.n === ans.c.n && p.s.n === ans.s.n) && !sameCol.some(x => x.s.n === p.s.n && x.c.n === p.c.n) && !sameShp.some(x => x.s.n === p.s.n && x.c.n === p.c.n)));
+          const wrongs = [...sameCol, ...sameShp, ...otherPool].slice(0, optN - 1);
+          return {
+            display: `<div class="q-word">Найди: ${ans.c.n} ${ans.s.n}!</div>`,
+            prompt: 'Найди фигуру нужного цвета и формы!',
+            options: C.shuffle([ans, ...wrongs]).map(it => ({
+              html: `<svg viewBox="0 0 100 100" class="sh-svg">${it.s.svg.replace('CUR', it.c.hex)}</svg>`,
+              correct: it.c.n === ans.c.n && it.s.n === ans.s.n
+            }))
+          };
+        });
+        return C.choiceTasks(stage, api, tasks, { tol: 0 });
+      }
       const picked = L.mix ? takeUnique(MIX_BANK, rounds) : takeUnique(COLOR_BANK, rounds);
       const tasks = picked.map(item => {
         if (L.mix) {
@@ -3587,18 +3693,34 @@
 
     // 6. Геометрические фигуры
     const SHAPES = [
-      { n: 'круг', svg: '<circle cx="50" cy="50" r="36" fill="#2596FF"/>' },
-      { n: 'квадрат', svg: '<rect x="16" y="16" width="68" height="68" rx="6" fill="#FF6B35"/>' },
-      { n: 'треугольник', svg: '<polygon points="50,12 88,84 12,84" fill="#14C49B"/>' },
+      { n: 'круг', corners: 0, svg: '<circle cx="50" cy="50" r="36" fill="#2596FF"/>' },
+      { n: 'квадрат', corners: 4, svg: '<rect x="16" y="16" width="68" height="68" rx="6" fill="#FF6B35"/>' },
+      { n: 'треугольник', corners: 3, svg: '<polygon points="50,12 88,84 12,84" fill="#14C49B"/>' },
       { n: 'овал', svg: '<ellipse cx="50" cy="50" rx="42" ry="26" fill="#7D52FF"/>' },
-      { n: 'прямоугольник', svg: '<rect x="10" y="26" width="80" height="48" rx="6" fill="#EC4899"/>' },
-      { n: 'ромб', svg: '<polygon points="50,10 88,50 50,90 12,50" fill="#F59E0B"/>' },
+      { n: 'прямоугольник', corners: 4, svg: '<rect x="10" y="26" width="80" height="48" rx="6" fill="#EC4899"/>' },
+      { n: 'ромб', corners: 4, svg: '<polygon points="50,10 88,50 50,90 12,50" fill="#F59E0B"/>' },
       { n: 'звезда', acc: 'звезду', svg: '<polygon points="50,8 61,35 90,37 68,56 75,85 50,70 25,85 32,56 10,37 39,35" fill="#FFC107"/>' },
-      { n: 'пятиугольник', svg: '<polygon points="50,10 88,38 74,84 26,84 12,38" fill="#10B981"/>' }
+      { n: 'пятиугольник', corners: 5, svg: '<polygon points="50,10 88,38 74,84 26,84 12,38" fill="#10B981"/>' },
+      { n: 'шестиугольник', corners: 6, svg: '<polygon points="50,10 85,30 85,70 50,90 15,70 15,30" fill="#06B6D4"/>' }
     ];
     RUN.shapes = (stage, L, api) => {
-      const pool = SHAPES.slice(0, Math.min(SHAPES.length, L.maxShapes || 4));
       const rounds = L.rounds || 4, optN = L.optCount || 3;
+      if (L.cornersMode) {
+        const cPool = SHAPES.filter(x => typeof x.corners === 'number');
+        const allCounts = [0, 3, 4, 5, 6];
+        const picked = takeUnique(cPool, rounds);
+        const tasks = picked.map(ans => {
+          const wrongs = C.shuffle(allCounts.filter(n => n !== ans.corners)).slice(0, optN - 1);
+          const opts = C.shuffle([ans.corners, ...wrongs]);
+          return {
+            display: `<svg viewBox="0 0 100 100" class="sh-svg" style="width:128px;height:128px">${ans.svg}</svg>`,
+            prompt: 'Сколько углов у этой фигуры?',
+            options: opts.map(n => ({ html: String(n), txt: 1, correct: n === ans.corners }))
+          };
+        });
+        return C.choiceTasks(stage, api, tasks, { tol: 0 });
+      }
+      const pool = SHAPES.slice(0, Math.min(SHAPES.length, L.maxShapes || 4));
       const picked = takeUnique(pool, rounds);
       const tasks = picked.map(ans => {
         const wrongs = C.shuffle(pool.filter(x => x.n !== ans.n)).slice(0, optN - 1);
@@ -3633,8 +3755,8 @@
     };
 
     // 8. Съедобное / несъедобное
-    const EDIBLE = ['🍎', '🍌', '🍓', '🥕', '🍞', '🧀', '🍉', '🍐', '🍪', '🍯'];
-    const NON_EDIBLE = ['🪨', '🔨', '👟', '📚', '🔑', '⚽', '🧸', '🪑', '🎈', '🚗'];
+    const EDIBLE = ['🍎', '🍌', '🍓', '🥕', '🍞', '🧀', '🍉', '🍐', '🍪', '🍯', '🍇', '🥒', '🍅', '🧁'];
+    const NON_EDIBLE = ['🪨', '🔨', '👟', '📚', '🔑', '⚽', '🧸', '🪑', '🎈', '🚗', '🎩', '🔔', '🚲', '☂️'];
     RUN.edible = (stage, L, api) => {
       const rounds = L.rounds || 4, optN = L.optCount || 3;
       const edBag = takeUnique(EDIBLE, rounds);
@@ -3659,7 +3781,8 @@
       { id: 'forest', n: 'В лесу', e: '🌲', animals: ['🐻', '🦊', '🦉', '🦔', '🐺'], excludeWrong: [] },
       { id: 'sea', n: 'В море', e: '🌊', animals: ['🐳', '🐬', '🐙', '🐠', '🦀'], excludeWrong: ['🦭'] },
       { id: 'farm', n: 'На ферме', e: '🏡', animals: ['🐮', '🐷', '🐔', '🐑', '🐴'], excludeWrong: [] },
-      { id: 'ice', n: 'Во льдах', e: '🧊', animals: ['🐧', '🐻‍❄️', '🦭'], excludeWrong: ['🐳', '🐬'] }
+      { id: 'ice', n: 'Во льдах', e: '🧊', animals: ['🐧', '🐻‍❄️', '🦭'], excludeWrong: ['🐳', '🐬'] },
+      { id: 'sky', n: 'В небе', e: '☁️', animals: ['🐦', '🦅', '🦋', '🐝', '🦆'], excludeWrong: [] }
     ];
     RUN.habitat = (stage, L, api) => {
       const rounds = L.rounds || 4, optN = L.optCount || 3;
