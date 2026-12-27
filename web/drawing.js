@@ -16,7 +16,10 @@
   const FD_SWATCHES = ['#FFB800', '#2596FF', '#8B5A2B', '#FF4D5E', '#22C55E', '#FF6B35', '#9333EA', '#1F2937'];
   const BRUSH_SIZES = [8, 16, 28];
   const HERO_IDS = ['kolobok', 'bunny', 'bear', 'owl', 'fox', 'hedgehog'];
-  const EMOJI_STAMPS = ['⭐', '☀️', '🌈', '🌸', '❤️', '🚀', '🦋', '🎈'];
+  const EMOJI_STAMPS = [
+    '⭐', '☀️', '🌈', '🌸', '❤️', '🚀', '🦋', '🎈',
+    '🐱', '🌙', '🪐', '☄️', '🧑‍🚀', '🍄', '🍓', '🚂', '⛵', '🦕', '👑', '🎁'
+  ];
   const MAX_UNDO = 15;
   const MAX_GALLERY = 12;
 
@@ -929,8 +932,8 @@
         const flY = Math.min(H - rFlame * 1.06, ry + S * 0.21 + rFlame * 0.92);
         const targets = [
           { kind: 'circle', x: cx, y: flY, r: rFlame },
-          { kind: 'circle', x: stLx, y: stLy, r: rStar },
-          { kind: 'circle', x: stRx, y: stRy, r: rStar }
+          { kind: 'star', x: stLx, y: stLy, r: rStar, rIn: rStar * 0.46, spikes: 5 },
+          { kind: 'star', x: stRx, y: stRy, r: rStar, rIn: rStar * 0.46, spikes: 5 }
         ];
         return { targets, minNeed: 2, fullNeed: 3, S };
       }
@@ -1087,7 +1090,7 @@
         return `<button type="button" class="stamp-btn ${active ? 'on' : ''}" data-sk="hero" data-sid="${id}" aria-label="${esc(CH[id] ? CH[id].name : id)}">${CH[id] ? CH[id].svg : '🙂'}</button>`;
       }).join('') + EMOJI_STAMPS.map(em => {
         const active = drawTool === 'stamp' && selectedStamp.kind === 'emoji' && selectedStamp.id === em;
-        return `<button type="button" class="stamp-btn emoji ${active ? 'on' : ''}" data-sk="emoji" data-sid="${em}" aria-label="Штамп ${em}">${em}</button>`;
+        return `<button type="button" class="stamp-btn emoji ${active ? 'on' : ''}" data-sk="emoji" data-sid="${em}" aria-label="Наклейка ${em}">${em}</button>`;
       }).join('');
 
       body.innerHTML = `<div class="draw-pane">
@@ -1101,7 +1104,7 @@
             <div class="draw-tool-row">
               <button type="button" class="draw-tool-btn ${drawTool === 'brush' ? 'on' : ''}" data-t="brush">🖌️ Кисть</button>
               <button type="button" class="draw-tool-btn ${drawTool === 'eraser' ? 'on' : ''}" data-t="eraser">🧽 Ластик</button>
-              <button type="button" class="draw-tool-btn ${drawTool === 'stamp' ? 'on' : ''}" data-t="stamp">✨ Штампы</button>
+              <button type="button" class="draw-tool-btn ${drawTool === 'stamp' ? 'on' : ''}" data-t="stamp">✨ Наклейки</button>
             </div>
             <div class="draw-sub-row">
               <div class="draw-sizes">${BRUSH_SIZES.map((sz, i) => `<button type="button" class="sz-btn ${brushIdx === i ? 'on' : ''}" data-sz="${i}" aria-label="Толщина"><i style="width:${Math.min(26, sz + 2)}px;height:${Math.min(26, sz + 2)}px"></i></button>`).join('')}</div>
@@ -1962,28 +1965,60 @@
     };
   }
 
-  /* ---------- проверка нарисованных объектов по пунктиру и анти-каляка ---------- */
+  /* ---------- проверка нарисованных объектов по пунктирному контуру (90%) и анти-каляка ---------- */
+  const CONTOUR_BUCKETS = 40;
+  const CONTOUR_DONE_RATIO = 0.90;
+
+  function buildPolyEdges(pts, closed) {
+    const edges = [];
+    let totalPerim = 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const n = pts.length;
+    const count = closed ? n : n - 1;
+    for (let i = 0; i < n; i++) {
+      const x = pts[i][0], y = pts[i][1];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    for (let i = 0; i < count; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      if (len <= 1e-6) continue;
+      edges.push({ x1: a[0], y1: a[1], ux: dx / len, uy: dy / len, len, startDist: totalPerim });
+      totalPerim += len;
+    }
+    return { edges, totalPerim: Math.max(1, totalPerim), minX, minY, maxX, maxY };
+  }
+
   function evaluateFinishDraw(drawCv, scene) {
     const W = drawCv.width, H = drawCv.height;
     const spec = (scene && scene.getTargets) ? scene.getTargets(W, H) : null;
     if (!spec || !spec.targets || !spec.targets.length || !W || !H) {
-      return { status: 'ok', doneFlags: [], doneCount: 0, totalCount: 0, minNeed: 0, fullNeed: 0, inRatio: 1, qualityPen: 0, targets: [], S: Math.min(W, H) };
+      return { status: 'ok', doneFlags: [], coverages: [], doneCount: 0, totalCount: 0, minNeed: 0, fullNeed: 0, inRatio: 1, qualityPen: 0, targets: [], S: Math.min(W, H) };
     }
     const { targets, minNeed, fullNeed, S } = spec;
     let data;
     try {
       data = drawCv.getContext('2d').getImageData(0, 0, W, H).data;
     } catch (e) {
-      return { status: 'ok', doneFlags: targets.map(() => true), doneCount: targets.length, totalCount: targets.length, minNeed, fullNeed, inRatio: 1, qualityPen: 0, targets, S };
+      return { status: 'ok', doneFlags: targets.map(() => true), coverages: targets.map(() => 1), doneCount: targets.length, totalCount: targets.length, minNeed, fullNeed, inRatio: 1, qualityPen: 0, targets, S };
     }
-    const step = Math.max(4, Math.round(Math.min(W, H) / 140));
+    const step = Math.max(3, Math.round(Math.min(W, H) / 160));
     const states = targets.map(t => {
       if (t.kind === 'circle') {
-        const rHit = t.r * 1.12, rAllow = t.r * 1.45;
+        const ringTol = Math.min(t.r * 0.34, Math.max(12, S * 0.042));
+        const rMin = Math.max(0, t.r - ringTol);
+        const rMax = t.r + ringTol;
+        const rAllow = t.r * 1.45;
         return {
-          t, rHit2: rHit * rHit, rAllow2: rAllow * rAllow,
-          insideTotal: 0, insideHits: 0,
-          minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity
+          t,
+          rMin2: rMin * rMin,
+          rMax2: rMax * rMax,
+          rAllow2: rAllow * rAllow,
+          buckets: new Uint8Array(CONTOUR_BUCKETS)
         };
       }
       if (t.kind === 'seg') {
@@ -1991,30 +2026,77 @@
         const len = Math.max(1, Math.hypot(dx, dy));
         return {
           t, len, ux: dx / len, uy: dy / len,
-          hitTol: Math.max(12, S * 0.055),
+          hitTol: Math.max(12, S * 0.048),
           allowTol: Math.max(18, S * 0.095),
-          buckets: [0, 0, 0, 0, 0, 0]
+          buckets: new Uint8Array(CONTOUR_BUCKETS)
+        };
+      }
+      if (t.kind === 'star') {
+        const spikes = t.spikes || 5;
+        const rIn = t.rIn || t.r * 0.46;
+        const verts = [];
+        for (let i = 0; i < spikes * 2; i++) {
+          const rad = i % 2 === 0 ? t.r : rIn;
+          const a = -Math.PI / 2 + (i * Math.PI) / spikes;
+          verts.push([t.x + Math.cos(a) * rad, t.y + Math.sin(a) * rad]);
+        }
+        const poly = buildPolyEdges(verts, true);
+        const edgeTol = Math.min(t.r * 0.18, Math.max(11, S * 0.030));
+        const rAllow = t.r * 1.38;
+        return {
+          t, poly, edgeTol,
+          rAllow2: rAllow * rAllow,
+          buckets: new Uint8Array(CONTOUR_BUCKETS)
         };
       }
       // rect
-      const padH = S * 0.025, padA = S * 0.06;
+      const poly = buildPolyEdges([
+        [t.x, t.y],
+        [t.x + t.w, t.y],
+        [t.x + t.w, t.y + t.h],
+        [t.x, t.y + t.h]
+      ], true);
+      const edgeTol = Math.min(Math.min(t.w, t.h) * 0.25, Math.max(12, S * 0.042));
+      const padA = S * 0.06;
       return {
-        t,
-        hx0: t.x - padH, hy0: t.y - padH, hx1: t.x + t.w + padH, hy1: t.y + t.h + padH,
+        t, poly, edgeTol,
         ax0: t.x - padA, ay0: t.y - padA, ax1: t.x + t.w + padA, ay1: t.y + t.h + padA,
-        insideTotal: 0, insideHits: 0,
-        cells: [0, 0, 0, 0, 0, 0, 0, 0, 0]
+        buckets: new Uint8Array(CONTOUR_BUCKETS)
       };
     });
 
+    function markClosestPolyEdge(st, x, y) {
+      const poly = st.poly;
+      const tol = st.edgeTol;
+      if (x < poly.minX - tol || x > poly.maxX + tol || y < poly.minY - tol || y > poly.maxY + tol) return;
+      const edges = poly.edges;
+      let bestPerp = tol + 1;
+      let bestDist = -1;
+      for (let ei = 0; ei < edges.length; ei++) {
+        const e = edges[ei];
+        const rx = x - e.x1, ry = y - e.y1;
+        const proj = rx * e.ux + ry * e.uy;
+        if (proj >= 0 && proj <= e.len) {
+          const perp = Math.abs(rx * e.uy - ry * e.ux);
+          if (perp <= tol && perp < bestPerp) {
+            bestPerp = perp;
+            bestDist = e.startDist + proj;
+          }
+        }
+      }
+      if (bestDist >= 0) {
+        st.buckets[Math.min(CONTOUR_BUCKETS - 1, Math.floor((bestDist / poly.totalPerim) * CONTOUR_BUCKETS))] = 1;
+      }
+    }
+
+    const TWO_PI = Math.PI * 2;
     let totalPainted = 0, inZonePainted = 0;
     for (let y = 0; y < H; y += step) {
       const rowOff = y * W * 4;
       for (let x = 0; x < W; x += step) {
-        const alpha = data[rowOff + x * 4 + 3];
-        const painted = alpha > 20;
+        if (data[rowOff + x * 4 + 3] <= 20) continue;
+        totalPainted++;
         let inAny = false;
-        if (painted) totalPainted++;
 
         for (let i = 0; i < states.length; i++) {
           const st = states[i];
@@ -2022,71 +2104,51 @@
           if (t.kind === 'circle') {
             const dx = x - t.x, dy = y - t.y;
             const d2 = dx * dx + dy * dy;
-            if (d2 <= st.rHit2) {
-              st.insideTotal++;
-              if (painted) {
-                st.insideHits++;
-                if (x < st.minX) st.minX = x;
-                if (x > st.maxX) st.maxX = x;
-                if (y < st.minY) st.minY = y;
-                if (y > st.maxY) st.maxY = y;
-                inAny = true;
-              }
-            } else if (painted && d2 <= st.rAllow2) {
+            if (d2 <= st.rAllow2) {
               inAny = true;
+              if (d2 >= st.rMin2 && d2 <= st.rMax2) {
+                let ang = Math.atan2(dy, dx);
+                if (ang < 0) ang += TWO_PI;
+                st.buckets[Math.min(CONTOUR_BUCKETS - 1, Math.floor((ang / TWO_PI) * CONTOUR_BUCKETS))] = 1;
+              }
             }
           } else if (t.kind === 'seg') {
-            if (painted) {
-              const rx = x - t.x1, ry = y - t.y1;
-              const proj = rx * st.ux + ry * st.uy;
-              if (proj >= -0.08 * st.len && proj <= 1.08 * st.len) {
-                const perp = Math.abs(rx * st.uy - ry * st.ux);
-                if (perp <= st.hitTol) {
-                  const bi = Math.max(0, Math.min(5, Math.floor((proj / st.len) * 6)));
-                  st.buckets[bi] = 1;
-                  inAny = true;
-                } else if (perp <= st.allowTol) {
-                  inAny = true;
+            const rx = x - t.x1, ry = y - t.y1;
+            const proj = rx * st.ux + ry * st.uy;
+            if (proj >= -0.08 * st.len && proj <= 1.08 * st.len) {
+              const perp = Math.abs(rx * st.uy - ry * st.ux);
+              if (perp <= st.allowTol) {
+                inAny = true;
+                if (proj >= -0.02 * st.len && proj <= 1.02 * st.len && perp <= st.hitTol) {
+                  const u = Math.max(0, Math.min(0.999999, proj / st.len));
+                  st.buckets[Math.floor(u * CONTOUR_BUCKETS)] = 1;
                 }
               }
             }
+          } else if (t.kind === 'star') {
+            const dx = x - t.x, dy = y - t.y;
+            if (dx * dx + dy * dy <= st.rAllow2) {
+              inAny = true;
+              markClosestPolyEdge(st, x, y);
+            }
           } else {
             // rect
-            if (x >= st.hx0 && x <= st.hx1 && y >= st.hy0 && y <= st.hy1) {
-              st.insideTotal++;
-              if (painted) {
-                st.insideHits++;
-                const cx = Math.max(0, Math.min(2, Math.floor(((x - st.hx0) / Math.max(1, st.hx1 - st.hx0)) * 3)));
-                const cy = Math.max(0, Math.min(2, Math.floor(((y - st.hy0) / Math.max(1, st.hy1 - st.hy0)) * 3)));
-                st.cells[cy * 3 + cx] = 1;
-                inAny = true;
-              }
-            } else if (painted && x >= st.ax0 && x <= st.ax1 && y >= st.ay0 && y <= st.ay1) {
+            if (x >= st.ax0 && x <= st.ax1 && y >= st.ay0 && y <= st.ay1) {
               inAny = true;
+              markClosestPolyEdge(st, x, y);
             }
           }
         }
-        if (painted && inAny) inZonePainted++;
+        if (inAny) inZonePainted++;
       }
     }
 
-    const doneFlags = states.map(st => {
-      const t = st.t;
-      if (t.kind === 'circle') {
-        if (st.insideTotal <= 0 || st.insideHits <= 0) return false;
-        const spread = Math.hypot(st.maxX - st.minX, st.maxY - st.minY);
-        return (st.insideHits / st.insideTotal) >= 0.11 && spread >= t.r * 0.65;
-      }
-      if (t.kind === 'seg') {
-        let cnt = 0;
-        for (let b = 0; b < 6; b++) cnt += st.buckets[b];
-        return cnt >= 3;
-      }
-      if (st.insideTotal <= 0) return false;
-      let hitCells = 0;
-      for (let c = 0; c < 9; c++) hitCells += st.cells[c];
-      return (st.insideHits / st.insideTotal) >= 0.11 && hitCells >= 4;
+    const coverages = states.map(st => {
+      let cnt = 0;
+      for (let b = 0; b < CONTOUR_BUCKETS; b++) cnt += st.buckets[b];
+      return cnt / CONTOUR_BUCKETS;
     });
+    const doneFlags = coverages.map(cov => cov >= CONTOUR_DONE_RATIO);
 
     let doneCount = 0;
     for (let i = 0; i < doneFlags.length; i++) if (doneFlags[i]) doneCount++;
@@ -2103,7 +2165,38 @@
       status = 'ok';
     }
     const qualityPen = (status === 'ok' && doneCount >= fullNeed && inRatio >= 0.60) ? 0 : 1;
-    return { status, doneFlags, doneCount, totalCount: targets.length, minNeed, fullNeed, inRatio, qualityPen, targets, S };
+    return { status, doneFlags, coverages, doneCount, totalCount: targets.length, minNeed, fullNeed, inRatio, qualityPen, targets, S };
+  }
+
+  const FD_PRAISES = [
+    { text: 'Какая красота! Ты настоящий художник!', speak: 'Какая красота! Ты настоящий художник!' },
+    { text: 'Великолепно! Какой яркий рисунок!', speak: 'Великолепно!' },
+    { text: 'Здорово! Настоящий шедевр!', speak: 'Здорово!' },
+    { text: 'Супер! Картинка ожила!', speak: 'Супер!' },
+    { text: 'Молодец! Как аккуратно и красиво!', speak: 'Молодец!' },
+    { text: 'Ты умница! Чудесная работа!', speak: 'Ты умница!' },
+    { text: 'Умница! Прямо как в сказке!', speak: 'Умница!' }
+  ];
+  let fdPraiseBag = [];
+  let lastFdPraise = '';
+  function nextFdPraise() {
+    if (!fdPraiseBag.length) {
+      fdPraiseBag = FD_PRAISES.slice();
+      for (let i = fdPraiseBag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = fdPraiseBag[i];
+        fdPraiseBag[i] = fdPraiseBag[j];
+        fdPraiseBag[j] = tmp;
+      }
+      if (fdPraiseBag.length > 1 && fdPraiseBag[fdPraiseBag.length - 1].text === lastFdPraise) {
+        const tmp = fdPraiseBag[0];
+        fdPraiseBag[0] = fdPraiseBag[fdPraiseBag.length - 1];
+        fdPraiseBag[fdPraiseBag.length - 1] = tmp;
+      }
+    }
+    const pick = fdPraiseBag.pop();
+    lastFdPraise = pick.text;
+    return pick;
   }
 
   /* ---------- УРОК «ДОРИСУЙ КАРТИНКУ» (встроен в тропинку motor, на весь экран) ---------- */
@@ -2122,14 +2215,20 @@
         <div class="fd-pill" id="fdLbl"></div>
         <canvas class="fd-cv" width="800" height="800"></canvas>
       </div>
-      <div class="fd-bar">
-        <div class="fd-colors">${FD_SWATCHES.map(c => `<button type="button" class="draw-swatch sm" data-c="${c}" style="background:${c}" aria-label="Цвет"></button>`).join('')}</div>
-        <div class="fd-right">
-          <button type="button" class="sz-btn on" data-fbs="0" aria-label="Тонкая кисть"><i style="width:9px;height:9px"></i></button>
-          <button type="button" class="sz-btn" data-fbs="1" aria-label="Толстая кисть"><i style="width:17px;height:17px"></i></button>
-          <button type="button" class="draw-act-btn" id="fdUndo" aria-label="Назад">↩️</button>
-          <button type="button" class="draw-act-btn" id="fdClear" aria-label="Очистить">🗑️</button>
-          <button type="button" class="draw-act-btn save" id="fdSave" aria-label="Сохранить">💾</button>
+      <div class="fd-bar draw-controls">
+        <div class="draw-palette fd-colors">${FD_SWATCHES.map(c => `<button type="button" class="draw-swatch" data-c="${c}" style="background:${c}" aria-label="Цвет"></button>`).join('')}</div>
+        <div class="fd-tools">
+          <div class="draw-sub-row fd-sub-row">
+            <div class="draw-sizes">
+              <button type="button" class="sz-btn on" data-fbs="0" aria-label="Тонкая кисть"><i style="width:11px;height:11px"></i></button>
+              <button type="button" class="sz-btn" data-fbs="1" aria-label="Толстая кисть"><i style="width:22px;height:22px"></i></button>
+            </div>
+            <div class="draw-acts">
+              <button type="button" class="draw-act-btn" id="fdUndo" aria-label="Назад">↩️</button>
+              <button type="button" class="draw-act-btn" id="fdClear" aria-label="Очистить">🗑️</button>
+              <button type="button" class="draw-act-btn save" id="fdSave" aria-label="Сохранить">💾</button>
+            </div>
+          </div>
           <button type="button" class="fd-done" id="fdDone">Готово! ✨</button>
         </div>
       </div>
@@ -2206,7 +2305,7 @@
           const done = lastEval.doneFlags[i];
           if (done) {
             let bx, by;
-            if (tg.kind === 'circle') {
+            if (tg.kind === 'circle' || tg.kind === 'star') {
               bx = tg.x + tg.r * 0.72;
               by = tg.y - tg.r * 0.72;
             } else if (tg.kind === 'seg') {
@@ -2240,16 +2339,20 @@
             vctx.lineWidth = Math.max(5.5, S * 0.015);
             vctx.setLineDash([S * 0.022, S * 0.018]);
             vctx.lineCap = 'round';
-            vctx.beginPath();
-            if (tg.kind === 'circle') {
-              vctx.arc(tg.x, tg.y, tg.r * 1.04, 0, Math.PI * 2);
-            } else if (tg.kind === 'seg') {
-              vctx.moveTo(tg.x1, tg.y1);
-              vctx.lineTo(tg.x2, tg.y2);
+            if (tg.kind === 'star') {
+              vctx.stroke(pStar(tg.x, tg.y, tg.r * 1.04, (tg.rIn || tg.r * 0.46) * 1.04, tg.spikes || 5));
             } else {
-              vctx.rect(tg.x - 4, tg.y - 4, tg.w + 8, tg.h + 8);
+              vctx.beginPath();
+              if (tg.kind === 'circle') {
+                vctx.arc(tg.x, tg.y, tg.r * 1.04, 0, Math.PI * 2);
+              } else if (tg.kind === 'seg') {
+                vctx.moveTo(tg.x1, tg.y1);
+                vctx.lineTo(tg.x2, tg.y2);
+              } else {
+                vctx.rect(tg.x - 4, tg.y - 4, tg.w + 8, tg.h + 8);
+              }
+              vctx.stroke();
             }
-            vctx.stroke();
             vctx.restore();
           }
         }
@@ -2504,7 +2607,8 @@
       clearDraft('fd', p, store);
       scenePen += ev.qualityPen;
       burstSparks();
-      await api.good('Какая красота! Ты настоящий художник!');
+      const praise = nextFdPraise();
+      await api.good(praise.text, { speak: praise.speak });
       if (!alive) return;
       await new Promise(r => setTimeout(r, 450));
       if (!alive) return;
@@ -2558,6 +2662,7 @@
 
   global.KBDrawing = {
     SCENES,
+    FD_PRAISES,
     COLORING_PAGES,
     countDrawings,
     loadDraft,
