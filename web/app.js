@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.15.2';
+const APP_VERSION = '1.15.3';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -58,13 +58,12 @@ if (!settings.v113VoiceSafe) {
   settings.v113VoiceSafe = true;
   saveSettings();
 }
-if (!settings.v115ModulesOn) {
+if (!settings.featRocket || !settings.featDaily || !settings.featStickers || !settings.featExtraSections || !settings.featOutfits) {
   settings.featRocket = true;
   settings.featDaily = true;
   settings.featStickers = true;
   settings.featExtraSections = true;
   settings.featOutfits = true;
-  settings.v115ModulesOn = true;
   saveSettings();
 }
 function applyVoiceVolume() {
@@ -2969,14 +2968,6 @@ function parents() {
   </div>
   ${radarCardHtml}
   <div class="p-card"><h3>Прогресс · ${esc(p.name)}</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars(p)}</b> · занятий: <b>${p.stats.lessons || 0}</b> · тренировок: <b>${p.stats.endless || 0}</b> · минут: <b>${p.stats.minutes || 0}</b></p></div>
-  <div class="p-card"><h3>Модули на главном экране</h3>
-    <p style="margin:0 0 8px;font-size:13px;color:var(--ink2)">Все 5 игровых модулей включены по умолчанию — при желании можно скрыть любой из них с главного экрана.</p>
-    <div class="setting"><span>🚀 Космодром с ракетой<br><small style="color:var(--ink2);font-weight:600">Звёзды наполняют топливный бак</small></span><button class="toggle ${settings.featRocket ? 'on' : ''}" data-k="featRocket" aria-label="Космодром с ракетой"></button></div>
-    <div class="setting"><span>🗺️ Приключение дня<br><small style="color:var(--ink2);font-weight:600">Миссия из 3 заданий + бонус топлива</small></span><button class="toggle ${settings.featDaily ? 'on' : ''}" data-k="featDaily" aria-label="Приключение дня"></button></div>
-    <div class="setting"><span>✨ Альбом наклеек<br><small style="color:var(--ink2);font-weight:600">Поляна и космос с перетаскиванием</small></span><button class="toggle ${settings.featStickers ? 'on' : ''}" data-k="featStickers" aria-label="Альбом наклеек"></button></div>
-    <div class="setting"><span>🎵🌍 Музыка и окружающий мир<br><small style="color:var(--ink2);font-weight:600">+2 новых раздела на главном экране</small></span><button class="toggle ${settings.featExtraSections ? 'on' : ''}" data-k="featExtraSections" aria-label="Дополнительные разделы"></button></div>
-    <div class="setting"><span>🎩 Наряды и карта навыков<br><small style="color:var(--ink2);font-weight:600">Гардероб + радар + перенос профилей</small></span><button class="toggle ${settings.featOutfits ? 'on' : ''}" data-k="featOutfits" aria-label="Наряды и карта навыков"></button></div>
-  </div>
   <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Встроенные голоса работают сразу и без интернета. Нажми на любой — услышишь пример и он станет основным.</p><div class="setting" style="margin-bottom:8px">Громкость<div class="seg" id="voiceVolSeg">${[[0.4, 'Тихо'], [0.7, 'Средне'], [1.0, 'Громко']].map(([v, lbl]) => `<button data-vv="${v}" class="${Math.abs((settings.voiceVol ?? 1.0) - v) < 0.12 ? 'on' : ''}">${lbl}</button>`).join('')}</div></div><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:var(--ink2);display:none">Голос устройства (TTS) используется как запасной — например, чтобы прочитать необычное имя ребёнка.</p></div>
   <div class="p-card" id="mcard"><h3>Фоновая музыка (классика)</h3>
     <p style="margin:0 0 8px">Мягкая музыкальная шкатулка, встроенная прямо в приложение (работает офлайн). Во время речи героев музыка сама становится тише.</p>
@@ -3139,7 +3130,6 @@ function parents() {
       if (window.KBMusic) { KBMusic.unlock(); KBMusic.setEnabled(settings.music); }
       syncMusicButtons();
     }
-    if (k === 'featOutfits' || k === 'featExtraSections') go(parents);
   });
   el.querySelectorAll('#voiceVolSeg button').forEach(b => b.onclick = () => {
     settings.voiceVol = +b.dataset.vv;
