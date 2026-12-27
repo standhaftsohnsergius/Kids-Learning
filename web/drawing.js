@@ -158,12 +158,13 @@
     };
     img.src = imgUrl;
   }
+  const rp = (ctx, s) => (ctx && ctx.renderPic) ? ctx.renderPic(s) : (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
   function showToast(host, text) {
     const old = host.querySelector('.draw-toast');
     if (old) old.remove();
     const t = document.createElement('div');
     t.className = 'draw-toast';
-    t.textContent = text;
+    t.innerHTML = rp(null, esc(text));
     host.appendChild(t);
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 350); }, 1800);
   }
@@ -269,11 +270,25 @@
   }
 
   /* ---------- 6 векторных раскрасок («Живые раскраски») ---------- */
+  function strokeRegionsClean(c, regions) {
+    // Стираем предыдущие линии под каждой вышележащей фигурой, чтобы контуры фона не резали персонажей
+    regions.forEach((r, idx) => {
+      if (idx > 0) {
+        c.save();
+        c.globalCompositeOperation = 'destination-out';
+        c.fillStyle = '#000';
+        c.fill(r.path);
+        c.restore();
+      }
+      strokePath(c, r.path, r.id === 'sky' || r.id === 'bg' ? 2 : 5.5);
+    });
+  }
   const COLORING_PAGES = [
     {
       id: 'kolobok',
       name: 'Колобок',
       emoji: '🟡',
+      hero: 'kolobok',
       build() {
         const sky = pRect(0, 0, COL_W, 560);
         const hill = P(); hill.moveTo(0, 530); hill.quadraticCurveTo(220, 470, 440, 525); hill.quadraticCurveTo(640, 575, COL_W, 505); hill.lineTo(COL_W, COL_H); hill.lineTo(0, COL_H); hill.closePath();
@@ -307,7 +322,7 @@
             c.stroke();
           }
           c.restore();
-          regions.forEach(r => strokePath(c, r.path, r.id === 'sky' ? 2 : 5.5));
+          strokeRegionsClean(c, regions);
           c.save(); c.strokeStyle = '#2D3748'; c.lineWidth = 6; c.lineCap = 'round';
           c.beginPath(); c.moveTo(125, 672); c.lineTo(125, 748); c.stroke();
           c.beginPath(); c.moveTo(675, 686); c.lineTo(675, 760); c.stroke();
@@ -349,7 +364,7 @@
           { id: 'win', path: win, initFill: '#EBF8FF' }
         ];
         const drawDecor = c => {
-          regions.forEach(r => strokePath(c, r.path, r.id === 'sky' ? 2 : 5.5));
+          strokeRegionsClean(c, regions);
           c.save(); c.strokeStyle = '#64748B'; c.lineWidth = 3.5;
           c.beginPath(); c.arc(625, 136, 14, 0, 7); c.stroke();
           c.beginPath(); c.arc(678, 178, 19, 0, 7); c.stroke();
@@ -391,7 +406,7 @@
           { id: 'winR', path: winR, initFill: '#EBF8FF' }
         ];
         const drawDecor = c => {
-          regions.forEach(r => strokePath(c, r.path, r.id === 'sky' ? 2 : 5.5));
+          strokeRegionsClean(c, regions);
           c.save(); c.strokeStyle = '#2D3748'; c.lineWidth = 4.5; c.lineCap = 'round';
           [195, 435].forEach(wx => {
             c.beginPath(); c.moveTo(wx + 41, 442); c.lineTo(wx + 41, 524); c.stroke();
@@ -440,15 +455,13 @@
           { id: 'head', path: head, initFill: '#FFF8EC' }
         ];
         const drawDecor = c => {
+          strokeRegionsClean(c, regions);
           c.save(); c.strokeStyle = '#2D3748'; c.lineWidth = 6; c.lineCap = 'round';
           c.beginPath(); c.moveTo(376, 198); c.quadraticCurveTo(340, 128, 300, 140); c.stroke();
           c.beginPath(); c.moveTo(424, 198); c.quadraticCurveTo(460, 128, 500, 140); c.stroke();
           c.fillStyle = '#2D3748';
           c.beginPath(); c.arc(300, 140, 11, 0, 7); c.fill();
           c.beginPath(); c.arc(500, 140, 11, 0, 7); c.fill();
-          c.restore();
-          regions.forEach(r => strokePath(c, r.path, r.id === 'bg' ? 2 : 5.5));
-          c.save();
           c.fillStyle = '#1E293B';
           c.beginPath(); c.arc(382, 236, 7.5, 0, 7); c.fill();
           c.beginPath(); c.arc(418, 236, 7.5, 0, 7); c.fill();
@@ -467,19 +480,19 @@
       name: 'Кораблик',
       emoji: '⛵',
       build() {
-        const sky = pRect(0, 0, COL_W, 560);
+        const sky = pRect(0, 0, COL_W, 570);
         const sea = P();
-        sea.moveTo(0, 560);
-        for (let x = 0; x <= COL_W; x += 80) sea.quadraticCurveTo(x + 20, 530, x + 40, 560);
+        sea.moveTo(0, 570);
+        for (let x = 0; x < COL_W; x += 80) sea.quadraticCurveTo(x + 40, 542, x + 80, 570);
         sea.lineTo(COL_W, COL_H); sea.lineTo(0, COL_H); sea.closePath();
         const sun = pCircle(650, 145, 74);
         const cloud = pCloud(180, 155, 1.25);
-        const hull = P(); hull.moveTo(135, 480); hull.lineTo(665, 480); hull.lineTo(582, 608); hull.lineTo(218, 608); hull.closePath();
-        const sailL = pPoly([[384, 195], [384, 460], [168, 460]]);
-        const sailR = pPoly([[418, 222], [418, 460], [612, 460]]);
+        const hull = P(); hull.moveTo(135, 465); hull.lineTo(665, 465); hull.lineTo(582, 608); hull.lineTo(218, 608); hull.closePath();
+        const sailL = pPoly([[384, 195], [384, 450], [168, 450]]);
+        const sailR = pPoly([[418, 222], [418, 450], [612, 450]]);
         const flag = pPoly([[400, 138], [496, 164], [400, 190]]);
-        const porth1 = pCircle(318, 540, 29);
-        const porth2 = pCircle(482, 540, 29);
+        const porth1 = pCircle(318, 510, 27);
+        const porth2 = pCircle(482, 510, 27);
         const regions = [
           { id: 'sky', path: sky, initFill: '#F0F7FF' },
           { id: 'sun', path: sun, initFill: '#FFFBEB' },
@@ -494,9 +507,9 @@
         ];
         const drawDecor = c => {
           c.save(); c.strokeStyle = '#2D3748'; c.lineWidth = 10; c.lineCap = 'round';
-          c.beginPath(); c.moveTo(398, 138); c.lineTo(398, 480); c.stroke();
+          c.beginPath(); c.moveTo(398, 138); c.lineTo(398, 465); c.stroke();
           c.restore();
-          regions.forEach(r => strokePath(c, r.path, r.id === 'sky' ? 2 : 5.5));
+          strokeRegionsClean(c, regions);
         };
         return { regions, drawDecor };
       }
@@ -539,11 +552,11 @@
         const drawDecor = c => {
           c.save(); c.strokeStyle = '#2D3748'; c.lineWidth = 10; c.lineCap = 'round';
           c.beginPath(); c.moveTo(280, 515); c.lineTo(316, 515); c.stroke();
-          c.lineWidth = 6;
-          c.beginPath(); c.moveTo(0, 634); c.lineTo(COL_W, 634); c.stroke();
           c.restore();
-          regions.forEach(r => strokePath(c, r.path, r.id === 'sky' ? 2 : 5.5));
-          c.save(); c.fillStyle = '#FFFFFF'; c.strokeStyle = '#2D3748'; c.lineWidth = 5;
+          strokeRegionsClean(c, regions);
+          c.save(); c.strokeStyle = '#2D3748'; c.lineWidth = 6; c.lineCap = 'round';
+          c.beginPath(); c.moveTo(0, 634); c.lineTo(COL_W, 634); c.stroke();
+          c.fillStyle = '#FFFFFF'; c.lineWidth = 5;
           [[128, 574, 18], [232, 574, 18], [396, 574, 20], [580, 574, 20]].forEach(([x, y, r]) => {
             c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
           });
@@ -609,7 +622,7 @@
       id: 'cloud',
       title: 'Дождик из тучки',
       short: 'Тучка',
-      prompt: 'Нарисуй тучке капельки дождика!',
+      prompt: 'Нарисуй тучке струйки дождика!',
       defaultColor: '#2596FF',
       drawScene(c, W, H) {
         const S = Math.min(W, H), span = Math.min(W * 0.96, H * 1.12), cx = W / 2, topY = H * 0.18;
@@ -707,7 +720,7 @@
       title: 'Дымок и окошко',
       short: 'Домик',
       prompt: 'Нарисуй домику окошко и дымок из трубы!',
-      defaultColor: '#FF4D5E',
+      defaultColor: '#2596FF',
       drawScene(c, W, H) {
         const S = Math.min(W, H), cx = W / 2, baseY = H * 0.92;
         const wW = Math.min(W * 0.90, H * 1.04);
@@ -1048,12 +1061,12 @@
       <div class="top">
         <button type="button" class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
         <h1>Мастерская<small>Рисуй и раскрашивай</small></h1>
-        <div class="pill draw-count-pill">🖼️ <span id="galCntTop">${countDrawings(p, store)}</span></div>
+        <div class="pill draw-count-pill">${rp(ctx, '🖼️')} <span id="galCntTop">${countDrawings(p, store)}</span></div>
       </div>
       <div class="draw-tabs">
-        <button type="button" class="d-tab" data-tab="draw">🖌️ Рисуй</button>
-        <button type="button" class="d-tab" data-tab="color">🖍️ Раскраски</button>
-        <button type="button" class="d-tab" data-tab="gallery">🖼️ Галерея</button>
+        <button type="button" class="d-tab" data-tab="draw">${rp(ctx, '🖌️')} Рисуй</button>
+        <button type="button" class="d-tab" data-tab="color">${rp(ctx, '🖍️')} Раскраски</button>
+        <button type="button" class="d-tab" data-tab="gallery">${rp(ctx, '🖼️')} Галерея</button>
       </div>
       <div class="draw-body" id="drawBody"></div>
     </div>`);
@@ -1084,13 +1097,13 @@
     function renderDrawTab() {
       const swatchesHtml = SWATCHES.map(c =>
         `<button type="button" class="draw-swatch ${color === c ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="Цвет"></button>`
-      ).join('') + `<button type="button" class="draw-swatch rainbow ${color === 'rainbow' ? 'on' : ''}" data-c="rainbow" aria-label="Радуга">🌈</button>`;
+      ).join('') + `<button type="button" class="draw-swatch rainbow ${color === 'rainbow' ? 'on' : ''}" data-c="rainbow" aria-label="Радуга">${rp(ctx, '🌈')}</button>`;
       const stampsHtml = HERO_IDS.map(id => {
         const active = drawTool === 'stamp' && selectedStamp.kind === 'hero' && selectedStamp.id === id;
-        return `<button type="button" class="stamp-btn ${active ? 'on' : ''}" data-sk="hero" data-sid="${id}" aria-label="${esc(CH[id] ? CH[id].name : id)}">${CH[id] ? CH[id].svg : '🙂'}</button>`;
+        return `<button type="button" class="stamp-btn ${active ? 'on' : ''}" data-sk="hero" data-sid="${id}" aria-label="${esc(CH[id] ? CH[id].name : id)}">${CH[id] ? CH[id].svg : rp(ctx, '🙂')}</button>`;
       }).join('') + EMOJI_STAMPS.map(em => {
         const active = drawTool === 'stamp' && selectedStamp.kind === 'emoji' && selectedStamp.id === em;
-        return `<button type="button" class="stamp-btn emoji ${active ? 'on' : ''}" data-sk="emoji" data-sid="${em}" aria-label="Наклейка ${em}">${em}</button>`;
+        return `<button type="button" class="stamp-btn emoji ${active ? 'on' : ''}" data-sk="emoji" data-sid="${em}" aria-label="Наклейка ${em}">${rp(ctx, em)}</button>`;
       }).join('');
 
       body.innerHTML = `<div class="draw-pane">
@@ -1102,16 +1115,16 @@
           <div class="draw-palette">${swatchesHtml}</div>
           <div class="draw-tools">
             <div class="draw-tool-row">
-              <button type="button" class="draw-tool-btn ${drawTool === 'brush' ? 'on' : ''}" data-t="brush">🖌️ Кисть</button>
-              <button type="button" class="draw-tool-btn ${drawTool === 'eraser' ? 'on' : ''}" data-t="eraser">🧽 Ластик</button>
-              <button type="button" class="draw-tool-btn ${drawTool === 'stamp' ? 'on' : ''}" data-t="stamp">✨ Наклейки</button>
+              <button type="button" class="draw-tool-btn ${drawTool === 'brush' ? 'on' : ''}" data-t="brush">${rp(ctx, '🖌️')} Кисть</button>
+              <button type="button" class="draw-tool-btn ${drawTool === 'eraser' ? 'on' : ''}" data-t="eraser">${rp(ctx, '🧽')} Ластик</button>
+              <button type="button" class="draw-tool-btn ${drawTool === 'stamp' ? 'on' : ''}" data-t="stamp">${rp(ctx, '✨')} Наклейки</button>
             </div>
             <div class="draw-sub-row">
               <div class="draw-sizes">${BRUSH_SIZES.map((sz, i) => `<button type="button" class="sz-btn ${brushIdx === i ? 'on' : ''}" data-sz="${i}" aria-label="Толщина"><i style="width:${Math.min(26, sz + 2)}px;height:${Math.min(26, sz + 2)}px"></i></button>`).join('')}</div>
               <div class="draw-acts">
-                <button type="button" class="draw-act-btn" id="dUndo" aria-label="Назад">↩️</button>
-                <button type="button" class="draw-act-btn" id="dClear" aria-label="Очистить">🗑️</button>
-                <button type="button" class="draw-act-btn save" id="dSave" aria-label="Сохранить">💾</button>
+                <button type="button" class="draw-act-btn" id="dUndo" aria-label="Назад">${rp(ctx, '↩️')}</button>
+                <button type="button" class="draw-act-btn" id="dClear" aria-label="Очистить">${rp(ctx, '🗑️')}</button>
+                <button type="button" class="draw-act-btn save" id="dSave" aria-label="Сохранить">${rp(ctx, '💾')}</button>
               </div>
             </div>
           </div>
@@ -1134,7 +1147,7 @@
       const syncEditPill = () => {
         if (!editPill) return;
         if (editingItem) {
-          editTxt.textContent = '✏️ ' + editingItem.title;
+          editTxt.innerHTML = rp(ctx, '✏️') + ' ' + esc(editingItem.title);
           editPill.hidden = false;
         } else {
           editPill.hidden = true;
@@ -1248,7 +1261,7 @@
             }
           } else {
             dc.save();
-            dc.font = `${Math.round(stSize * 0.78)}px serif`;
+            dc.font = `${Math.round(stSize * 0.78)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
             dc.textAlign = 'center';
             dc.textBaseline = 'middle';
             dc.fillText(op.id, sx, sy);
@@ -1528,9 +1541,9 @@
     function renderColorTab() {
       const swatchesHtml = SWATCHES.map(c =>
         `<button type="button" class="draw-swatch ${color === c ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="Цвет"></button>`
-      ).join('') + `<button type="button" class="draw-swatch rainbow ${color === 'rainbow' ? 'on' : ''}" data-c="rainbow" aria-label="Радуга">🌈</button>`;
+      ).join('') + `<button type="button" class="draw-swatch rainbow ${color === 'rainbow' ? 'on' : ''}" data-c="rainbow" aria-label="Радуга">${rp(ctx, '🌈')}</button>`;
       const stripHtml = COLORING_PAGES.map(pg =>
-        `<button type="button" class="color-card ${colorPageId === pg.id ? 'on' : ''}" data-pg="${pg.id}"><span>${pg.emoji}</span><small>${pg.name}</small></button>`
+        `<button type="button" class="color-card ${colorPageId === pg.id ? 'on' : ''}" data-pg="${pg.id}"><span>${pg.hero ? chEl(pg.hero, 'col-hero-ic') : rp(ctx, pg.emoji)}</span><small>${pg.name}</small></button>`
       ).join('');
 
       body.innerHTML = `<div class="draw-pane">
@@ -1543,15 +1556,15 @@
           <div class="draw-palette">${swatchesHtml}</div>
           <div class="draw-tools">
             <div class="draw-tool-row">
-              <button type="button" class="draw-tool-btn ${colorTool === 'fill' ? 'on' : ''}" data-ct="fill">🪣 Заливка</button>
-              <button type="button" class="draw-tool-btn ${colorTool === 'brush' ? 'on' : ''}" data-ct="brush">🖌️ Кисть</button>
+              <button type="button" class="draw-tool-btn ${colorTool === 'fill' ? 'on' : ''}" data-ct="fill">${rp(ctx, '🪣')} Заливка</button>
+              <button type="button" class="draw-tool-btn ${colorTool === 'brush' ? 'on' : ''}" data-ct="brush">${rp(ctx, '🖌️')} Кисть</button>
             </div>
             <div class="draw-sub-row">
               <div class="draw-sizes">${BRUSH_SIZES.map((sz, i) => `<button type="button" class="sz-btn ${brushIdx === i ? 'on' : ''}" data-sz="${i}" aria-label="Толщина"><i style="width:${Math.min(26, sz + 2)}px;height:${Math.min(26, sz + 2)}px"></i></button>`).join('')}</div>
               <div class="draw-acts">
-                <button type="button" class="draw-act-btn" id="cUndo" aria-label="Назад">↩️</button>
-                <button type="button" class="draw-act-btn" id="cClear" aria-label="Заново">🗑️</button>
-                <button type="button" class="draw-act-btn save" id="cSave" aria-label="Сохранить">💾</button>
+                <button type="button" class="draw-act-btn" id="cUndo" aria-label="Назад">${rp(ctx, '↩️')}</button>
+                <button type="button" class="draw-act-btn" id="cClear" aria-label="Заново">${rp(ctx, '🗑️')}</button>
+                <button type="button" class="draw-act-btn save" id="cSave" aria-label="Сохранить">${rp(ctx, '💾')}</button>
               </div>
             </div>
           </div>
@@ -1568,6 +1581,9 @@
       const tmpCv = document.createElement('canvas');
       tmpCv.width = COL_W; tmpCv.height = COL_H;
       const tctx = tmpCv.getContext('2d');
+      const lineCv = document.createElement('canvas');
+      lineCv.width = COL_W; lineCv.height = COL_H;
+      const lctx = lineCv.getContext('2d');
 
       let page = null, built = null, undo = [];
       let dirty = false, dirtyGallery = false, colAlive = true;
@@ -1575,7 +1591,7 @@
       const syncEditPill = () => {
         if (!colEditPill) return;
         if (editingItem) {
-          colEditTxt.textContent = '✏️ ' + editingItem.title;
+          colEditTxt.innerHTML = rp(ctx, '✏️') + ' ' + esc(editingItem.title);
           colEditPill.hidden = false;
         } else {
           colEditPill.hidden = true;
@@ -1587,7 +1603,7 @@
         vctx.fillStyle = '#FFFFFF';
         vctx.fillRect(0, 0, COL_W, COL_H);
         vctx.drawImage(paintCv, 0, 0);
-        if (built && built.drawDecor) built.drawDecor(vctx);
+        vctx.drawImage(lineCv, 0, 0);
       }
       function fillDefaults() {
         pctx.fillStyle = '#FFFFFF';
@@ -1603,6 +1619,8 @@
         colorPageId = id;
         page = COLORING_PAGES.find(x => x.id === id) || COLORING_PAGES[0];
         built = page.build();
+        lctx.clearRect(0, 0, COL_W, COL_H);
+        if (built && built.drawDecor) built.drawDecor(lctx);
         undo = [];
         dirty = false;
         dirtyGallery = false;
@@ -1613,7 +1631,12 @@
       }
       function pushUndo() {
         try {
-          undo.push(pctx.getImageData(0, 0, COL_W, COL_H));
+          undo.push({
+            img: pctx.getImageData(0, 0, COL_W, COL_H),
+            dirty,
+            dirtyGallery,
+            editingItem: editingItem ? { id: editingItem.id, title: editingItem.title } : null
+          });
           if (undo.length > MAX_UNDO) undo.shift();
         } catch (e) {}
       }
@@ -1814,7 +1837,16 @@
       };
       $('#cUndo', body).onclick = () => {
         if (!undo.length) return;
-        pctx.putImageData(undo.pop(), 0, 0);
+        const snap = undo.pop();
+        if (snap && snap.img) {
+          pctx.putImageData(snap.img, 0, 0);
+          dirty = snap.dirty;
+          dirtyGallery = snap.dirtyGallery;
+          editingItem = snap.editingItem;
+          syncEditPill();
+        } else if (snap) {
+          pctx.putImageData(snap, 0, 0);
+        }
         composite();
         if (sfx && sfx.tap) sfx.tap();
       };
@@ -1857,8 +1889,8 @@
         body.innerHTML = `<div class="gal-empty">
           ${chEl('kolobok')}
           <h2>Пока пусто!</h2>
-          <p>Нарисуй картинку или раскраску и нажми 💾, чтобы сохранить её сюда.</p>
-          <button type="button" class="big-btn" id="goDrawBtn">🖌️ Начать рисовать</button>
+          <p>Нарисуй картинку или раскраску и нажми ${rp(ctx, '💾')}, чтобы сохранить её сюда.</p>
+          <button type="button" class="big-btn" id="goDrawBtn">${rp(ctx, '🖌️')} Начать рисовать</button>
         </div>`;
         $('#goDrawBtn', body).onclick = () => { if (sfx && sfx.tap) sfx.tap(); setTab('draw'); };
         return;
@@ -1886,10 +1918,10 @@
           <img src="${item.img}" alt="${esc(item.title)}">
           <h3>${esc(item.title)}</h3>
           <small>${fmtDate(item.at)}</small>
-          <button type="button" class="big-btn gal-edit" id="galEditBtn">✏️ Дорисовать</button>
+          <button type="button" class="big-btn gal-edit" id="galEditBtn">${rp(ctx, '✏️')} Дорисовать</button>
           <div class="row gal-acts">
-            ${canDl ? `<a class="big-btn ghost" download="${esc((item.title || 'risunok').replace(/[^\wа-яёА-ЯЁ0-9_-]+/g, '_'))}.jpg" href="${item.img}">⬇️ Скачать</a>` : ''}
-            <button type="button" class="big-btn gal-del" id="galDelBtn">🗑️ Удалить</button>
+            ${canDl ? `<a class="big-btn ghost" download="${esc((item.title || 'risunok').replace(/[^\wа-яёА-ЯЁ0-9_-]+/g, '_'))}.jpg" href="${item.img}">${rp(ctx, '⬇️')} Скачать</a>` : ''}
+            <button type="button" class="big-btn gal-del" id="galDelBtn">${rp(ctx, '🗑️')} Удалить</button>
           </div>
           <button type="button" class="big-btn ghost" id="galCloseBtn" style="margin-top:8px;width:100%">Закрыть</button>
         </div>
@@ -2076,12 +2108,12 @@
         const e = edges[ei];
         const rx = x - e.x1, ry = y - e.y1;
         const proj = rx * e.ux + ry * e.uy;
-        if (proj >= 0 && proj <= e.len) {
-          const perp = Math.abs(rx * e.uy - ry * e.ux);
-          if (perp <= tol && perp < bestPerp) {
-            bestPerp = perp;
-            bestDist = e.startDist + proj;
-          }
+        const t = Math.max(0, Math.min(e.len, proj));
+        const dx = rx - e.ux * t, dy = ry - e.uy * t;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= tol && dist < bestPerp) {
+          bestPerp = dist;
+          bestDist = e.startDist + t;
         }
       }
       if (bestDist >= 0) {
@@ -2224,12 +2256,12 @@
               <button type="button" class="sz-btn" data-fbs="1" aria-label="Толстая кисть"><i style="width:22px;height:22px"></i></button>
             </div>
             <div class="draw-acts">
-              <button type="button" class="draw-act-btn" id="fdUndo" aria-label="Назад">↩️</button>
-              <button type="button" class="draw-act-btn" id="fdClear" aria-label="Очистить">🗑️</button>
-              <button type="button" class="draw-act-btn save" id="fdSave" aria-label="Сохранить">💾</button>
+              <button type="button" class="draw-act-btn" id="fdUndo" aria-label="Назад">${rp(ctx, '↩️')}</button>
+              <button type="button" class="draw-act-btn" id="fdClear" aria-label="Очистить">${rp(ctx, '🗑️')}</button>
+              <button type="button" class="draw-act-btn save" id="fdSave" aria-label="Сохранить">${rp(ctx, '💾')}</button>
             </div>
           </div>
-          <button type="button" class="fd-done" id="fdDone">Готово! ✨</button>
+          <button type="button" class="fd-done" id="fdDone">Готово! ${rp(ctx, '✨')}</button>
         </div>
       </div>
     </div>`);
@@ -2555,6 +2587,7 @@
       strokes = prev.strokes;
       draftBgImg = prev.draftBgImg;
       drawnLen = prev.len;
+      dirtyGallery = strokes.length > 0;
       redrawDrawLayer();
       recheck(false);
       render();

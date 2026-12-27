@@ -42,31 +42,31 @@
       kidTitle: 'Этот раздел живёт в «Плюс»!',
       kidText: '«Музыка и ритм» и «Окружающий мир» открываются вместе со взрослым. Позови маму или папу!',
       parentTitle: 'Дополнительные разделы в «Плюс»',
-      parentSub: 'Откройте «Музыку и ритм», «Окружающий мир» и безлимит занятий на всех 7 разделах.'
+      parentSub: 'Откройте «Музыку и ритм», «Окружающий мир» и безлимит занятий во всех 7 разделах.'
     },
     rocket_limit: {
       kidTitle: 'Пробный полёт ракеты состоялся!',
       kidText: 'Чтобы летать к Луне, Марсу и Сатурну снова и снова, позови маму или папу!',
       parentTitle: 'Безлимитные полёты в Космодроме',
-      parentSub: 'В бесплатной версии доступен 1 пробный запуск. В «Плюс» — все планеты и мастерская ракеты.'
+      parentSub: 'В бесплатной версии доступен 1 пробный запуск. В «Плюс» — повторные запуски без ограничений.'
     },
     plus_module: {
       kidTitle: 'Этот волшебный режим — в «Плюс»!',
       kidText: 'Позови маму или папу, чтобы открыть «Миссию дня» и «Гардероб».',
       parentTitle: 'Все игровые модули в «Плюс»',
-      parentSub: 'Ежедневные миссии, наряды героев, радар навыков и безлимит уроков.'
+      parentSub: 'Ежедневные миссии ×1,5, наряды героев и безлимит уроков.'
     },
     profile_limit: {
       kidTitle: 'В бесплатной версии 1 профиль ребёнка',
       kidText: 'Позови маму или папу, чтобы добавить братьев и сестёр!',
-      parentTitle: 'До 4 профилей детей в «Плюс»',
+      parentTitle: 'Несколько профилей детей в «Плюс»',
       parentSub: 'У каждого ребёнка свой уровень «Умной лестницы», звёзды, ракета и прогноз возраста.'
     },
     parents_promo: {
       kidTitle: 'Школа Колобка Плюс',
       kidText: 'Позови маму или папу, чтобы открыть все 7 разделов, наряды и безлимит занятий!',
       parentTitle: 'Школа Колобка Плюс',
-      parentSub: 'Безлимит занятий, все 7 разделов, Космодром, наряды и до 4 профилей детей — 100% офлайн и без рекламы.'
+      parentSub: 'Безлимит занятий, все 7 разделов, Космодром, наряды и профили для всех детей — 100% офлайн и без рекламы.'
     }
   };
 
@@ -171,6 +171,7 @@
 
   function recordLessonCompleted() {
     if (!state) loadState();
+    if (state.mode === 'off' || isPlusActive()) return;
     syncDailyDate();
     state.daily.lessons = (Number(state.daily.lessons) || 0) + 1;
     saveState();
@@ -185,7 +186,7 @@
     if (!isActive()) return true;
     // Мастерская, Раскраски и Космодром (просмотр + 1 пробный запуск) открыты в Free
     if (mod === 'draw' || mod === 'color' || mod === 'rocket') return true;
-    return false; // daily, stickers, wardrobe -> Plus
+    return false; // daily, wardrobe -> Plus
   }
 
   function canLaunchRocket() {
@@ -265,7 +266,9 @@
     state.activatedAt = Date.now();
     state.expiresAt = Date.now() + d * 86400000;
     saveState();
-    track('paywall-trial-granted', 'Активирован ранний доступ на ' + d + ' дней');
+    const m10 = d % 10, m100 = d % 100;
+    const dWord = (m10 === 1 && m100 !== 11) ? 'день' : (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) ? 'дня' : 'дней';
+    track('paywall-trial-granted', 'Активирован ранний доступ на ' + d + ' ' + dWord);
   }
 
   function resetLicense() {
@@ -334,10 +337,11 @@
     let ch = (opts && opts.mode === 'words') ? makeWordsChallenge() : makeMathChallenge();
     let entered = '';
 
+    const rp = s => (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
     const el = C.h(`<div class="overlay gate-ov" id="kbGateModal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <div class="modal gate-modal">
         <button type="button" class="gate-close" id="gateClose" aria-label="Закрыть">✕</button>
-        <div class="gate-badge">🔒 Для взрослых</div>
+        <div class="gate-badge">${rp('🔒')} Для взрослых</div>
         <h2>${esc(title)}</h2>
         <p class="gate-prompt" id="gatePrompt"></p>
         <div class="gate-q" id="gateQ"></div>
@@ -357,8 +361,19 @@
     const inpEl = el.querySelector('#gateInp');
     const errEl = el.querySelector('#gateErr');
     const swBtn = el.querySelector('#gateSwitch');
+    let resetTimer = null;
+
+    function cleanupGate() {
+      if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
+      window.removeEventListener('keydown', onKey);
+    }
+    function closeGate() {
+      cleanupGate();
+      closeActiveModal();
+    }
 
     function renderChallenge() {
+      if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
       entered = '';
       promptEl.textContent = ch.prompt;
       qEl.textContent = ch.question;
@@ -379,7 +394,7 @@
     function submit() {
       if (entered === ch.answer) {
         if (C && C.sfx) C.sfx.ok();
-        closeActiveModal();
+        closeGate();
         if (typeof onPass === 'function') onPass();
       } else {
         if (C && C.sfx) C.sfx.bad();
@@ -387,8 +402,10 @@
         void inpEl.offsetWidth;
         inpEl.classList.add('wrong');
         errEl.textContent = 'Неверно — попробуйте новую задачу';
-        setTimeout(() => {
-          if (!activeOverlay) return;
+        if (resetTimer) clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          resetTimer = null;
+          if (activeOverlay !== el) return;
           ch = ch.mode === 'math' ? makeMathChallenge() : makeWordsChallenge();
           renderChallenge();
         }, 480);
@@ -403,10 +420,11 @@
       if (entered.length === ch.maxLen) submit();
     }
 
-    el.querySelector('#gateClose').onclick = () => { if (C && C.sfx) C.sfx.tap(); closeActiveModal(); };
-    el.onclick = e => { if (e.target === el) closeActiveModal(); };
+    el.querySelector('#gateClose').onclick = () => { if (C && C.sfx) C.sfx.tap(); closeGate(); };
+    el.onclick = e => { if (e.target === el) closeGate(); };
     el.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => pushDigit(b.dataset.d); });
     el.querySelector('#gateBack').onclick = () => {
+      if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
       if (entered.length) { entered = entered.slice(0, -1); if (C && C.sfx) C.sfx.tap(); renderInput(); }
     };
     swBtn.onclick = () => {
@@ -416,13 +434,10 @@
     };
 
     const onKey = e => {
-      if (!activeOverlay || activeOverlay !== el) {
-        window.removeEventListener('keydown', onKey);
-        return;
-      }
+      if (activeOverlay !== el) { cleanupGate(); return; }
       if (e.key >= '0' && e.key <= '9') { e.preventDefault(); pushDigit(e.key); }
       else if (e.key === 'Backspace') { e.preventDefault(); if (entered.length) { entered = entered.slice(0, -1); renderInput(); } }
-      else if (e.key === 'Escape') { e.preventDefault(); closeActiveModal(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeGate(); }
     };
     window.addEventListener('keydown', onKey);
 
@@ -433,24 +448,26 @@
   /* ===================== PAYWALL UI (Child-safe prompt -> Gate -> Plans) ===================== */
   function openPaywallModal(reason, opts) {
     if (!state) loadState();
+    const rp = s => (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
     const copy = REASON_COPY[reason] || REASON_COPY.parents_promo;
     const plans = PLANS[state.currency] || PLANS.RUB;
     let selectedPlan = 'annual';
+    let keyUnlocking = false;
     track('paywall-view-' + (reason || 'direct'), 'Открыт Paywall: ' + (reason || 'direct'));
 
     const el = C.h(`<div class="overlay pw-ov" id="kbPaywallModal" role="dialog" aria-modal="true" aria-label="Школа Колобка Плюс">
       <div class="modal pw-modal">
         <button type="button" class="gate-close" id="pwClose" aria-label="Закрыть">✕</button>
         <div class="pw-head">
-          <div class="pw-crown">👑 Школа Колобка Плюс</div>
+          <div class="pw-crown">${rp('👑')} Школа Колобка Плюс</div>
           <h2>${esc(copy.parentTitle)}</h2>
           <p>${esc(copy.parentSub)}</p>
         </div>
         <ul class="pw-perks">
-          <li><span>✨</span><div><b>Безлимит занятий</b> каждый день на всех 7 разделах</div></li>
-          <li><span>🚀</span><div><b>Космодром, Миссия дня и Гардероб</b> без ограничений</div></li>
-          <li><span>👨‍👩‍👧‍👦</span><div><b>До 4 профилей детей</b> + радар навыков и прогноз возраста</div></li>
-          <li><span>✈️</span><div><b>100% офлайн и без рекламы</b> — работает в дороге и на планшете</div></li>
+          <li><span>${rp('✨')}</span><div><b>Безлимит занятий</b> каждый день во всех 7 разделах</div></li>
+          <li><span>${rp('🚀')}</span><div><b>Космодром, Миссия дня и Гардероб</b> без ограничений</div></li>
+          <li><span>${rp('👨‍👩‍👧‍👦')}</span><div><b>Профили для всех детей</b> — у каждого свой прогресс</div></li>
+          <li><span>${rp('✈️')}</span><div><b>Без рекламы и для дороги</b> — офлайн после первой загрузки</div></li>
         </ul>
         <div class="pw-plans" id="pwPlans">
           ${plans.map(pl => `
@@ -475,8 +492,15 @@
       </div>
     </div>`);
 
-    el.querySelector('#pwClose').onclick = () => { if (C && C.sfx) C.sfx.tap(); closeActiveModal(); };
-    el.onclick = e => { if (e.target === el) closeActiveModal(); };
+    const onPwKey = e => {
+      if (activeOverlay !== el) { window.removeEventListener('keydown', onPwKey); return; }
+      if (e.key === 'Escape') { e.preventDefault(); window.removeEventListener('keydown', onPwKey); closeActiveModal(); }
+    };
+    window.addEventListener('keydown', onPwKey);
+    const closePw = () => { window.removeEventListener('keydown', onPwKey); closeActiveModal(); };
+
+    el.querySelector('#pwClose').onclick = () => { if (C && C.sfx) C.sfx.tap(); closePw(); };
+    el.onclick = e => { if (e.target === el) closePw(); };
 
     const planBtns = el.querySelectorAll('.pw-plan');
     const buyBtn = el.querySelector('#pwBuy');
@@ -495,6 +519,7 @@
         if (C && C.sfx) C.sfx.tap();
         selectedPlan = b.dataset.plan;
         planBtns.forEach(x => x.classList.toggle('on', x === b));
+        stageEl.innerHTML = '';
         syncBuyLabel();
       };
     });
@@ -504,17 +529,17 @@
       const pl = plans.find(x => x.id === selectedPlan) || plans[1];
       track('paywall-cta-' + selectedPlan + '-' + state.currency.toLowerCase(), `Клик тарифа ${selectedPlan} (${pl.price})`);
       if (typeof checkoutHandler === 'function') {
-        checkoutHandler({ plan: pl, currency: state.currency, reason, close: closeActiveModal, onUnlock: opts && opts.onUnlock });
+        checkoutHandler({ plan: pl, currency: state.currency, reason, close: closePw, onUnlock: opts && opts.onUnlock });
         return;
       }
       // Встроенный режим раннего доступа (Fake Door + 14 дней бесплатно для тестирования спроса)
       stageEl.innerHTML = `<div class="pw-early">
-        <b>🎉 Спасибо за интерес! Идёт ранний запуск «Плюс»</b>
+        <b>${rp('🎉')} Спасибо за интерес! Идёт ранний запуск «Плюс»</b>
         <p>Онлайн-оплата (${esc(pl.price)}) подключается прямо сейчас. За то, что вы среди первых — мы дарим <b>14 дней «Плюс» бесплатно</b>!</p>
         <div class="pw-key-row">
           <input type="email" id="pwWaitEmail" placeholder="Ваш email (по желанию — пришлём скидку 30%)" value="${esc(state.waitlistEmail || '')}">
         </div>
-        <button type="button" class="big-btn" id="pwClaimTrial" style="--c:#14C49B;--cd:#0E9474;--fg:#fff;width:100%;margin-top:8px">Открыть 14 дней бесплатно ✨</button>
+        <button type="button" class="big-btn" id="pwClaimTrial" style="--c:#14C49B;--cd:#0E9474;--fg:#fff;width:100%;margin-top:8px">Открыть 14 дней бесплатно ${rp('✨')}</button>
       </div>`;
       const claimBtn = el.querySelector('#pwClaimTrial');
       claimBtn.onclick = () => {
@@ -534,7 +559,7 @@
         }
         grantTrial(14);
         if (C && C.sfx) C.sfx.win();
-        closeActiveModal();
+        closePw();
         if (opts && typeof opts.onUnlock === 'function') opts.onUnlock();
       };
     };
@@ -543,13 +568,16 @@
     const keyInp = el.querySelector('#pwKeyInp');
     const keyMsg = el.querySelector('#pwKeyMsg');
     keyBtn.onclick = () => {
+      if (keyUnlocking) return;
       const res = activateKey(keyInp.value);
       if (res.ok) {
+        keyUnlocking = true;
         if (C && C.sfx) C.sfx.win();
         keyMsg.style.color = '#0D9668';
-        keyMsg.textContent = '✅ ' + res.label;
+        keyMsg.innerHTML = rp('✅') + ' ' + esc(res.label);
         setTimeout(() => {
-          closeActiveModal();
+          if (activeOverlay !== el) return;
+          closePw();
           if (opts && typeof opts.onUnlock === 'function') opts.onUnlock();
         }, 650);
       } else {
@@ -572,6 +600,7 @@
       openPaywallModal(reason, opts);
       return;
     }
+    const rp = s => (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
     const copy = REASON_COPY[reason] || REASON_COPY.daily_limit;
     track('paywall-kid-barrier-' + (reason || 'limit'), 'Детский барьер: ' + (reason || 'limit'));
     const el = C.h(`<div class="overlay pw-ov" id="kbKidBarrier" role="dialog" aria-modal="true">
@@ -580,15 +609,22 @@
         <h2>${esc(copy.kidTitle)}</h2>
         <p>${esc(copy.kidText)}</p>
         <div class="row" style="flex-direction:column;gap:10px;width:100%">
-          <button type="button" class="big-btn" id="pwCallAdult" style="--c:#7D52FF;--cd:#582ED4;--fg:#fff;width:100%">🔒 Позвать взрослого</button>
+          <button type="button" class="big-btn" id="pwCallAdult" style="--c:#7D52FF;--cd:#582ED4;--fg:#fff;width:100%">${rp('🔒')} Позвать взрослого</button>
           <button type="button" class="big-btn ghost" id="pwKidBack" style="width:100%">Понятно, назад</button>
         </div>
       </div>
     </div>`);
-    el.querySelector('#pwKidBack').onclick = () => { if (C && C.sfx) C.sfx.tap(); closeActiveModal(); };
-    el.onclick = e => { if (e.target === el) closeActiveModal(); };
+    const onKidKey = e => {
+      if (activeOverlay !== el) { window.removeEventListener('keydown', onKidKey); return; }
+      if (e.key === 'Escape') { e.preventDefault(); window.removeEventListener('keydown', onKidKey); closeActiveModal(); }
+    };
+    window.addEventListener('keydown', onKidKey);
+    const closeKid = () => { window.removeEventListener('keydown', onKidKey); closeActiveModal(); };
+    el.querySelector('#pwKidBack').onclick = () => { if (C && C.sfx) C.sfx.tap(); closeKid(); };
+    el.onclick = e => { if (e.target === el) closeKid(); };
     el.querySelector('#pwCallAdult').onclick = () => {
       if (C && C.sfx) C.sfx.tap();
+      window.removeEventListener('keydown', onKidKey);
       openParentalGate(() => openPaywallModal(reason, opts), { title: 'Вход для родителей' });
     };
     mountOverlay(el);
@@ -598,31 +634,32 @@
   function renderParentCardHtml() {
     if (!state) loadState();
     syncDailyDate();
+    const rp = s => (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
     const plus = isPlusActive();
     const used = todayLessons();
     const expText = state.expiresAt
       ? ' до ' + new Date(state.expiresAt).toLocaleDateString('ru-RU')
       : (plus ? ' · навсегда' : '');
     const statusHtml = plus
-      ? `<span class="pw-stat on">👑 Школа Колобка Плюс${esc(expText)}</span>`
+      ? `<span class="pw-stat on">${rp('👑')} Школа Колобка Плюс${esc(expText)}</span>`
       : state.mode === 'off'
-        ? `<span class="pw-stat free">🔓 Свободный режим (Paywall выкл.)</span>`
+        ? `<span class="pw-stat free">${rp('🔓')} Все разделы открыты бесплатно</span>`
         : `<span class="pw-stat">Бесплатный · сегодня ${used} из ${DAILY_FREE_LIMIT} занятий</span>`;
 
     return `<div class="p-card" id="pwParentCard">
       <h3>Подписка и доступ</h3>
       <div style="margin-bottom:10px">${statusHtml}</div>
-      ${!plus && state.mode !== 'off' ? `<button type="button" class="big-btn" id="pwOpenFromParents" style="--c:#7D52FF;--cd:#582ED4;--fg:#fff;width:100%;font-size:15px;padding:11px 14px;margin-bottom:10px">👑 Открыть «Школа Колобка Плюс»</button>` : ''}
+      ${!plus && state.mode !== 'off' ? `<button type="button" class="big-btn" id="pwOpenFromParents" style="--c:#7D52FF;--cd:#582ED4;--fg:#fff;width:100%;font-size:15px;padding:11px 14px;margin-bottom:10px">${rp('👑')} Открыть «Школа Колобка Плюс»</button>` : ''}
       <div class="setting">Режим лимита (3/день)<div class="seg" id="pwModeSeg">
         <button type="button" data-pm="soft" class="${state.mode === 'soft' ? 'on' : ''}">Активен</button>
         <button type="button" data-pm="off" class="${state.mode === 'off' ? 'on' : ''}">Свободно</button>
       </div></div>
-      <div class="setting">Валюта витрины<div class="seg" id="pwCurSeg">
+      ${state.mode !== 'off' ? `<div class="setting">Валюта витрины<div class="seg" id="pwCurSeg">
         <button type="button" data-pc="RUB" class="${state.currency === 'RUB' ? 'on' : ''}">RUB ₽</button>
         <button type="button" data-pc="USD" class="${state.currency === 'USD' ? 'on' : ''}">USD $</button>
-      </div></div>
+      </div></div>` : ''}
       ${plus ? `<div class="setting">Статус лицензии (${esc(state.key || state.plan || 'Плюс')})<button type="button" class="big-btn ghost" id="pwResetLic" style="font-size:13px;padding:6px 12px">Сбросить</button></div>` : ''}
-      ${state.mode !== 'off' ? `<p style="margin:8px 0 0;font-size:12px;color:var(--ink2)">Тестовый ключ для проверки: <code>KOLOBOK-TEST-14D</code> (14 дней) или <code>KOLOBOK-PLUS-2027</code> (навсегда).</p>` : ''}
+      ${state.mode !== 'off' ? `<p style="margin:8px 0 0;font-size:12px;color:var(--ink2)">Тестовый ключ для проверки: <code>KOLOBOK-TEST-14D</code> (14 дней).</p>` : ''}
     </div>`;
   }
 

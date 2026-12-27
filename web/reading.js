@@ -12,6 +12,7 @@
 (function (global) {
   const VOWEL_SET = new Set(['А', 'Е', 'Ё', 'И', 'О', 'У', 'Ы', 'Э', 'Ю', 'Я']);
   const SOFT_HINT_SET = new Set(['Ч', 'Щ', 'Й']);
+  const ALWAYS_HARD_SET = new Set(['Ж', 'Ш', 'Ц']);
   const SIGN_SET = new Set(['Ь', 'Ъ']);
   const SONOR_SET = new Set(['Л', 'М', 'Н', 'Р', 'Й']);
   const SOFT_VOWELS = new Set(['Е', 'Ё', 'И', 'Ю', 'Я', 'Ь']);
@@ -81,6 +82,7 @@
     if (VOWEL_SET.has(up)) return 'vowel';
     if (SIGN_SET.has(up)) return 'sign';
     if (SOFT_HINT_SET.has(up)) return 'soft';
+    if (ALWAYS_HARD_SET.has(up)) return 'hard';
     if (nextCh && SOFT_VOWELS.has(String(nextCh).toUpperCase())) return 'soft';
     return 'hard';
   }
@@ -88,7 +90,7 @@
   /* ---------- Разбиение на слоги для визуальной подсветки МА·ШИ·НА ---------- */
   function splitSyllables(word) {
     const raw = String(word || '');
-    if (!raw || raw.length <= 2) return raw ? [raw] : [];
+    if (!raw) return [];
     const upper = raw.toUpperCase();
     const vowelIdx = [];
     for (let i = 0; i < upper.length; i++) {
@@ -105,6 +107,9 @@
         cuts.push(a + 1);
       } else if (between.length === 1) {
         cuts.push(a + 1);
+      } else if (between.length >= 2 && SIGN_SET.has(between[1])) {
+        // Держим согласную + Ь/Ъ в предыдущем слоге: БОЛЬ·ШУ·Ю, СЕМЬ·Я, ПОДЪ·ЕЗД
+        cuts.push(a + 3);
       } else if (SIGN_SET.has(between[0]) || (between[0] === 'Й' && between.length >= 2)) {
         cuts.push(a + 2);
       } else if (between.length === 2 && SONOR_SET.has(between[0]) && between[0] !== between[1]) {
@@ -153,8 +158,10 @@
       if (!m) return escHtml(tok);
       const [, pre, core, post] = m;
       if (!on) return escHtml(tok);
-      const syls = splitSyllables(core);
-      const body = syls.map(highlightVowels).join('<span class="sdot" aria-hidden="true">·</span>');
+      // Разбиваем дефисные слова (МУР-МУР) по частям, чтобы не ставить «·» перед «-»
+      const body = core.split('-').map(part =>
+        splitSyllables(part).map(highlightVowels).join('<span class="sdot" aria-hidden="true">·</span>')
+      ).join('-');
       return `${escHtml(pre)}<span class="syl-word"><span>${body}</span></span>${escHtml(post)}`;
     }).join('');
   }
@@ -191,11 +198,14 @@
   }
 
   /* ---------- Безопасный короткий звук хлопка ---------- */
+  let clapCtx = null;
   function playClapSound(sfx) {
     try {
       const AC = global.AudioContext || global.webkitAudioContext;
       if (!AC) { if (sfx && sfx.tap) sfx.tap(); return; }
-      const ctx = new AC();
+      if (!clapCtx || clapCtx.state === 'closed') clapCtx = new AC();
+      const ctx = clapCtx;
+      if (ctx.state === 'suspended') { try { ctx.resume().catch(() => {}); } catch (e) {} }
       const dur = 0.085;
       const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
       const data = buf.getChannelData(0);
@@ -212,7 +222,6 @@
       const gain = ctx.createGain();
       gain.gain.value = 0.45;
       src.connect(flt); flt.connect(gain); gain.connect(ctx.destination);
-      src.onended = () => { try { ctx.close(); } catch (e) {} };
       src.start(0);
     } catch (e) {
       if (sfx && sfx.tap) sfx.tap();
@@ -254,7 +263,7 @@
           </div>
           <div class="fusion-btns">
             ${listenBtn('Послушать')}
-            <button type="button" class="big-btn" id="fJoin">Соединить 🚂</button>
+            <button type="button" class="big-btn" id="fJoin">Соединить ${renderPic('🚂')}</button>
           </div>
         `;
         api.say(`Подвези букву ${c} к букве ${v} — получится слог!`, { speak: `${sylSpeak(syl)}` });
@@ -321,7 +330,7 @@
               };
             });
             wrap.remove();
-            innerStop = choiceTasks(stage, api, tasks);
+            innerStop = choiceTasks(stage, Object.assign({}, api, { resumeStep: 0 }), tasks);
           }
         }
 
@@ -369,7 +378,8 @@
     RUN.missing = (stage, L, api) => {
       const items = L.items || [];
       const mode = L.mode || 'gap';
-      let k = 0, alive = true, busy = false;
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      let alive = true, busy = false, spellPos = 0;
       const wrap = h('<div class="center miss-wrap"></div>');
       stage.appendChild(wrap);
 
@@ -418,7 +428,7 @@
             recordLetter(p, ans, false);
             saveProfiles();
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-            api.bad(`Послушай ещё раз: ${word.toLowerCase()}`, { speak: `Почти! Попробуй ещё.` });
+            api.bad(`Послушай ещё раз: ${word.toLowerCase()}`, { speak: `Почти! Попробуй ещё. ${word.toLowerCase()}` });
           }
         });
       }
@@ -429,6 +439,7 @@
         const word = it.word;
         const chars = [...word];
         let pos = 0;
+        spellPos = 0;
         const tiles = shuffle([
           ...chars.map((ch, idx) => ({ ch, id: idx })),
           ...(it.decoys || []).map((ch, idx) => ({ ch, id: -1 - idx }))
@@ -440,7 +451,7 @@
             ${chars.map(() => '<span class="miss-slot sm"></span>').join('')}
           </div>
           <div class="miss-opts spell">
-            ${tiles.map((t, i) => `<button type="button" class="opt miss-opt sm ${letterKind(t.ch)}" data-i="${i}">${t.ch}</button>`).join('')}
+            ${tiles.map((t, i) => `<button type="button" class="opt miss-opt sm ${letterKind(t.ch)}" data-i="${i}" data-ch="${t.ch}">${t.ch}</button>`).join('')}
           </div>
           ${listenBtn('Слово')}
         `;
@@ -449,7 +460,7 @@
         if (ls) ls.onclick = () => speak(word.toLowerCase(), RATE.listen);
         const slots = wrap.querySelectorAll('.miss-slot');
         wrap.querySelectorAll('.miss-opt').forEach(b => b.onclick = async () => {
-          if (busy) return;
+          if (busy || b.disabled) return;
           const tile = tiles[+b.dataset.i];
           const expected = chars[pos];
           const p = curProfile();
@@ -457,9 +468,11 @@
             slots[pos].textContent = tile.ch;
             slots[pos].className = `miss-slot sm filled ${letterKind(tile.ch, chars[pos + 1])}`;
             b.style.visibility = 'hidden';
+            b.disabled = true;
             recordLetter(p, expected, true);
             saveProfiles();
             pos++;
+            spellPos = pos;
             if (pos < chars.length) {
               if (sfx && sfx.ok) sfx.ok();
               speak(LETTER_SAY[tile.ch] || tile.ch.toLowerCase(), RATE.syl);
@@ -491,6 +504,9 @@
           if (target) { target.classList.remove('pulse'); void target.offsetWidth; target.classList.add('pulse'); }
           api.say(`Подсказка: нужна буква ${ans}`, { speak: LETTER_SAY[ans] || ans, rate: RATE.hint });
         } else {
+          const expected = [...it.word][spellPos];
+          const target = expected ? [...wrap.querySelectorAll('.miss-opt')].find(x => !x.disabled && x.dataset.ch === expected) : null;
+          if (target) { target.classList.remove('pulse'); void target.offsetWidth; target.classList.add('pulse'); }
           api.say(`Подсказка: слово «${it.word.toLowerCase()}»`, { speak: it.word.toLowerCase(), rate: RATE.hint });
         }
       });
@@ -503,7 +519,8 @@
     /* ---- 3. ХЛОПНИ СЛОГИ ---- */
     RUN.clapsyll = (stage, L, api) => {
       const items = L.items || [];
-      let k = 0, alive = true, busy = false, claps = 0;
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      let alive = true, busy = false, claps = 0;
       const wrap = h('<div class="center clap-wrap"></div>');
       stage.appendChild(wrap);
 
@@ -516,7 +533,7 @@
           <div class="display">${renderPic(it.pic)}</div>
           <div class="clap-word" id="cWord">${escHtml(it.word)}</div>
           <button type="button" class="clap-drum" id="cDrum" aria-label="Хлопни">
-            <span class="clap-em">👏</span>
+            <span class="clap-em">${renderPic('👏')}</span>
             <b>Хлопни!</b>
           </button>
           <div class="clap-beats" id="cBeats">${Array.from({ length: 3 }, () => '<i></i>').join('')}</div>
@@ -577,7 +594,8 @@
     /* ---- 4. ЛОВУШКА ДЛЯ ГЛАЗ (похожие слова, Этап 2) ---- */
     RUN.lookalike = (stage, L, api) => {
       const items = L.items || [];
-      let k = 0, alive = true, busy = false;
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      let alive = true, busy = false;
       const wrap = h('<div class="center la-wrap"></div>');
       stage.appendChild(wrap);
 
@@ -595,7 +613,7 @@
           </div>
         `;
         // НЕ озвучиваем правильное слово заранее — ребёнок читает глазами сам!
-        api.say('Найди слово, которое подходит к картинке!', { speak: 'Прочитай слово и найди картинку' });
+        api.say('Найди слово, которое подходит к картинке!', { speak: 'Найди слово, которое подходит к картинке!' });
         wrap.querySelectorAll('.la-opt').forEach(b => b.onclick = async () => {
           if (busy) return;
           const w = b.dataset.w;
@@ -631,7 +649,8 @@
     /* ---- 5. ПРАВДА ИЛИ НЕБЫЛИЦА? (Этап 2) ---- */
     RUN.truefalse = (stage, L, api) => {
       const items = L.items || [];
-      let k = 0, alive = true, busy = false;
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      let alive = true, busy = false;
       const wrap = h('<div class="center tf-wrap"></div>');
       stage.appendChild(wrap);
 
@@ -639,7 +658,8 @@
         const p = curProfile();
         return String(text).split(/(\s+)/).map(tok => {
           if (!tok || /^\s+$/.test(tok)) return tok;
-          const clean = tok.replace(/[.,!?;:«»"']/g, '');
+          const clean = tok.replace(/[.,!?;:«»"'—–-]/g, '');
+          if (!clean) return escHtml(tok);
           return `<span class="rd-w" data-w="${escHtml(clean)}">${formatWordHtml(tok, p, settings)}</span>`;
         }).join('');
       }
@@ -654,8 +674,8 @@
             <div class="tf-text">${clickableSentence(it.text)}</div>
           </div>
           <div class="tf-btns">
-            <button type="button" class="tf-btn yes" data-v="1"><span>👍</span><b>Правда!</b></button>
-            <button type="button" class="tf-btn no" data-v="0"><span>😂</span><b>Небылица!</b></button>
+            <button type="button" class="tf-btn yes" data-v="1"><span>${renderPic('👍')}</span><b>Правда!</b></button>
+            <button type="button" class="tf-btn no" data-v="0"><span>${renderPic('😂')}</span><b>Небылица!</b></button>
           </div>
         `;
         api.say('Прочитай сам: это правда или шутка?', { silent: true });
@@ -687,7 +707,7 @@
       api.onHint(() => {
         const it = items[k];
         if (!it) return;
-        api.say(it.text, { speak: it.text, rate: RATE.hint });
+        api.say(it.text, { speak: it.text.toLowerCase(), rate: RATE.hint });
       });
 
       render();
@@ -697,7 +717,8 @@
     /* ---- 6. ДОПИШИ ФРАЗУ (Этап 2) ---- */
     RUN.fillphrase = (stage, L, api) => {
       const items = L.items || [];
-      let k = 0, alive = true, busy = false;
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      let alive = true, busy = false;
       const wrap = h('<div class="center fp-wrap"></div>');
       stage.appendChild(wrap);
 
@@ -768,7 +789,7 @@
         { pic: '{kolobok}🌲', text: 'КОЛОБОК КАТИЛСЯ ПО ЛЕСУ.' },
         { pic: '🦔🍎', text: 'НА ТРОПИНКЕ СИДЕЛ ЁЖИК. ОН НЁС ЯБЛОКО.' },
         { pic: '😄🤝', text: 'КОЛОБОК ПОМОГ ДРУГУ ДОЙТИ ДО ДОМА.' },
-        { pic: '🍵🍪', text: 'ДОМА ОНИ ПИЛИ ТЁПЛЫЙ ЧАЙ С ПИРОГОМ.' }
+        { pic: '🍵🍪', text: 'ДОМА ОНИ ПИЛИ ТЁПЛЫЙ ЧАЙ С ПЕЧЕНЬЕМ.' }
       ],
       quiz: [
         { q: 'Кого встретил Колобок в лесу?', opts: ['Ёжика', 'Льва', 'Акулу'], ans: 0 },
@@ -802,7 +823,7 @@
       color: '#FF6B35',
       pages: [
         { pic: '🐰🌱', text: 'ЗАЙКА ПОСАДИЛ СЕМЕЧКО НА ГРЯДКЕ.' },
-        { pic: '🚿💧', text: 'КАЖДЫЙ ДЕНЬ ОН ПОЛИВАЛ ЕГО ВОДОЙ.' },
+        { pic: '🚿🌱', text: 'КАЖДЫЙ ДЕНЬ ОН ПОЛИВАЛ ЕГО ВОДОЙ.' },
         { pic: '☀️🌿', text: 'СОЛНЫШКО ГРЕЛО, И ВЫРОСЛА БОТВА.' },
         { pic: '🥕😲', text: 'ЗАЙКА ПОТЯНУЛ И ВЫТАЩИЛ БОЛЬШУЮ МОРКОВЬ.' },
         { pic: '🐰🐻', text: 'ОН УГОСТИЛ СВОЕГО ДРУГА МИШУТКУ.' }
@@ -842,7 +863,7 @@
         { pic: '🦊❓', text: 'ОДНАЖДЫ В ЛЕСУ ПРОПАЛА КОРЗИНКА С ЯГОДАМИ.' },
         { pic: '🐾👀', text: 'ЛИСИЧКА ВЗЯЛА ЛУПУ И НАШЛА МАЛЕНЬКИЕ СЛЕДЫ.' },
         { pic: '🌳🐦', text: 'СЛЕДЫ ВЕЛИ К СТАРОМУ ДУБУ НА ПОЛЯНЕ.' },
-        { pic: '🐿️🍓', text: 'ПОД ДУБОМ СИДЕЛА БЕЛКА И ЩИПАЛА МАЛИНУ.' },
+        { pic: '🐿️🍓', text: 'ПОД ДУБОМ СИДЕЛА БЕЛКА И ЕЛА КЛУБНИКУ.' },
         { pic: '😅🧺', text: 'ОНА ПЕРЕПУТАЛА КОРЗИНКУ И ПОПРОСИЛА ПРОЩЕНИЯ.' },
         { pic: '🎉🍓', text: 'ВСЕ ВМЕСТЕ УСТРОИЛИ ЯГОДНЫЙ ПРАЗДНИК!' }
       ],
@@ -863,7 +884,7 @@
         { pic: '✨📖', text: 'КАЖДАЯ СТРАНИЦА ОТКРЫВАЛА НОВЫЙ МИР.' },
         { pic: '🐻🐰', text: 'ДРУЗЬЯ СПРОСИЛИ: ОТКУДА ТЫ СТОЛЬКО ЗНАЕШЬ?' },
         { pic: '😊🔑', text: 'СОВУШКА УЛЫБНУЛАСЬ: СЕКРЕТ ПРОСТОЙ — Я ЧИТАЮ!' },
-        { pic: '📝⭐', text: 'С ТЕХ ПОР ЗВЕРИ ЧИТАЮТ СКАЗКИ КАЖДЫЙ ВЕЧЕР.' },
+        { pic: '📖⭐', text: 'С ТЕХ ПОР ЗВЕРИ ЧИТАЮТ СКАЗКИ КАЖДЫЙ ВЕЧЕР.' },
         { pic: '🏆📚', text: 'КНИГА — ЛУЧШИЙ ДРУГ ДЛЯ КАЖДОГО РЕБЁНКА!' }
       ],
       quiz: [
@@ -890,13 +911,15 @@
     const cards = BOOKS.map(b => {
       const st = Number(br[b.id]) || 0;
       const bLvl = b.level || 3;
+      const qn = b.quiz.length;
+      const qWord = qn === 1 ? 'вопрос' : (qn >= 2 && qn <= 4 ? 'вопроса' : 'вопросов');
       return `<button type="button" class="book-card ${st > 0 ? 'done' : ''}" data-b="${b.id}" style="--bc:${b.color}">
         <div class="book-spine" aria-hidden="true"></div>
         <div class="book-cover">${renderPic(b.cover)}</div>
         <div class="book-meta">
           <span class="t-age ${Math.abs(bLvl - readLvl) <= 1 ? 'match' : ''}">Ур. ${bLvl}</span>
           <b>${escHtml(b.title)}</b>
-          <small>${b.pages.length} стр. · 2 вопроса</small>
+          <small>${b.pages.length} стр. · ${qn} ${qWord}</small>
           <span class="book-stars">${st > 0 ? starStr(st) : 'Новая книга'}</span>
         </div>
       </button>`;
@@ -906,7 +929,7 @@
       <div class="top">
         <button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
         <h1>Книжная полка<small>Прочитано ${done} из ${BOOKS.length}</small></h1>
-        <div class="pill"><span class="st">📖</span>${done}/${BOOKS.length}</div>
+        <div class="pill"><span class="st">${renderPic('📖')}</span>${done}/${BOOKS.length}</div>
       </div>
       <div class="scroll">
         <div class="shelf-grid">${cards}</div>
@@ -948,12 +971,14 @@
     function clickableText(txt) {
       return String(txt).split(/(\s+)/).map(tok => {
         if (!tok || /^\s+$/.test(tok)) return tok;
-        const clean = tok.replace(/[.,!?;:«»"']/g, '');
+        const clean = tok.replace(/[.,!?;:«»"'—–-]/g, '');
+        if (!clean) return escHtml(tok);
         return `<span class="rd-w" data-w="${escHtml(clean)}">${formatWordHtml(tok, p, settings, sylOn)}</span>`;
       }).join('');
     }
 
     function renderReadPage() {
+      sylBtn.hidden = false;
       const pg = book.pages[pageIdx];
       sub.textContent = `Страница ${pageIdx + 1} из ${book.pages.length}`;
       body.innerHTML = `
@@ -967,7 +992,7 @@
         </div>
         <div class="reader-nav">
           <button type="button" class="big-btn ghost" id="rdPrev" ${pageIdx === 0 ? 'disabled' : ''}>← Назад</button>
-          <button type="button" class="big-btn" id="rdNext">${pageIdx < book.pages.length - 1 ? 'Дальше →' : 'К вопросам! ❓'}</button>
+          <button type="button" class="big-btn" id="rdNext">${pageIdx < book.pages.length - 1 ? 'Дальше →' : `К вопросам! ${renderPic('❓')}`}</button>
         </div>
         ${verFoot()}
       `;
@@ -975,7 +1000,7 @@
         sp.classList.remove('ping'); void sp.offsetWidth; sp.classList.add('ping');
         speak(sp.dataset.w.toLowerCase(), RATE.listen);
       });
-      $('#rdReadAll', body).onclick = () => speak(pg.text, RATE.listen);
+      $('#rdReadAll', body).onclick = () => speak(pg.text.toLowerCase(), RATE.listen);
       $('#rdPrev', body).onclick = () => { if (pageIdx > 0) { sfx.tap(); pageIdx--; renderReadPage(); } };
       $('#rdNext', body).onclick = () => {
         sfx.tap();
@@ -987,22 +1012,32 @@
 
     function renderQuiz(qi) {
       quizBusy = false;
+      sylBtn.hidden = true;
       const q = book.quiz[qi];
+      const shuf = q.opts.map((opt, idx) => ({ opt, correct: idx === q.ans }));
+      for (let i = shuf.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = shuf[i]; shuf[i] = shuf[j]; shuf[j] = tmp;
+      }
       sub.textContent = `Вопрос ${qi + 1} из ${book.quiz.length}`;
       body.innerHTML = `
         <div class="reader-card quiz">
           <div class="reader-pic">${renderPic(book.cover)}</div>
           <div class="quiz-q">${escHtml(q.q)}</div>
+          <div class="reader-acts">
+            <button type="button" class="listen" id="rdQuizSay">${IC.sound}Послушать вопрос</button>
+          </div>
           <div class="quiz-opts">
-            ${q.opts.map((opt, idx) => `<button type="button" class="opt txt quiz-opt" data-i="${idx}">${escHtml(opt)}</button>`).join('')}
+            ${shuf.map((item, idx) => `<button type="button" class="opt txt quiz-opt" data-i="${idx}">${escHtml(item.opt)}</button>`).join('')}
           </div>
         </div>
       `;
       speak(q.q, RATE.talk);
+      $('#rdQuizSay', body).onclick = () => speak(q.q, RATE.talk);
       body.querySelectorAll('.quiz-opt').forEach(btn => btn.onclick = async () => {
         if (quizBusy) return;
-        const idx = +btn.dataset.i;
-        if (idx === q.ans) {
+        const item = shuf[+btn.dataset.i];
+        if (item && item.correct) {
           quizBusy = true;
           btn.classList.add('right');
           sfx.ok();
@@ -1021,6 +1056,7 @@
     }
 
     function finishBook() {
+      sylBtn.hidden = true;
       const st = mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1;
       if (!p.booksRead || typeof p.booksRead !== 'object') p.booksRead = {};
       const prev = Number(p.booksRead[book.id]) || 0;
@@ -1040,13 +1076,13 @@
         : 'Ты уже получил все звёзды за эту книжку — отличное повторение!';
       body.innerHTML = `
         <div class="reader-card done">
-          <div class="reader-pic">🏆 ${renderPic(book.cover)}</div>
+          <div class="reader-pic">${renderPic('🏆')} ${renderPic(book.cover)}</div>
           <h2>Книжка прочитана!</h2>
           <div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}">★</span>`).join('')}</div>
           <p>${note}</p>
           <div class="reader-nav">
             <button type="button" class="big-btn ghost" id="rdReread">Перечитать</button>
-            <button type="button" class="big-btn" id="rdShelf">На полку 📚</button>
+            <button type="button" class="big-btn" id="rdShelf">На полку ${renderPic('📚')}</button>
           </div>
         </div>
       `;
@@ -1068,6 +1104,7 @@
   /* ---------- Экран «Карта букв» (все 33 буквы) ---------- */
   function openLetterMap(ctx) {
     const { app, h, $, IC, go, backScreen, verFoot, speak, sfx, RATE, curProfile, setHero } = ctx;
+    const renderPic = ctx.renderPic || global.renderPic || (s => String(s == null ? '' : s));
     const p = curProfile();
     setHero('owl');
     let selected = ALPHABET[0].ch;
@@ -1089,7 +1126,7 @@
         <div class="top">
           <button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
           <h1>Карта букв<small>Освоено ${done} из 33</small></h1>
-          <div class="pill"><span class="st">🔤</span>${pct}%</div>
+          <div class="pill"><span class="st">${renderPic('🔤')}</span>${pct}%</div>
         </div>
         <div class="scroll">
           <div class="lmap-prog"><i style="width:${pct}%"></i></div>

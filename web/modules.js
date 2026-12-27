@@ -1,11 +1,12 @@
 'use strict';
 /* ===================== Новые модули «Школы Колобка» v1.9.0 =====================
  * Классический скрипт (без ES-модулей) для совместимости с Android WebView file://.
- * Все 5 модулей выключены по умолчанию и включаются в меню «Для взрослых».
+ * 4 активных модуля (Космодром/Мастерская, Миссия дня ×1,5, Музыка/Мир, Гардероб/Радар) включены по умолчанию.
  * Экспортирует window.KBModules.
  */
 (function (global) {
   let C = null; // runtime context from app.js
+  const rp = s => (C && C.renderPic) ? C.renderPic(s) : (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
 
   /* ---------- утилиты ---------- */
   function todayKey() {
@@ -25,7 +26,9 @@
   }
   function fmtAlt(m) {
     const n = Math.max(0, Math.round(Number(m) || 0));
-    if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace('.', ',')} тыс. км`;
+    if (n >= 1e12) return `${(n / 1e12).toFixed(1).replace('.', ',')} млрд км`;
+    if (n >= 1e9) return `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1).replace('.', ',')} млн км`;
+    if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace('.', ',')} тыс. км`;
     if (n >= 1000) return `${Math.round(n / 1000)} км`;
     return `${n} м`;
   }
@@ -38,15 +41,15 @@
 
   /* ---------- каталоги ---------- */
   const ROCKET_LAYERS = [
-    { id: 'houses',  name: 'Домики и лес',     emoji: '🏡', minFuel: 1,  altM: 120,        sky0: '#4EA8F5', skyM: '#84C9FF', sky1: '#D8F1FF' },
-    { id: 'clouds',  name: 'Облака и радуга',  emoji: '🌈', minFuel: 3,  altM: 850,        sky0: '#2E8CE6', skyM: '#6AB8FA', sky1: '#BCE3FF' },
-    { id: 'planes',  name: 'Высота самолётов', emoji: '✈️', minFuel: 6,  altM: 10000,      sky0: '#1357B8', skyM: '#2C82DE', sky1: '#7CC6FA' },
-    { id: 'strato',  name: 'Стратосфера',      emoji: '🌌', minFuel: 10, altM: 45000,      sky0: '#091445', skyM: '#163585', sky1: '#3B82C4' },
-    { id: 'orbit',   name: 'Орбита Земли',     emoji: '🛰️', minFuel: 15, altM: 400000,     sky0: '#04081D', skyM: '#0B163C', sky1: '#193569' },
-    { id: 'moon',    name: 'Луна',             emoji: '🌕', minFuel: 22, altM: 384000000,  sky0: '#030513', skyM: '#080D24', sky1: '#121A3B' },
-    { id: 'mars',    name: 'Марс',             emoji: '🔴', minFuel: 30, altM: 780000000,  sky0: '#03030D', skyM: '#0A0818', sky1: '#211018' },
-    { id: 'saturn',  name: 'Сатурн',           emoji: '🪐', minFuel: 40, altM: 1200000000, sky0: '#02020A', skyM: '#080717', sky1: '#1B142C' },
-    { id: 'galaxy',  name: 'Дальний космос',   emoji: '✨', minFuel: 52, altM: 2500000000, sky0: '#020108', skyM: '#0C0720', sky1: '#23103D' }
+    { id: 'houses',  name: 'Домики и лес',     emoji: '🏡', minFuel: 1,  altM: 120,           sky0: '#4EA8F5', skyM: '#84C9FF', sky1: '#D8F1FF' },
+    { id: 'clouds',  name: 'Облака и радуга',  emoji: '🌈', minFuel: 3,  altM: 850,           sky0: '#2E8CE6', skyM: '#6AB8FA', sky1: '#BCE3FF' },
+    { id: 'planes',  name: 'Высота самолётов', emoji: '✈️', minFuel: 6,  altM: 10000,         sky0: '#1357B8', skyM: '#2C82DE', sky1: '#7CC6FA' },
+    { id: 'strato',  name: 'Стратосфера',      emoji: '🌌', minFuel: 10, altM: 45000,         sky0: '#091445', skyM: '#163585', sky1: '#3B82C4' },
+    { id: 'orbit',   name: 'Орбита Земли',     emoji: '🛰️', minFuel: 15, altM: 400000,        sky0: '#04081D', skyM: '#0B163C', sky1: '#193569' },
+    { id: 'moon',    name: 'Луна',             emoji: '🌕', minFuel: 22, altM: 384000000,     sky0: '#030513', skyM: '#080D24', sky1: '#121A3B' },
+    { id: 'mars',    name: 'Марс',             emoji: '🔴', minFuel: 30, altM: 78000000000,   sky0: '#03030D', skyM: '#0A0818', sky1: '#211018' },
+    { id: 'saturn',  name: 'Сатурн',           emoji: '🪐', minFuel: 40, altM: 1200000000000, sky0: '#02020A', skyM: '#080717', sky1: '#1B142C' },
+    { id: 'galaxy',  name: 'Дальний космос',   emoji: '✨', minFuel: 52, altM: 2500000000000, sky0: '#020108', skyM: '#0C0720', sky1: '#23103D' }
   ];
 
   const ROCKET_BODIES = [
@@ -134,7 +137,7 @@
     const cur = ROCKET_LAYERS[layerIdx];
     const next = ROCKET_LAYERS[layerIdx + 1];
     if (!next) {
-      return { altM: cur.altM + (f - cur.minFuel) * 50000000, layerIdx, layer: cur };
+      return { altM: cur.altM + (f - cur.minFuel) * 100000000000, layerIdx, layer: cur };
     }
     const frac = Math.max(0, Math.min(0.96, (f - cur.minFuel) / Math.max(1, next.minFuel - cur.minFuel)));
     const altM = Math.round(cur.altM + (next.altM - cur.altM) * frac * 0.65);
@@ -446,6 +449,7 @@
         p.daily.today = tk;
         p.daily.doneSteps = [];
         p.daily.stepStars = {};
+        p.daily.steps = null;
       }
       if (!p.daily.stepStars || typeof p.daily.stepStars !== 'object') p.daily.stepStars = {};
       const boosted = dailyStarsFor(st);
@@ -761,8 +765,8 @@
         <div class="pill"><span class="st">★</span>${C.totalStars(p)}</div>
       </div>
       <div class="rocket-tabs">
-        <button type="button" class="r-tab on" data-tab="launch">🚀 Запуск</button>
-        <button type="button" class="r-tab" data-tab="shop">🔧 Мастерская</button>
+        <button type="button" class="r-tab on" data-tab="launch">${rp('🚀')} Запуск</button>
+        <button type="button" class="r-tab" data-tab="shop">${rp('🔧')} Мастерская</button>
       </div>
       <div class="scroll rocket-scroll" id="rBody"></div>
     </div>`);
@@ -1604,17 +1608,17 @@
       const pct = Math.min(100, Math.round((fuel / 52) * 100));
       const planetChips = ROCKET_LAYERS.map(l => {
         const got = (p.rocket.maxAltM || 0) >= l.altM;
-        return `<span class="r-chip ${got ? 'on' : ''}">${l.emoji} ${l.name}</span>`;
+        return `<span class="r-chip ${got ? 'on' : ''}">${rp(l.emoji)} ${l.name}</span>`;
       }).join('');
 
       body.innerHTML = `
         <div class="rocket-hud">
           <div class="r-fuel">
-            <div><small>Топливный бак</small><b>⚡ ${fuel} ${fmtRuPlural(fuel, 'звезда', 'звезды', 'звёзд')}</b></div>
+            <div><small>Топливный бак</small><b>${rp('⚡')} ${fuel} ${fmtRuPlural(fuel, 'звезда', 'звезды', 'звёзд')}</b></div>
             <div class="r-rec"><small>Рекорд</small><b>${p.rocket.maxAltM ? fmtAlt(p.rocket.maxAltM) : '—'}</b></div>
           </div>
           <div class="bar r-bar"><i style="width:${pct}%"></i></div>
-          <p class="r-hint">${fuel > 0 ? `С этим топливом ракета долетит до слоя «${preview.layer.emoji} ${preview.layer.name}» (~${fmtAlt(preview.altM)})!` : 'Бак пуст — пройди занятие, чтобы заправить ракету звёздами!'}</p>
+          <p class="r-hint">${fuel > 0 ? `С этим топливом ракета долетит до цели «${rp(preview.layer.emoji)} ${preview.layer.name}» (~${fmtAlt(preview.altM)})!` : 'Бак пуст — пройди занятие, чтобы заправить ракету звёздами!'}</p>
         </div>
         <div class="rocket-stage">
           <canvas id="rCanvas"></canvas>
@@ -1625,8 +1629,8 @@
         </div>
         <div class="rocket-actions">
           ${fuel > 0
-            ? `<button type="button" class="big-btn r-launch-btn" id="btnLaunch" style="--c:#FF6B35;--cd:#D94A17;--fg:#fff;width:100%">🚀 ЗАПУСТИТЬ РАКЕТУ! (⚡ ${fuel})</button>`
-            : `<button type="button" class="big-btn" id="btnGoLearn" style="--c:#14C49B;--cd:#0E9B79;--fg:#fff;width:100%">📚 К занятиям за топливом</button>`}
+            ? `<button type="button" class="big-btn r-launch-btn" id="btnLaunch" style="--c:#FF6B35;--cd:#D94A17;--fg:#fff;width:100%">${rp('🚀')} ЗАПУСТИТЬ РАКЕТУ! (${rp('⚡')} ${fuel})</button>`
+            : `<button type="button" class="big-btn" id="btnGoLearn" style="--c:#14C49B;--cd:#0E9B79;--fg:#fff;width:100%">${rp('📚')} К занятиям за топливом</button>`}
         </div>
         <div class="r-chips">${planetChips}</div>
         <p class="r-note">При запуске сжигается только топливо из бака — общие звёзды профиля навсегда остаются с тобой!</p>
@@ -2598,7 +2602,7 @@
           const curL = Math.min(targetInfo.layerIdx, Math.floor(lastProg + 0.08));
           if (curL > reachedLayer && curL >= 0 && curL < ROCKET_LAYERS.length) {
             reachedLayer = curL;
-            layEl.textContent = `${ROCKET_LAYERS[curL].emoji} ${ROCKET_LAYERS[curL].name}`;
+            layEl.innerHTML = rp(`${ROCKET_LAYERS[curL].emoji} ${ROCKET_LAYERS[curL].name}`);
             layEl.classList.remove('pop');
             void layEl.offsetWidth;
             layEl.classList.add('pop');
@@ -2617,9 +2621,9 @@
               resEl.style.display = 'flex';
               resEl.innerHTML = `
                 <div class="r-res-card">
-                  <div class="r-res-em">${lay.emoji}</div>
-                  <h3>${isRecord ? '🏆 Новый рекорд!' : 'Полёт завершён!'}</h3>
-                  <p>Высота: <b>${fmtAlt(targetInfo.altM)}</b><br>Слой: <b>${lay.name}</b></p>
+                  <div class="r-res-em">${rp(lay.emoji)}</div>
+                  <h3>${isRecord ? `${rp('🏆')} Новый рекорд!` : 'Полёт завершён!'}</h3>
+                  <p>Высота: <b>${fmtAlt(targetInfo.altM)}</b><br>Цель: <b>${lay.name}</b></p>
                   <button type="button" class="big-btn" id="rAgain" style="--c:#14C49B;--cd:#0E9B79;--fg:#fff;padding:10px 18px;font-size:15px">Отлично!</button>
                 </div>`;
               resEl.querySelector('#rAgain').onclick = () => {
@@ -2655,17 +2659,8 @@
             KBPaywall.promptUpgrade('rocket_limit', { onUnlock: () => renderLaunchView() });
             return;
           }
-          if (window.KBPaywall) KBPaywall.recordRocketLaunch();
           targetInfo = altForFuel(fuelUsed);
           isRecord = targetInfo.altM > (p.rocket.maxAltM || 0);
-          p.rocket.fuel = 0; // Вариант А: сжигается только бак, общие звёзды профиля НЕ уменьшаются!
-          p.rocket.flights = (p.rocket.flights || 0) + 1;
-          if (isRecord) p.rocket.maxAltM = targetInfo.altM;
-          for (let i = 0; i <= targetInfo.layerIdx; i++) {
-            const lid = ROCKET_LAYERS[i].id;
-            if (!p.rocket.planets.includes(lid)) p.rocket.planets.push(lid);
-          }
-          C.saveProfiles();
 
           btnLaunch.disabled = true;
           btnLaunch.textContent = 'Обратный отсчёт…';
@@ -2686,6 +2681,17 @@
               C.speak(countVal === 2 ? 'Два!' : 'Один!');
             } else {
               clearInterval(countTimer); countTimer = null;
+              // Сжигаем топливо только в момент реального старта (если выйти во время отсчёта 3-2-1, бак сохранится!)
+              if (window.KBPaywall) KBPaywall.recordRocketLaunch();
+              p.rocket.fuel = 0;
+              p.rocket.flights = (p.rocket.flights || 0) + 1;
+              if (isRecord) p.rocket.maxAltM = targetInfo.altM;
+              for (let i = 0; i <= targetInfo.layerIdx; i++) {
+                const lid = ROCKET_LAYERS[i].id;
+                if (!p.rocket.planets.includes(lid)) p.rocket.planets.push(lid);
+              }
+              C.saveProfiles();
+
               cntEl.innerHTML = '<span>ПУСК!</span>';
               C.speak('Пуск!');
               playNote(880, 0.35, 'triangle', 0.26);
@@ -2717,7 +2723,7 @@
       body.innerHTML = `
         <div class="ws-layout">
           <div class="ws-stage">
-            <div class="ws-badge" id="wsBadge">🔓 ${summary.unlocked}/${summary.total}</div>
+            <div class="ws-badge" id="wsBadge">${rp('🔓')} ${summary.unlocked}/${summary.total}</div>
             <canvas id="wsPrev" class="ws-prev-cv"></canvas>
           </div>
           <div class="ws-panel" id="wsPanel"></div>
@@ -2782,7 +2788,7 @@
 
       function renderPanel(pulseMsg) {
         const curSum = getRocketUnlockSummary(p);
-        if (badgeEl) badgeEl.textContent = `🔓 ${curSum.unlocked}/${curSum.total}`;
+        if (badgeEl) badgeEl.innerHTML = `${rp('🔓')} ${curSum.unlocked}/${curSum.total}`;
         const activeCat = ROCKET_PART_CATS.find(c => c.id === shopCat) || ROCKET_PART_CATS[0];
         shopCat = activeCat.id;
         const finishes = getSectionFinishes(p, activeCat.sectionId);
@@ -2821,7 +2827,7 @@
           ? `Дойди до финиша «${activeCat.sectionName}», чтобы открыть «${nextItem.name}»`
           : `🎉 Все дизайны категории «${activeCat.name}» открыты!`);
 
-        panelEl.innerHTML = `
+        panelEl.innerHTML = rp(`
           <div class="ws-cats">${catsHtml}</div>
           <div class="ws-sec-bar">
             <span class="ws-sec-src">${activeCat.sectionEmoji} <b>${activeCat.sectionName}</b></span>
@@ -2829,7 +2835,7 @@
           </div>
           <div class="ws-sec-hint ${pulseMsg ? 'pulse' : ''}" id="wsHint">${hintText}</div>
           <div class="ws-row ws-row-5">${chipsHtml}</div>
-        `;
+        `);
 
         panelEl.querySelectorAll('.ws-cat-btn').forEach(btn => btn.onclick = () => {
           shopCat = btn.dataset.cat;
@@ -2846,7 +2852,7 @@
             const hint = `🔒 Пройди все этапы «${cat.sectionName}» ${req} ${ruTimes(req)} до финиша!`;
             const hintEl = panelEl.querySelector('#wsHint');
             if (hintEl) {
-              hintEl.textContent = hint;
+              hintEl.innerHTML = rp(hint);
               hintEl.classList.remove('pulse');
               void hintEl.offsetWidth;
               hintEl.classList.add('pulse');
@@ -2912,17 +2918,20 @@
           if (!byType[e.type]) byType[e.type] = [];
           byType[e.type].push(e);
         });
-        let bestBad = Infinity;
-        Object.keys(byType).forEach(tp => {
-          const arr = byType[tp];
-          const tPerf = arr.reduce((s, e) => s + (Number(e.perf) || 0.7), 0) / arr.length;
-          const tErr = arr.reduce((s, e) => s + (Number(e.mistakes) || 0) + (Number(e.hints) || 0) * 0.5, 0) / arr.length;
-          const score = tPerf - tErr * 0.08;
-          if (score < bestBad) {
-            bestBad = score;
-            weakType = tp;
-          }
-        });
+        // Фиксируем конкретный тип игры только если раздел реально «проседает», чтобы сильные разделы оставались разнообразными
+        if (reason === 'weak') {
+          let bestBad = Infinity;
+          Object.keys(byType).forEach(tp => {
+            const arr = byType[tp];
+            const tPerf = arr.reduce((s, e) => s + (Number(e.perf) || 0.7), 0) / arr.length;
+            const tErr = arr.reduce((s, e) => s + (Number(e.mistakes) || 0) + (Number(e.hints) || 0) * 0.5, 0) / arr.length;
+            const score = tPerf - tErr * 0.08;
+            if (score < bestBad) {
+              bestBad = score;
+              weakType = tp;
+            }
+          });
+        }
       } else {
         weakScore = 0.65 + skillGap * 1.6;
         reason = 'fresh';
@@ -2985,21 +2994,21 @@
       const done = plan.doneSteps.includes(i);
       const stepSt = Number(plan.stepStars && plan.stepStars[i]) || 0;
       const sub = done
-        ? `Выполнено! +${stepSt} ★ (×1.5)`
+        ? `Выполнено! +${stepSt} ★ (×1,5)`
         : item.reason === 'weak'
           ? '🎯 Подтянем навык'
           : '✨ Тренировка дня';
       return `<button type="button" class="d-step ${done ? 'done' : ''}" data-i="${i}" style="--c:${sec.color};--cd:${sec.dark}">
         ${C.chEl(sec.guide, 'd-av')}
-        <div class="d-txt"><b>Шаг ${i + 1}: ${C.esc(sec.name)}</b><small>${sub}</small></div>
-        ${done ? '<span class="d-mark">✅</span>' : '<span class="d-mult">×1.5 ★</span><span class="d-mark">▶</span>'}
+        <div class="d-txt"><b>Шаг ${i + 1}: ${C.esc(sec.name)}</b><small>${rp(sub)}</small></div>
+        ${done ? `<span class="d-mark">${rp('✅')}</span>` : `<span class="d-mult">×1,5 ★</span><span class="d-mark">${rp('▶')}</span>`}
       </button>`;
     }).join('');
 
     const el = C.h(`<div class="screen">
       <div class="top">
         <button class="icon-btn" id="bk" aria-label="Назад">${C.IC.back}</button>
-        <h1>Приключение дня<small>Подбираем сложные темы · звёзды ×1.5!</small></h1>
+        <h1>Миссия дня<small>Подбираем сложные темы · звёзды ×1,5!</small></h1>
       </div>
       <div class="scroll">
         <div class="p-card">
@@ -3007,14 +3016,14 @@
           <div class="daily-cal">${calHtml}</div>
           <p style="margin:10px 0 0;font-size:13px;color:var(--ink2)">
             ${plan.completedToday
-              ? '🎉 Миссия дня выполнена! Ты получил повышенные звёзды (×1,5) и супер-бонус: +5 ⚡ топлива и +3 ★!'
-              : 'Подбираем задания, которые стоит подтянуть. За каждый шаг — <b>звёзды ×1,5</b>, а за все 3 шага ещё <b>+5 ⚡ топлива</b> и <b>+3 ★</b>!'}
+              ? `${rp('🎉')} Миссия дня выполнена! Ты получил повышенные звёзды (×1,5) и супер-бонус: +5 ${rp('⚡')} топлива и +3 ★!`
+              : `Подбираем задания, которые стоит подтянуть. За каждый шаг — <b>звёзды ×1,5</b>, а за все 3 шага ещё <b>+5 ${rp('⚡')} топлива</b> и <b>+3 ★</b>!`}
           </p>
         </div>
         <div class="daily-steps">${stepsHtml}</div>
         ${plan.completedToday
-          ? `<button type="button" class="big-btn" id="goRocket" style="width:100%;margin-top:12px;--c:#FF6B35;--cd:#D94A17;--fg:#fff">🚀 К запуску ракеты!</button>`
-          : `<button type="button" class="big-btn" id="startNext" style="width:100%;margin-top:12px;--c:#14C49B;--cd:#0E9B79;--fg:#fff">▶ Продолжить приключение</button>`}
+          ? `<button type="button" class="big-btn" id="goRocket" style="width:100%;margin-top:12px;--c:#FF6B35;--cd:#D94A17;--fg:#fff">${rp('🚀')} К запуску ракеты!</button>`
+          : `<button type="button" class="big-btn" id="startNext" style="width:100%;margin-top:12px;--c:#14C49B;--cd:#0E9B79;--fg:#fff">${rp('▶')} Продолжить миссию</button>`}
       </div>
     </div>`);
     global.document.getElementById('app').appendChild(el);
@@ -3053,7 +3062,7 @@
       <div class="top">
         <button class="icon-btn" id="bk" aria-label="Назад">${C.IC.back}</button>
         <h1>Гардероб<small>Наряды за прохождение разделов!</small></h1>
-        <div class="pill">🔓 ${wSum.unlocked}/${wSum.total}</div>
+        <div class="pill">${rp('🔓')} ${wSum.unlocked}/${wSum.total}</div>
       </div>
       <div class="scroll">
         <div class="p-card wardrobe-head">
@@ -3075,21 +3084,21 @@
 
     function render() {
       const curObj = OUTFITS.find(x => x.id === (p.outfit || 'none')) || OUTFITS[0];
-      if (curNameEl) curNameEl.textContent = curObj.id === 'none' ? 'Без наряда' : `${curObj.emoji} ${curObj.name}`;
+      if (curNameEl) curNameEl.innerHTML = curObj.id === 'none' ? 'Без наряда' : rp(`${curObj.emoji} ${curObj.name}`);
       grid.innerHTML = OUTFITS.map(o => {
         const locked = !isOutfitUnlocked(p, o);
         const on = !locked && (p.outfit || 'none') === o.id;
         const sec = o.sectionId ? secMap[o.sectionId] : null;
         const secShort = o.sectionId ? (SECTION_SHORT[o.sectionId] || (sec ? sec.sectionName : '')) : '';
         const sub = locked && sec
-          ? `🔒 ${sec.sectionEmoji} ${secShort} · ${o.minFinishes}`
+          ? `${rp('🔒')} ${rp(sec.sectionEmoji)} ${secShort} · ${o.minFinishes}`
           : on
             ? 'надето'
             : sec
-              ? `${sec.sectionEmoji} открыто`
+              ? `${rp(sec.sectionEmoji)} открыто`
               : 'открыто';
         return `<button type="button" class="ws-item ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-o="${o.id}" data-locked="${locked ? '1' : '0'}" aria-disabled="${locked}" aria-pressed="${on}">
-          <span class="w-em">${o.emoji}</span>
+          <span class="w-em">${rp(o.emoji)}</span>
           <b>${o.name}</b>
           <small>${sub}</small>
         </button>`;
@@ -3101,7 +3110,7 @@
           C.sfx.tap();
           const sec = o.sectionId ? secMap[o.sectionId] : null;
           if (hintEl && sec) {
-            hintEl.textContent = `🔒 Пройди все этапы «${sec.sectionName}» ${o.minFinishes} ${ruTimes(o.minFinishes)} до финиша!`;
+            hintEl.innerHTML = rp(`🔒 Пройди все этапы «${sec.sectionName}» ${o.minFinishes} ${ruTimes(o.minFinishes)} до финиша!`);
             hintEl.classList.remove('pulse');
             void hintEl.offsetWidth;
             hintEl.classList.add('pulse');
@@ -3134,9 +3143,11 @@
       return `<polygon points="${rp}" fill="none" stroke="#DCE7F5" stroke-width="1.5"/>`;
     }).join('');
 
-    let best = null, worst = null;
+    let best = null, worst = null, totalCount = 0;
     secs.forEach((s, i) => {
       const sk = C.KBEngine.getSkill(p, s.id);
+      const cnt = (p.stats && p.stats.bySec && p.stats.bySec[s.id]) || (p.history || []).filter(e => e.sid === s.id).length;
+      totalCount += cnt;
       const frac = Math.max(0.12, Math.min(1, (sk - 0.2) / 2.8));
       if (!best || sk > best.sk) best = { name: s.name, sk };
       if (!worst || sk < worst.sk) worst = { name: s.name, sk };
@@ -3145,14 +3156,16 @@
       axes.push(`<line x1="${cx}" y1="${cy}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="#DCE7F5" stroke-width="1.2"/>`);
       pts.push(`${(cx + Math.cos(a) * R * frac).toFixed(1)},${(cy + Math.sin(a) * R * frac).toFixed(1)}`);
       const lx = cx + Math.cos(a) * (R + 24), ly = cy + Math.sin(a) * (R + 18);
-      const shortName = s.name.split(' ')[0];
+      const shortName = SECTION_SHORT[s.id] || s.name.split(' ')[0];
       labels.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="10.5" font-weight="800" fill="#3B4966" text-anchor="middle" dominant-baseline="middle">${C.esc(shortName)}</text>`);
     });
 
     const poly = `<polygon points="${pts.join(' ')}" fill="rgba(125,82,255,.22)" stroke="#7D52FF" stroke-width="2.5" stroke-linejoin="round"/>`;
-    const insight = best && worst
-      ? `Сильная сторона: <b>${C.esc(best.name)}</b>${best.name !== worst.name ? ` · На этой неделе полезно потренировать: <b>${C.esc(worst.name)}</b>` : ''}.`
-      : '';
+    const insight = totalCount === 0
+      ? 'Сыграйте пару занятий — и радар покажет сильные стороны!'
+      : best && worst
+        ? `Сильная сторона: <b>${C.esc(best.name)}</b>${best.name !== worst.name ? ` · На этой неделе полезно потренировать: <b>${C.esc(worst.name)}</b>` : ''}.`
+        : '';
     return `<div class="radar-wrap"><svg viewBox="0 0 260 240" class="radar-svg">${rings}${axes.join('')}${poly}${labels.join('')}</svg></div><p style="margin:6px 0 0;font-size:12.5px;color:var(--ink2)">${insight}</p>`;
   }
 
@@ -3189,9 +3202,9 @@
   function renderTransferHtml() {
     return `<div class="transfer-box">
       <div class="t-row">
-        <button type="button" class="big-btn ghost" id="expJson" style="font-size:13px;padding:8px 12px">📤 Скачать .json</button>
-        <button type="button" class="big-btn ghost" id="expCode" style="font-size:13px;padding:8px 12px">📋 Код переноса</button>
-        <label class="big-btn ghost" style="font-size:13px;padding:8px 12px;cursor:pointer">📥 Из файла<input type="file" id="impFile" accept=".json,application/json" style="display:none"></label>
+        <button type="button" class="big-btn ghost" id="expJson" style="font-size:13px;padding:8px 12px">${rp('📤')} Скачать .json</button>
+        <button type="button" class="big-btn ghost" id="expCode" style="font-size:13px;padding:8px 12px">${rp('📋')} Код переноса</button>
+        <label class="big-btn ghost" style="font-size:13px;padding:8px 12px;cursor:pointer">${rp('📥')} Из файла<input type="file" id="impFile" accept=".json,application/json" style="display:none"></label>
       </div>
       <textarea id="trText" class="tr-text" rows="2" placeholder="Код переноса (можно вставить сюда и нажать «Загрузить код»)"></textarea>
       <div class="t-row">
@@ -3267,14 +3280,14 @@
 
     // 1. Ксилофон: повтори мелодию
     RUN.xylorepeat = (stage, L, api) => {
-      const bars = XYLO_NOTES.slice(0, Math.max(5, Math.min(7, L.poolSize || 5)));
+      const bars = XYLO_NOTES.slice(0, Math.max(4, Math.min(7, L.poolSize || 5)));
       const wrap = C.h(`<div class="center xylo-wrap">
         <button type="button" class="listen" id="xPlay">${C.IC.sound}Послушать</button>
         <div class="xylo-bars">${bars.map((n, i) => `<button type="button" class="xylo-bar" data-i="${i}" style="background:${n.col};height:${130 - i * 8}px"><span>${n.name}</span></button>`).join('')}</div>
       </div>`);
       stage.appendChild(wrap);
       const btns = wrap.querySelectorAll('.xylo-bar');
-      let round = 0, seq = [], pos = 0, lock = true, alive = true, timers = [];
+      let round = 0, mistakes = 0, seq = [], pos = 0, lock = true, alive = true, timers = [];
       const later = (fn, ms) => { const id = setTimeout(() => { if (alive) fn(); }, ms); timers.push(id); };
       const startFirst = async fn => {
         if (api.waitSpeech) { try { await api.waitSpeech(); } catch (e) {} }
@@ -3308,11 +3321,12 @@
           if (pos >= seq.length) {
             lock = true; round++; api.dots(L.rounds, round);
             api.good('Молодец! Точно!', { silent: true });
-            if (round >= (L.rounds || 3)) api.done(0);
+            if (round >= (L.rounds || 3)) later(() => api.done(mistakes), 450);
             else later(nextRound, 900);
           }
         } else {
           lock = true;
+          mistakes++;
           api.bad('Почти! Послушай ещё раз.', { silent: true });
           pos = 0;
           later(playSeq, 900);
@@ -3329,18 +3343,25 @@
       const rounds = L.rounds || 4;
       const minSemi = L.minSemi || 3;
       const basePool = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00];
-      const tasks = Array.from({ length: rounds }, () => {
-        const up = C.rnd(2) === 0;
-        const f1 = basePool[C.rnd(basePool.length - 1)];
+      const upFlags = C.shuffle(Array.from({ length: rounds }, (_, i) => i % 2 === 0));
+      const tasks = upFlags.map(up => {
+        const f1 = basePool[C.rnd(basePool.length)];
         const semi = minSemi + C.rnd(4);
-        const f2 = f1 * Math.pow(2, (up ? semi : -semi) / 12);
-        const playPair = () => { playNote(f1, 0.42, 'triangle', 0.66, 0); playNote(f2, 0.48, 'triangle', 0.66, 0.62); };
+        let f2 = f1 * Math.pow(2, (up ? semi : -semi) / 12);
+        let startF1 = f1;
+        // Чтобы нижняя нота была хорошо слышна на динамике телефона (>= 175 Гц)
+        if (f2 < 175) {
+          const shift = 185 / f2;
+          startF1 = f1 * shift;
+          f2 = 185;
+        }
+        const playPair = () => { playNote(startF1, 0.42, 'triangle', 0.66, 0); playNote(f2, 0.48, 'triangle', 0.66, 0.62); };
         return {
           display: `<button type="button" class="listen big-listen" data-pp="1">${C.IC.sound}Послушать два звука</button>`,
           prompt: 'Второй звук выше или ниже?',
           options: [
-            { html: '⬆️ Выше', txt: 1, correct: up },
-            { html: '⬇️ Ниже', txt: 1, correct: !up }
+            { html: `${rp('⬆️')} Выше`, txt: 1, correct: up },
+            { html: `${rp('⬇️')} Ниже`, txt: 1, correct: !up }
           ],
           onShow: playPair
         };
@@ -3371,7 +3392,7 @@
           } else {
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
             api.bad('Послушай ещё раз!', { silent: true });
-            t.onShow();
+            later(() => t.onShow(), 550);
           }
         });
       }
@@ -3394,8 +3415,8 @@
         if (!alive) return;
         later(fn, 220);
       };
-      const tasks = Array.from({ length: rounds }, (_, i) => {
-        const isLong = (i + C.rnd(2)) % 2 === 0;
+      const isLongFlags = C.shuffle(Array.from({ length: rounds }, (_, i) => i % 2 === 0));
+      const tasks = isLongFlags.map(isLong => {
         const freq = [329.63, 392.00, 440.00][C.rnd(3)];
         const play = () => playNote(freq, isLong ? 1.05 : 0.18, 'triangle', 0.68, 0);
         return { isLong, play };
@@ -3405,8 +3426,8 @@
         const t = tasks[k]; busy = false; api.dots(tasks.length, k);
         wrap.innerHTML = `<div class="display"><button type="button" class="listen big-listen" id="slBtn">${C.IC.sound}Послушать звук</button></div>
           <div class="options">
-            <button type="button" class="opt txt" data-l="0">⚡ Короткий</button>
-            <button type="button" class="opt txt" data-l="1">〰️ Длинный</button>
+            <button type="button" class="opt txt" data-l="0">${rp('⚡')} Короткий</button>
+            <button type="button" class="opt txt" data-l="1">${rp('〰️')} Длинный</button>
           </div>`;
         if (k > 0) api.say('Звук короткий или длинный?', { silent: true });
         wrap.querySelector('#slBtn').onclick = () => { stopVoiceNow(); t.play(); };
@@ -3421,7 +3442,7 @@
           } else {
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
             api.bad('Попробуй послушать ещё раз!', { silent: true });
-            t.play();
+            later(() => t.play(), 550);
           }
         });
       }
@@ -3438,11 +3459,11 @@
     RUN.rhythm = (stage, L, api) => {
       const rounds = L.rounds || 3;
       const beats = L.beats || 3;
-      let round = 0, pattern = [], pos = 0, lock = true, alive = true, ts = [];
+      let round = 0, mistakes = 0, pattern = [], pos = 0, taps = [], lock = true, alive = true, ts = [];
       const wrap = C.h(`<div class="center">
         <button type="button" class="listen" id="rhPlay">${C.IC.sound}Послушать ритм</button>
         <div class="rh-dots" id="rhDots"></div>
-        <button type="button" class="rh-drum" id="rhDrum">🥁<span>ТУК!</span></button>
+        <button type="button" class="rh-drum" id="rhDrum">${rp('🥁')}<span>ТУК!</span></button>
       </div>`);
       stage.appendChild(wrap);
       const dotsEl = wrap.querySelector('#rhDots');
@@ -3456,8 +3477,26 @@
       function paintDots(activeIdx) {
         dotsEl.innerHTML = pattern.map((gap, i) => `<i class="${gap === 2 ? 'wide' : ''} ${i < activeIdx ? 'on' : ''}"></i>`).join('');
       }
+      function checkRhythm() {
+        if (taps.length < 2) return true;
+        const gaps = [];
+        for (let i = 0; i < taps.length - 1; i++) gaps.push(taps[i + 1] - taps[i]);
+        // Отсекаем случайное сверхбыстрое «прокликивание» барабана
+        if (Math.max(...gaps) < 170) return false;
+        const shortG = [], longG = [];
+        for (let i = 0; i < gaps.length; i++) {
+          if (pattern[i] === 2) longG.push(gaps[i]);
+          else shortG.push(gaps[i]);
+        }
+        if (shortG.length && longG.length) {
+          const avgS = shortG.reduce((a, b) => a + b, 0) / shortG.length;
+          const avgL = longG.reduce((a, b) => a + b, 0) / longG.length;
+          return avgL >= avgS * 1.22;
+        }
+        return true;
+      }
       function playPat() {
-        lock = true; paintDots(0);
+        lock = true; pos = 0; taps = []; paintDots(0);
         let t = 350;
         pattern.forEach((gap, i) => {
           later(() => { playDrum(); paintDots(i + 1); }, t);
@@ -3466,8 +3505,11 @@
         later(() => { lock = false; paintDots(0); api.say('Постучи по барабану!', { silent: true }); }, t + 200);
       }
       function nextRound() {
-        api.dots(rounds, round); pos = 0;
+        api.dots(rounds, round); pos = 0; taps = [];
         pattern = Array.from({ length: beats }, (_, i) => i === beats - 1 ? 1 : (C.rnd(2) === 0 ? 1 : 2));
+        if (beats >= 3 && !pattern.slice(0, -1).includes(2)) {
+          pattern[C.rnd(beats - 1)] = 2;
+        }
         playPat();
       }
       drum.onpointerdown = ev => {
@@ -3475,12 +3517,20 @@
         if (lock) return;
         playDrum();
         drum.classList.remove('hit'); void drum.offsetWidth; drum.classList.add('hit');
+        taps.push(typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
         pos++;
         paintDots(pos);
         if (pos >= pattern.length) {
-          lock = true; round++; api.dots(rounds, round);
+          lock = true;
+          if (!checkRhythm()) {
+            mistakes++;
+            api.bad('Послушай ритм ещё раз — где быстро, а где пауза!', { silent: true });
+            later(playPat, 900);
+            return;
+          }
+          round++; api.dots(rounds, round);
           api.good('Отличный ритм!', { silent: true });
-          if (round >= rounds) api.done(0);
+          if (round >= rounds) later(() => api.done(mistakes), 380);
           else later(nextRound, 900);
         }
       };
@@ -3500,28 +3550,36 @@
       { a: '#2563EB', b: '#FACC15', res: 'зелёный', hex: '#22C55E' },
       { a: '#EF4444', b: '#FACC15', res: 'оранжевый', hex: '#F97316' },
       { a: '#EF4444', b: '#2563EB', res: 'фиолетовый', hex: '#8B5CF6' },
-      { a: '#EF4444', b: '#FFFFFF', res: 'розовый', hex: '#F472B6' },
+      { a: '#EF4444', b: '#FFFFFF', res: 'розовый', hex: '#EC4899' },
       { a: '#2563EB', b: '#FFFFFF', res: 'голубой', hex: '#38BDF8' }
     ];
+    function takeUnique(pool, n) {
+      const out = [];
+      let bag = [];
+      for (let i = 0; i < n; i++) {
+        if (!bag.length) bag = C.shuffle(pool.slice());
+        out.push(bag.pop());
+      }
+      return out;
+    }
     RUN.colors = (stage, L, api) => {
       const rounds = L.rounds || 4, optN = L.optCount || 3;
-      const tasks = Array.from({ length: rounds }, (_, i) => {
-        if (L.mix && i % 2 === 1) {
-          const m = MIX_BANK[C.rnd(MIX_BANK.length)];
-          const wrongs = C.shuffle(COLOR_BANK.filter(c => c.n !== m.res)).slice(0, optN - 1);
-          const ans = { n: m.res, hex: m.hex };
+      const picked = L.mix ? takeUnique(MIX_BANK, rounds) : takeUnique(COLOR_BANK, rounds);
+      const tasks = picked.map(item => {
+        if (L.mix) {
+          const wrongs = C.shuffle(COLOR_BANK.filter(c => c.n !== item.res)).slice(0, optN - 1);
+          const ans = { n: item.res, hex: item.hex };
           return {
-            display: `<div class="mix-row"><span class="sw" style="background:${m.a}"></span><b>+</b><span class="sw" style="background:${m.b}"></span><b>= ?</b></div>`,
+            display: `<div class="mix-row"><span class="sw" style="background:${item.a}"></span><b>+</b><span class="sw" style="background:${item.b}"></span><b>= ?</b></div>`,
             prompt: 'Какой цвет получится?',
             options: C.shuffle([ans, ...wrongs]).map(c => ({ html: `<span class="sw-sm" style="background:${c.hex}"></span>`, correct: c.n === ans.n }))
           };
         }
-        const ans = COLOR_BANK[C.rnd(COLOR_BANK.length)];
-        const wrongs = C.shuffle(COLOR_BANK.filter(c => c.n !== ans.n)).slice(0, optN - 1);
+        const wrongs = C.shuffle(COLOR_BANK.filter(c => c.n !== item.n)).slice(0, optN - 1);
         return {
-          display: `<div class="q-word">Где ${ans.n}?</div>`,
-          prompt: `Найди ${ans.n} цвет!`,
-          options: C.shuffle([ans, ...wrongs]).map(c => ({ html: `<span class="sw-sm" style="background:${c.hex}"></span>`, correct: c.n === ans.n }))
+          display: `<div class="q-word">Где ${item.n}?</div>`,
+          prompt: `Найди ${item.n} цвет!`,
+          options: C.shuffle([item, ...wrongs]).map(c => ({ html: `<span class="sw-sm" style="background:${c.hex}"></span>`, correct: c.n === item.n }))
         };
       });
       return C.choiceTasks(stage, api, tasks, { tol: 0 });
@@ -3535,18 +3593,18 @@
       { n: 'овал', svg: '<ellipse cx="50" cy="50" rx="42" ry="26" fill="#7D52FF"/>' },
       { n: 'прямоугольник', svg: '<rect x="10" y="26" width="80" height="48" rx="6" fill="#EC4899"/>' },
       { n: 'ромб', svg: '<polygon points="50,10 88,50 50,90 12,50" fill="#F59E0B"/>' },
-      { n: 'звезда', svg: '<polygon points="50,8 61,35 90,37 68,56 75,85 50,70 25,85 32,56 10,37 39,35" fill="#FFC107"/>' },
+      { n: 'звезда', acc: 'звезду', svg: '<polygon points="50,8 61,35 90,37 68,56 75,85 50,70 25,85 32,56 10,37 39,35" fill="#FFC107"/>' },
       { n: 'пятиугольник', svg: '<polygon points="50,10 88,38 74,84 26,84 12,38" fill="#10B981"/>' }
     ];
     RUN.shapes = (stage, L, api) => {
       const pool = SHAPES.slice(0, Math.min(SHAPES.length, L.maxShapes || 4));
       const rounds = L.rounds || 4, optN = L.optCount || 3;
-      const tasks = Array.from({ length: rounds }, () => {
-        const ans = pool[C.rnd(pool.length)];
+      const picked = takeUnique(pool, rounds);
+      const tasks = picked.map(ans => {
         const wrongs = C.shuffle(pool.filter(x => x.n !== ans.n)).slice(0, optN - 1);
         return {
           display: `<div class="q-word">Где ${ans.n}?</div>`,
-          prompt: `Найди ${ans.n}!`,
+          prompt: `Найди ${ans.acc || ans.n}!`,
           options: C.shuffle([ans, ...wrongs]).map(sh => ({ html: `<svg viewBox="0 0 100 100" class="sh-svg">${sh.svg}</svg>`, correct: sh.n === ans.n }))
         };
       });
@@ -3555,20 +3613,20 @@
 
     // 7. Времена года
     const SEASONS = [
-      { n: 'Зима', e: '❄️', clues: ['⛄ ❄️ 🎿', '🧤 🎄 🌨️', '🛷 🧊 ⛄'] },
-      { n: 'Весна', e: '🌸', clues: ['🌱 🌷 🐦', '🌸 ☀️ 🦋', '💧 🌼 🐝'] },
-      { n: 'Лето', e: '☀️', clues: ['☀️ 🏖️ 🍉', '🍓 🌻 🍦', '🦋 🏊 ☀️'] },
-      { n: 'Осень', e: '🍂', clues: ['🍂 🍄 ☔', '🍁 🦔 🎃', '🌧️ 🍂 🧣'] }
+      { n: 'Зима', e: '❄️', clues: ['⛄ 🎿 🧤', '🎄 🌨️ 🛷', '🧊 ⛄ 🧣'] },
+      { n: 'Весна', e: '🌸', clues: ['🌱 🌷 🐦', '🌷 🌧️ 🌈', '🌱 🐦 🦋'] },
+      { n: 'Лето', e: '☀️', clues: ['🏖️ 🍉 🍦', '🍓 🌻 🐝', '🏊 🍉 🏖️'] },
+      { n: 'Осень', e: '🍂', clues: ['🍁 🍄 ☔', '🦔 🎃 🌧️', '🍄 🧣 🍁'] }
     ];
     RUN.seasons = (stage, L, api) => {
       const rounds = L.rounds || 4;
-      const tasks = Array.from({ length: rounds }, (_, i) => {
-        const ans = SEASONS[i % 4];
+      const order = takeUnique(SEASONS, rounds);
+      const tasks = order.map(ans => {
         const clue = ans.clues[C.rnd(ans.clues.length)];
         return {
-          display: `<div class="season-clue">${(C && C.renderPic) ? C.renderPic(clue) : clue}</div>`,
+          display: `<div class="season-clue">${rp(clue)}</div>`,
           prompt: 'Какое это время года?',
-          options: SEASONS.map(s => ({ html: `${s.e} ${s.n}`, txt: 1, correct: s.n === ans.n }))
+          options: SEASONS.map(s => ({ html: `${rp(s.e)} ${s.n}`, txt: 1, correct: s.n === ans.n }))
         };
       });
       return C.choiceTasks(stage, api, tasks, { tol: 0 });
@@ -3579,16 +3637,18 @@
     const NON_EDIBLE = ['🪨', '🔨', '👟', '📚', '🔑', '⚽', '🧸', '🪑', '🎈', '🚗'];
     RUN.edible = (stage, L, api) => {
       const rounds = L.rounds || 4, optN = L.optCount || 3;
+      const edBag = takeUnique(EDIBLE, rounds);
+      const nonBag = takeUnique(NON_EDIBLE, rounds);
+      let ei = 0, ni = 0;
       const tasks = Array.from({ length: rounds }, (_, i) => {
         const askNon = L.allowNon && i % 2 === 1;
-        const goodPool = askNon ? NON_EDIBLE : EDIBLE;
+        const ans = askNon ? nonBag[ni++] : edBag[ei++];
         const badPool = askNon ? EDIBLE : NON_EDIBLE;
-        const ans = goodPool[C.rnd(goodPool.length)];
         const wrongs = C.shuffle(badPool).slice(0, optN - 1);
         return {
           display: `<div class="q-word">${askNon ? 'Что НЕЛЬЗЯ есть?' : 'Что можно съесть?'}</div>`,
           prompt: askNon ? 'Выбери несъедобное!' : 'Выбери то, что можно съесть!',
-          options: C.shuffle([ans, ...wrongs]).map(em => ({ html: em, correct: em === ans }))
+          options: C.shuffle([ans, ...wrongs]).map(em => ({ html: rp(em), correct: em === ans }))
         };
       });
       return C.choiceTasks(stage, api, tasks, { tol: 0 });
@@ -3596,22 +3656,23 @@
 
     // 9. Кто где живёт?
     const HABITATS = [
-      { n: 'В лесу', e: '🌲', animals: ['🐻', '🦊', '🦉', '🦔', '🐺'] },
-      { n: 'В море', e: '🌊', animals: ['🐳', '🐬', '🐙', '🐠', '🦀'] },
-      { n: 'На ферме', e: '🏡', animals: ['🐮', '🐷', '🐔', '🐑', '🐴'] },
-      { n: 'На Севере', e: '🧊', animals: ['🐧', '🐻‍❄️', '🦭'] }
+      { id: 'forest', n: 'В лесу', e: '🌲', animals: ['🐻', '🦊', '🦉', '🦔', '🐺'], excludeWrong: [] },
+      { id: 'sea', n: 'В море', e: '🌊', animals: ['🐳', '🐬', '🐙', '🐠', '🦀'], excludeWrong: ['🦭'] },
+      { id: 'farm', n: 'На ферме', e: '🏡', animals: ['🐮', '🐷', '🐔', '🐑', '🐴'], excludeWrong: [] },
+      { id: 'ice', n: 'Во льдах', e: '🧊', animals: ['🐧', '🐻‍❄️', '🦭'], excludeWrong: ['🐳', '🐬'] }
     ];
     RUN.habitat = (stage, L, api) => {
       const rounds = L.rounds || 4, optN = L.optCount || 3;
-      const tasks = Array.from({ length: rounds }, (_, i) => {
-        const hab = HABITATS[i % HABITATS.length];
+      const order = takeUnique(HABITATS, rounds);
+      const tasks = order.map(hab => {
         const ans = hab.animals[C.rnd(hab.animals.length)];
-        const otherAnimals = HABITATS.filter(h => h.n !== hab.n).flatMap(h => h.animals);
+        const excl = new Set(hab.excludeWrong || []);
+        const otherAnimals = HABITATS.filter(h => h.id !== hab.id).flatMap(h => h.animals).filter(a => !excl.has(a));
         const wrongs = C.shuffle(otherAnimals).slice(0, optN - 1);
         return {
-          display: `<div class="q-word">${hab.e} Кто живёт: ${hab.n.toLowerCase()}?</div>`,
+          display: `<div class="q-word">${rp(hab.e)} Кто живёт ${hab.n.toLowerCase()}?</div>`,
           prompt: `Кто живёт ${hab.n.toLowerCase()}?`,
-          options: C.shuffle([ans, ...wrongs]).map(em => ({ html: (C && C.renderPic) ? C.renderPic(em) : em, correct: em === ans }))
+          options: C.shuffle([ans, ...wrongs]).map(em => ({ html: rp(em), correct: em === ans }))
         };
       });
       return C.choiceTasks(stage, api, tasks, { tol: 0 });
