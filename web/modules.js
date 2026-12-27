@@ -2599,7 +2599,7 @@
           const curL = Math.min(targetInfo.layerIdx, Math.floor(lastProg + 0.08));
           if (curL > reachedLayer && curL >= 0 && curL < ROCKET_LAYERS.length) {
             reachedLayer = curL;
-            layEl.textContent = `${ROCKET_LAYERS[curL].emoji} ${ROCKET_LAYERS[curL].name}`;
+            layEl.innerHTML = rp(`${ROCKET_LAYERS[curL].emoji} ${ROCKET_LAYERS[curL].name}`);
             layEl.classList.remove('pop');
             void layEl.offsetWidth;
             layEl.classList.add('pop');
@@ -2822,7 +2822,7 @@
           ? `Дойди до финиша «${activeCat.sectionName}», чтобы открыть «${nextItem.name}»`
           : `🎉 Все дизайны категории «${activeCat.name}» открыты!`);
 
-        panelEl.innerHTML = `
+        panelEl.innerHTML = rp(`
           <div class="ws-cats">${catsHtml}</div>
           <div class="ws-sec-bar">
             <span class="ws-sec-src">${activeCat.sectionEmoji} <b>${activeCat.sectionName}</b></span>
@@ -2830,7 +2830,7 @@
           </div>
           <div class="ws-sec-hint ${pulseMsg ? 'pulse' : ''}" id="wsHint">${hintText}</div>
           <div class="ws-row ws-row-5">${chipsHtml}</div>
-        `;
+        `);
 
         panelEl.querySelectorAll('.ws-cat-btn').forEach(btn => btn.onclick = () => {
           shopCat = btn.dataset.cat;
@@ -2847,7 +2847,7 @@
             const hint = `🔒 Пройди все этапы «${cat.sectionName}» ${req} ${ruTimes(req)} до финиша!`;
             const hintEl = panelEl.querySelector('#wsHint');
             if (hintEl) {
-              hintEl.textContent = hint;
+              hintEl.innerHTML = rp(hint);
               hintEl.classList.remove('pulse');
               void hintEl.offsetWidth;
               hintEl.classList.add('pulse');
@@ -2992,8 +2992,8 @@
           : '✨ Тренировка дня';
       return `<button type="button" class="d-step ${done ? 'done' : ''}" data-i="${i}" style="--c:${sec.color};--cd:${sec.dark}">
         ${C.chEl(sec.guide, 'd-av')}
-        <div class="d-txt"><b>Шаг ${i + 1}: ${C.esc(sec.name)}</b><small>${sub}</small></div>
-        ${done ? `<span class="d-mark">${rp('✅')}</span>` : '<span class="d-mult">×1.5 ★</span><span class="d-mark">▶</span>'}
+        <div class="d-txt"><b>Шаг ${i + 1}: ${C.esc(sec.name)}</b><small>${rp(sub)}</small></div>
+        ${done ? `<span class="d-mark">${rp('✅')}</span>` : `<span class="d-mult">×1.5 ★</span><span class="d-mark">${rp('▶')}</span>`}
       </button>`;
     }).join('');
 
@@ -3054,7 +3054,7 @@
       <div class="top">
         <button class="icon-btn" id="bk" aria-label="Назад">${C.IC.back}</button>
         <h1>Гардероб<small>Наряды за прохождение разделов!</small></h1>
-        <div class="pill">🔓 ${wSum.unlocked}/${wSum.total}</div>
+        <div class="pill">${rp('🔓')} ${wSum.unlocked}/${wSum.total}</div>
       </div>
       <div class="scroll">
         <div class="p-card wardrobe-head">
@@ -3076,7 +3076,7 @@
 
     function render() {
       const curObj = OUTFITS.find(x => x.id === (p.outfit || 'none')) || OUTFITS[0];
-      if (curNameEl) curNameEl.textContent = curObj.id === 'none' ? 'Без наряда' : `${curObj.emoji} ${curObj.name}`;
+      if (curNameEl) curNameEl.innerHTML = curObj.id === 'none' ? 'Без наряда' : rp(`${curObj.emoji} ${curObj.name}`);
       grid.innerHTML = OUTFITS.map(o => {
         const locked = !isOutfitUnlocked(p, o);
         const on = !locked && (p.outfit || 'none') === o.id;
@@ -3102,7 +3102,7 @@
           C.sfx.tap();
           const sec = o.sectionId ? secMap[o.sectionId] : null;
           if (hintEl && sec) {
-            hintEl.textContent = `🔒 Пройди все этапы «${sec.sectionName}» ${o.minFinishes} ${ruTimes(o.minFinishes)} до финиша!`;
+            hintEl.innerHTML = rp(`🔒 Пройди все этапы «${sec.sectionName}» ${o.minFinishes} ${ruTimes(o.minFinishes)} до финиша!`);
             hintEl.classList.remove('pulse');
             void hintEl.offsetWidth;
             hintEl.classList.add('pulse');

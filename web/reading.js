@@ -254,7 +254,7 @@
           </div>
           <div class="fusion-btns">
             ${listenBtn('Послушать')}
-            <button type="button" class="big-btn" id="fJoin">Соединить 🚂</button>
+            <button type="button" class="big-btn" id="fJoin">Соединить ${renderPic('🚂')}</button>
           </div>
         `;
         api.say(`Подвези букву ${c} к букве ${v} — получится слог!`, { speak: `${sylSpeak(syl)}` });

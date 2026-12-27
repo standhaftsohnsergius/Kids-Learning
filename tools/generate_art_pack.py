@@ -235,6 +235,19 @@ DESCS: dict[str, str] = {
     "emo_relax": "cute round glossy golden-yellow calm relieved smiling face icon with peaceful closed curved eyes",
     "emo_stretch": "cute cheerful cartoon kid stretching both arms up in a happy arch above head, colorful shirt",
     "emo_friends": "cute friendly warm cartoon handshake icon: two hands with blue and orange cuffs shaking warmly",
+    # Wave 3 — v1.15.5 Workshop / Wardrobe (12 single 1x1 images → `process_art_pack.py single`)
+    "obj_gem": "sparkling faceted cyan-turquoise diamond gem with bright white glints",
+    "nat_boom": "playful comic explosion burst, spiky star-shaped boom cloud, bright yellow center fading to orange and red edges, small sparkles",
+    "obj_antenna": "small friendly satellite dish antenna on a short stand, light gray-white dish, red receiver tip, curved blue signal waves",
+    "shp_diamond_blue": "glossy rounded royal-blue rhombus standing on its point (playing-card diamond) with light-blue highlight",
+    "body_brain": "simplified chubby bubblegum-pink cartoon brain of a few big soft lobes with gentle grooves, not anatomical, no face",
+    "obj_target": "round red-and-white dartboard target with red bullseye and one blue-and-yellow dart in the center",
+    "ppl_superhero": "cute smiling gender-neutral chibi child superhero, short brown hair, blue eye mask, red cape, blue suit with yellow star, fists on hips",
+    "obj_gradcap": "graduation mortarboard cap, dark navy-indigo with golden tassel, three-quarter view",
+    "ppl_detective": "cute smiling gender-neutral chibi child detective in brown checkered deerstalker hat and tan trench coat holding a golden magnifying glass",
+    "obj_sunglasses": "cool sunglasses with dark charcoal glossy frame and blue-black lenses with diagonal white shine, front view",
+    "obj_headphones": "over-ear headphones, front view, glossy purple headband and cups with coral-pink ear cushions",
+    "ppl_explorer": "round glossy yellow smiling face with rosy cheeks wearing a tan safari pith helmet with brown band",
 }
 
 SHEETS: dict[str, list[str]] = {

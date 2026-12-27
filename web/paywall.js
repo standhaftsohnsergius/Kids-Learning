@@ -606,7 +606,7 @@
     const statusHtml = plus
       ? `<span class="pw-stat on">👑 Школа Колобка Плюс${esc(expText)}</span>`
       : state.mode === 'off'
-        ? `<span class="pw-stat free">🔓 Свободный режим (Paywall выкл.)</span>`
+        ? `<span class="pw-stat free">${global.renderPic ? global.renderPic('🔓') : '🔓'} Свободный режим (Paywall выкл.)</span>`
         : `<span class="pw-stat">Бесплатный · сегодня ${used} из ${DAILY_FREE_LIMIT} занятий</span>`;
 
     return `<div class="p-card" id="pwParentCard">
