@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.15.4';
+const APP_VERSION = '1.15.5';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -50,7 +50,7 @@ const store = {
 const settings = Object.assign({
   voice: true, voicePack: 'xenia', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, breakMin: 15, trailMode: 'autogen',
   readSyllables: 'auto',
-  featRocket: true, featDaily: true, featStickers: true, featExtraSections: true, featOutfits: true
+  featRocket: true, featDaily: true, featStickers: false, featExtraSections: true, featOutfits: true
 }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 if (!settings.v113VoiceSafe) {
@@ -58,10 +58,9 @@ if (!settings.v113VoiceSafe) {
   settings.v113VoiceSafe = true;
   saveSettings();
 }
-if (!settings.featRocket || !settings.featDaily || !settings.featStickers || !settings.featExtraSections || !settings.featOutfits) {
+if (!settings.featRocket || !settings.featDaily || !settings.featExtraSections || !settings.featOutfits) {
   settings.featRocket = true;
   settings.featDaily = true;
-  settings.featStickers = true;
   settings.featExtraSections = true;
   settings.featOutfits = true;
   saveSettings();
@@ -922,17 +921,14 @@ function home() {
       const locked = pwOn && !KBPaywall.canAccessModule('daily');
       dockItems.push(`<button type="button" class="mod-btn mod-daily${locked ? ' pw-locked' : ''}" data-mod="daily">${locked ? '<i class="plus-dot">👑</i>' : ''}<span>🗺️</span><div><b>Миссия дня</b><small>${locked ? 'В «Плюс»' : (dp.completedToday ? '✅ готово' : `${dp.doneSteps.length}/3 шагов`)}</small></div></button>`);
     }
-    if (settings.featStickers) {
-      const cnt = (p.stickers && p.stickers.unlocked ? p.stickers.unlocked.length : 0);
-      const locked = pwOn && !KBPaywall.canAccessModule('stickers');
-      dockItems.push(`<button type="button" class="mod-btn mod-stickers${locked ? ' pw-locked' : ''}" data-mod="stickers">${locked ? '<i class="plus-dot">👑</i>' : ''}<span>✨</span><div><b>Наклейки</b><small>${locked ? 'В «Плюс»' : `${cnt}/${KBModules.STICKERS.length}`}</small></div></button>`);
-    }
     if (settings.featOutfits) {
       const locked = pwOn && !KBPaywall.canAccessModule('wardrobe');
-      dockItems.push(`<button type="button" class="mod-btn mod-wardrobe${locked ? ' pw-locked' : ''}" data-mod="wardrobe">${locked ? '<i class="plus-dot">👑</i>' : ''}<span>🎩</span><div><b>Гардероб</b><small>${locked ? 'В «Плюс»' : 'Наряды'}</small></div></button>`);
+      const wSum = (typeof KBModules.getWardrobeUnlockSummary === 'function') ? KBModules.getWardrobeUnlockSummary(p) : null;
+      dockItems.push(`<button type="button" class="mod-btn mod-wardrobe${locked ? ' pw-locked' : ''}" data-mod="wardrobe">${locked ? '<i class="plus-dot">👑</i>' : ''}<span>🎩</span><div><b>Гардероб</b><small>${locked ? 'В «Плюс»' : (wSum ? `${wSum.unlocked}/${wSum.total}` : 'Наряды')}</small></div></button>`);
     }
   }
-  const dockHtml = dockItems.length ? `<div class="mod-dock${dockItems.length === 1 ? ' single' : ''}">${dockItems.join('')}</div>` : '';
+  const dockCls = dockItems.length === 1 ? ' single' : (dockItems.length > 1 && dockItems.length % 2 === 1 ? ' odd' : '');
+  const dockHtml = dockItems.length ? `<div class="mod-dock${dockCls}">${dockItems.join('')}</div>` : '';
   const quotaHtml = pwOn
     ? `<div class="quota-strip"><span>Бесплатно сегодня: <b>${KBPaywall.remainingLessons()} из ${KBPaywall.DAILY_FREE_LIMIT}</b> занятий</span><button type="button" id="homePlusBtn">👑 Плюс</button></div>`
     : '';
@@ -989,7 +985,6 @@ function home() {
     else if (m === 'color') go(() => KBDrawing.openStudio(drawingCtx(() => go(home)), { tab: 'color' }));
     else if (m === 'rocket') go(KBModules.openRocketScreen);
     else if (m === 'daily') go(KBModules.openDailyScreen);
-    else if (m === 'stickers') go(KBModules.openStickerScreen);
     else if (m === 'wardrobe') go(KBModules.openWardrobeScreen);
   });
   el.querySelectorAll('.sec-card').forEach(b => b.onclick = () => {
@@ -1254,6 +1249,10 @@ function sectionScreen(sid) {
   const secStars = ls.reduce((sum, _, i) => sum + starsOf(sid, i, mode, p), 0);
   const next = ls.findIndex((_, i) => !starsOf(sid, i, 'autogen', p));
   const allDone = next === -1;
+  if (allDone && window.KBModules && typeof KBModules.recordSectionFinish === 'function') {
+    const retro = KBModules.recordSectionFinish(p, sid, p.genSeed[sid] || 1);
+    if (retro) saveProfiles();
+  }
   const decos = TRAIL_DECOS[sid] || ['⭐', '🌼', '✨', '🍀'];
 
   const rowsHtml = ls.map((l, i) => {
@@ -1291,9 +1290,26 @@ function sectionScreen(sid) {
       <div class="read-tools">${readToolsHtml}<button type="button" class="action-chip" id="regenBtn">🎲 Новые задания</button></div>
     </div>`;
 
+  const rocketHint = (settings.featRocket && window.KBModules && typeof KBModules.getSectionRocketHint === 'function')
+    ? KBModules.getSectionRocketHint(p, sid)
+    : null;
+  const rocketFinishBadge = rocketHint
+    ? `<div class="t-finish-rocket">${
+        allDone
+          ? `🚀 ${rocketHint.cat.name}: финишей ${rocketHint.finishes} · Проверь Мастерскую и Гардероб!`
+          : rocketHint.nextItem && rocketHint.nextOutfit
+            ? `🚀 За финиш: ${rocketHint.cat.name} «${rocketHint.nextItem.name}» + ${rocketHint.nextOutfit.emoji} «${rocketHint.nextOutfit.name}»`
+            : rocketHint.nextItem
+              ? `🚀 Награда за финиш: ${rocketHint.cat.name} — «${rocketHint.nextItem.name}»`
+              : rocketHint.nextOutfit
+                ? `🎩 Награда за финиш: ${rocketHint.nextOutfit.emoji} «${rocketHint.nextOutfit.name}»`
+                : `🚀 Все дизайны (${rocketHint.cat.name}) открыты!`
+      }</div>`
+    : '';
   const finishHtml = `<div class="t-finish ${allDone ? 'done' : ''}">
     <div class="t-finish-stone">${allDone ? '🏆' : '🏁'}</div>
     <div class="t-finish-txt">${allDone ? 'Маршрут пройден! Молодец!' : 'Финиш маршрута'}</div>
+    ${rocketFinishBadge}
     ${allDone ? '<button type="button" class="big-btn" id="newRouteBtn" style="margin-top:6px">Новые задания! 🎲</button>' : ''}
   </div>`;
 
@@ -1463,7 +1479,7 @@ function lesson(sid, idx, opts = {}) {
   const skillVal = KBEngine.getSkill(p, sid);
   let L, listLen = (LESSONS[sid] || []).length;
   if (mode === 'endless' || mode === 'daily') {
-    L = KBEngine.generateLesson(sid, skillVal, Date.now() ^ (rnd(1 << 20)), { profile: p });
+    L = KBEngine.generateLesson(sid, skillVal, Date.now() ^ (rnd(1 << 20)), { profile: p, type: opts.preferredType || undefined });
   } else if (mode === 'autogen' && customList && customList[idx]) {
     L = customList[idx];
     listLen = customList.length;
@@ -1472,7 +1488,7 @@ function lesson(sid, idx, opts = {}) {
   }
   const tierLbl = L._levelLabel || ('Уровень ' + KBEngine.levelOf(skillVal));
   const subtitle = mode === 'daily'
-    ? `Миссия дня · ${tierLbl}`
+    ? `Миссия дня · ★ ×1.5 · ${tierLbl}`
     : mode === 'endless'
       ? `Тренировка · ${tierLbl}`
       : `Занятие ${idx + 1} из ${listLen} · ${tierLbl}`;
@@ -1556,8 +1572,20 @@ function lesson(sid, idx, opts = {}) {
       const upd = KBEngine.recordAttempt(p, { sid, type: L.type, diff, mistakes, hints, durationSec, stars: st, mode });
       if (typeof KBEngine.markSessionUsed === 'function') KBEngine.markSessionUsed(p, L);
       const leveledUp = upd.nextLevel > upd.prevLevel;
+      let rocketFinishReward = null;
+      if (mode === 'autogen' && window.KBModules && typeof KBModules.recordSectionFinish === 'function') {
+        const trailLen = (customList && customList.length) || KBEngine.generateTrail(sid, p).length || listLen;
+        let allTrailDone = trailLen > 0;
+        for (let i = 0; i < trailLen; i++) {
+          if (!starsOf(sid, i, 'autogen', p)) { allTrailDone = false; break; }
+        }
+        if (allTrailDone) {
+          rocketFinishReward = KBModules.recordSectionFinish(p, sid, p.genSeed[sid] || 1);
+        }
+      }
+      let dailyReward = null;
       if (window.KBModules && typeof KBModules.onLessonDone === 'function') {
-        KBModules.onLessonDone(p, { sid, type: L.type, stars: st, mode, dailyStep: opts.dailyStep });
+        dailyReward = KBModules.onLessonDone(p, { sid, type: L.type, stars: st, mode, dailyStep: opts.dailyStep });
       }
       saveProfiles();
       trackEvent('lesson-done-' + sid, 'Урок пройден: ' + s.name);
@@ -1566,7 +1594,7 @@ function lesson(sid, idx, opts = {}) {
         if (!lessonAlive) return;
         await sleep(settings.voice ? 280 : 600);
         if (!lessonAlive) return;
-        result(el, s, sid, idx, st, { mode, customList, listLen, leveledUp, onDailyDone: opts.onDailyDone });
+        result(el, s, sid, idx, st, { mode, customList, listLen, leveledUp, rocketFinishReward, dailyReward, onDailyDone: opts.onDailyDone });
       })();
     }
   };
@@ -1613,13 +1641,29 @@ function result(el, s, sid, idx, st, meta = {}) {
     : st === 2
       ? 'Две звезды! Отлично, почти без ошибок — можно попробовать на три!'
       : 'Звезда за старание! Попробуй ещё раз — получится ещё лучше!';
-  const fuelMsg = settings.featRocket ? `<div class="fuel-bonus">⚡ +${st} ${ruPlural(st, 'звезда', 'звезды', 'звёзд')} топлива в ракету!</div>` : '';
+  const dRew = (mode === 'daily' && meta.dailyReward) ? meta.dailyReward : null;
+  const fuelAwarded = dRew ? dRew.awardedFuel : st;
+  const fuelMsg = (settings.featRocket && fuelAwarded > 0) ? `<div class="fuel-bonus">⚡ +${fuelAwarded} ${ruPlural(fuelAwarded, 'звезда', 'звезды', 'звёзд')} топлива в ракету!</div>` : '';
+  const dailyBonusMsg = dRew
+    ? (dRew.awardedStars > 0
+        ? `<div class="daily-x15-pill">⭐ Миссия дня ×1.5: <b>+${dRew.awardedStars} ${ruPlural(dRew.awardedStars, 'звезда', 'звезды', 'звёзд')}</b>${dRew.dailyCompletedNow ? ' + бонус 3 ★ и 5 ⚡!' : '!'}</div>`
+        : `<div class="daily-x15-pill">⭐ Миссия дня ×1.5: лучший результат за шаг — <b>${dRew.bestStepStars} ★</b></div>`)
+    : '';
+  const rReward = meta.rocketFinishReward;
+  const rocketUnlockMsg = rReward
+    ? (rReward.item
+        ? `<div class="rocket-unlock-pill">🚀 Финиш! Открыто для ракеты: <b>${rReward.catName} — «${rReward.item.name}»</b></div>`
+        : `<div class="rocket-unlock-pill">🏆 Маршрут пройден (${rReward.finishes})! Все дизайны «${rReward.catName}» уже открыты!</div>`)
+    : '';
+  const outfitUnlockMsg = (rReward && rReward.outfit)
+    ? `<div class="outfit-unlock-pill">🎩 Новый наряд в Гардеробе: <b>${rReward.outfit.emoji} ${rReward.outfit.name}</b></div>`
+    : '';
   const nextBtn = mode === 'daily'
     ? `<button class="big-btn" id="nx">К миссии дня 🗺️</button>`
     : mode === 'endless'
       ? `<button class="big-btn" id="nx">Ещё уровень! ⚡</button>`
       : last ? `<button class="big-btn" id="sec">Все занятия</button>` : `<button class="big-btn" id="nx">Дальше</button>`;
-  const ov = h(`<div class="overlay"><div class="modal" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">${chEl(s.guide)}<h2>${praise}</h2>${lvlNote}<div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}" style="animation-delay:${.2 + i * .25}s">★</span>`).join('')}</div>${fuelMsg}<p>${stMsg}</p><div class="row"><button class="big-btn ghost" id="again">${IC.redo.replace('<svg', '<svg width="20" height="20" style="vertical-align:-3px"')} ${mode === 'endless' || mode === 'daily' ? 'Домой' : 'Ещё раз'}</button>${nextBtn}</div></div></div>`);
+  const ov = h(`<div class="overlay"><div class="modal" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">${chEl(s.guide)}<h2>${praise}</h2>${lvlNote}<div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}" style="animation-delay:${.2 + i * .25}s">★</span>`).join('')}</div>${fuelMsg}${dailyBonusMsg}${rocketUnlockMsg}${outfitUnlockMsg}<p>${stMsg}</p><div class="row"><button class="big-btn ghost" id="again">${IC.redo.replace('<svg', '<svg width="20" height="20" style="vertical-align:-3px"')} ${mode === 'endless' || mode === 'daily' ? 'Домой' : 'Ещё раз'}</button>${nextBtn}</div></div></div>`);
   const conf = h('<div class="confetti"></div>');
   const cols = ['#FF6B35', '#14C49B', '#7D52FF', '#FFC107', '#27AEFF', '#FF4D5E'];
   for (let i = 0; i < 42; i++) { const c = document.createElement('i'); c.style.cssText = `left:${rnd(100)}%;background:${cols[i % cols.length]};animation-duration:${1.6 + Math.random() * 1.6}s;animation-delay:${Math.random() * .5}s`; conf.appendChild(c); }
@@ -1669,6 +1713,8 @@ function resample(pts, step = .010) {
   return out;
 }
 RUN.trace = (stage, L, api) => {
+  const lessonEl = stage.closest ? stage.closest('.lesson') : null;
+  if (lessonEl) lessonEl.classList.add('lesson-trace');
   const cv = document.createElement('canvas'); cv.className = 'full'; stage.appendChild(cv);
   const label = h('<div class="task-label"></div>'); stage.appendChild(label);
   const reset = h(`<button class="mini-btn">Заново</button>`); stage.appendChild(reset);
@@ -2083,8 +2129,16 @@ RUN.trace = (stage, L, api) => {
   cv.addEventListener('lostpointercapture', up);
   reset.onclick = () => load();
   api.onHint(() => { api.say('Начни с зелёного кружка. Зелёное колечко показывает, куда вести дальше.', { rate: RATE.hint }); });
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => size()) : null;
+  if (ro) ro.observe(stage);
   window.addEventListener('resize', size); load(); requestAnimationFrame(size);
-  return () => { alive = false; if (animRaf) cancelAnimationFrame(animRaf); window.removeEventListener('resize', size); };
+  return () => {
+    alive = false;
+    if (animRaf) cancelAnimationFrame(animRaf);
+    if (ro) ro.disconnect();
+    window.removeEventListener('resize', size);
+    if (lessonEl) lessonEl.classList.remove('lesson-trace');
+  };
 };
 
 /* ---- FINISH DRAW (творческое «Дорисуй картинку») ---- */
