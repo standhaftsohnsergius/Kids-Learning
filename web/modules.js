@@ -6,6 +6,7 @@
  */
 (function (global) {
   let C = null; // runtime context from app.js
+  const rp = s => (C && C.renderPic) ? C.renderPic(s) : (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
 
   /* ---------- утилиты ---------- */
   function todayKey() {
@@ -761,8 +762,8 @@
         <div class="pill"><span class="st">★</span>${C.totalStars(p)}</div>
       </div>
       <div class="rocket-tabs">
-        <button type="button" class="r-tab on" data-tab="launch">🚀 Запуск</button>
-        <button type="button" class="r-tab" data-tab="shop">🔧 Мастерская</button>
+        <button type="button" class="r-tab on" data-tab="launch">${rp('🚀')} Запуск</button>
+        <button type="button" class="r-tab" data-tab="shop">${rp('🔧')} Мастерская</button>
       </div>
       <div class="scroll rocket-scroll" id="rBody"></div>
     </div>`);
@@ -1604,17 +1605,17 @@
       const pct = Math.min(100, Math.round((fuel / 52) * 100));
       const planetChips = ROCKET_LAYERS.map(l => {
         const got = (p.rocket.maxAltM || 0) >= l.altM;
-        return `<span class="r-chip ${got ? 'on' : ''}">${l.emoji} ${l.name}</span>`;
+        return `<span class="r-chip ${got ? 'on' : ''}">${rp(l.emoji)} ${l.name}</span>`;
       }).join('');
 
       body.innerHTML = `
         <div class="rocket-hud">
           <div class="r-fuel">
-            <div><small>Топливный бак</small><b>⚡ ${fuel} ${fmtRuPlural(fuel, 'звезда', 'звезды', 'звёзд')}</b></div>
+            <div><small>Топливный бак</small><b>${rp('⚡')} ${fuel} ${fmtRuPlural(fuel, 'звезда', 'звезды', 'звёзд')}</b></div>
             <div class="r-rec"><small>Рекорд</small><b>${p.rocket.maxAltM ? fmtAlt(p.rocket.maxAltM) : '—'}</b></div>
           </div>
           <div class="bar r-bar"><i style="width:${pct}%"></i></div>
-          <p class="r-hint">${fuel > 0 ? `С этим топливом ракета долетит до слоя «${preview.layer.emoji} ${preview.layer.name}» (~${fmtAlt(preview.altM)})!` : 'Бак пуст — пройди занятие, чтобы заправить ракету звёздами!'}</p>
+          <p class="r-hint">${fuel > 0 ? `С этим топливом ракета долетит до слоя «${rp(preview.layer.emoji)} ${preview.layer.name}» (~${fmtAlt(preview.altM)})!` : 'Бак пуст — пройди занятие, чтобы заправить ракету звёздами!'}</p>
         </div>
         <div class="rocket-stage">
           <canvas id="rCanvas"></canvas>
@@ -1625,8 +1626,8 @@
         </div>
         <div class="rocket-actions">
           ${fuel > 0
-            ? `<button type="button" class="big-btn r-launch-btn" id="btnLaunch" style="--c:#FF6B35;--cd:#D94A17;--fg:#fff;width:100%">🚀 ЗАПУСТИТЬ РАКЕТУ! (⚡ ${fuel})</button>`
-            : `<button type="button" class="big-btn" id="btnGoLearn" style="--c:#14C49B;--cd:#0E9B79;--fg:#fff;width:100%">📚 К занятиям за топливом</button>`}
+            ? `<button type="button" class="big-btn r-launch-btn" id="btnLaunch" style="--c:#FF6B35;--cd:#D94A17;--fg:#fff;width:100%">${rp('🚀')} ЗАПУСТИТЬ РАКЕТУ! (${rp('⚡')} ${fuel})</button>`
+            : `<button type="button" class="big-btn" id="btnGoLearn" style="--c:#14C49B;--cd:#0E9B79;--fg:#fff;width:100%">${rp('📚')} К занятиям за топливом</button>`}
         </div>
         <div class="r-chips">${planetChips}</div>
         <p class="r-note">При запуске сжигается только топливо из бака — общие звёзды профиля навсегда остаются с тобой!</p>
@@ -2617,8 +2618,8 @@
               resEl.style.display = 'flex';
               resEl.innerHTML = `
                 <div class="r-res-card">
-                  <div class="r-res-em">${lay.emoji}</div>
-                  <h3>${isRecord ? '🏆 Новый рекорд!' : 'Полёт завершён!'}</h3>
+                  <div class="r-res-em">${rp(lay.emoji)}</div>
+                  <h3>${isRecord ? `${rp('🏆')} Новый рекорд!` : 'Полёт завершён!'}</h3>
                   <p>Высота: <b>${fmtAlt(targetInfo.altM)}</b><br>Слой: <b>${lay.name}</b></p>
                   <button type="button" class="big-btn" id="rAgain" style="--c:#14C49B;--cd:#0E9B79;--fg:#fff;padding:10px 18px;font-size:15px">Отлично!</button>
                 </div>`;
@@ -2717,7 +2718,7 @@
       body.innerHTML = `
         <div class="ws-layout">
           <div class="ws-stage">
-            <div class="ws-badge" id="wsBadge">🔓 ${summary.unlocked}/${summary.total}</div>
+            <div class="ws-badge" id="wsBadge">${rp('🔓')} ${summary.unlocked}/${summary.total}</div>
             <canvas id="wsPrev" class="ws-prev-cv"></canvas>
           </div>
           <div class="ws-panel" id="wsPanel"></div>
@@ -2782,7 +2783,7 @@
 
       function renderPanel(pulseMsg) {
         const curSum = getRocketUnlockSummary(p);
-        if (badgeEl) badgeEl.textContent = `🔓 ${curSum.unlocked}/${curSum.total}`;
+        if (badgeEl) badgeEl.innerHTML = `${rp('🔓')} ${curSum.unlocked}/${curSum.total}`;
         const activeCat = ROCKET_PART_CATS.find(c => c.id === shopCat) || ROCKET_PART_CATS[0];
         shopCat = activeCat.id;
         const finishes = getSectionFinishes(p, activeCat.sectionId);
@@ -2992,7 +2993,7 @@
       return `<button type="button" class="d-step ${done ? 'done' : ''}" data-i="${i}" style="--c:${sec.color};--cd:${sec.dark}">
         ${C.chEl(sec.guide, 'd-av')}
         <div class="d-txt"><b>Шаг ${i + 1}: ${C.esc(sec.name)}</b><small>${sub}</small></div>
-        ${done ? '<span class="d-mark">✅</span>' : '<span class="d-mult">×1.5 ★</span><span class="d-mark">▶</span>'}
+        ${done ? `<span class="d-mark">${rp('✅')}</span>` : '<span class="d-mult">×1.5 ★</span><span class="d-mark">▶</span>'}
       </button>`;
     }).join('');
 
@@ -3007,14 +3008,14 @@
           <div class="daily-cal">${calHtml}</div>
           <p style="margin:10px 0 0;font-size:13px;color:var(--ink2)">
             ${plan.completedToday
-              ? '🎉 Миссия дня выполнена! Ты получил повышенные звёзды (×1,5) и супер-бонус: +5 ⚡ топлива и +3 ★!'
-              : 'Подбираем задания, которые стоит подтянуть. За каждый шаг — <b>звёзды ×1,5</b>, а за все 3 шага ещё <b>+5 ⚡ топлива</b> и <b>+3 ★</b>!'}
+              ? `${rp('🎉')} Миссия дня выполнена! Ты получил повышенные звёзды (×1,5) и супер-бонус: +5 ${rp('⚡')} топлива и +3 ★!`
+              : `Подбираем задания, которые стоит подтянуть. За каждый шаг — <b>звёзды ×1,5</b>, а за все 3 шага ещё <b>+5 ${rp('⚡')} топлива</b> и <b>+3 ★</b>!`}
           </p>
         </div>
         <div class="daily-steps">${stepsHtml}</div>
         ${plan.completedToday
-          ? `<button type="button" class="big-btn" id="goRocket" style="width:100%;margin-top:12px;--c:#FF6B35;--cd:#D94A17;--fg:#fff">🚀 К запуску ракеты!</button>`
-          : `<button type="button" class="big-btn" id="startNext" style="width:100%;margin-top:12px;--c:#14C49B;--cd:#0E9B79;--fg:#fff">▶ Продолжить приключение</button>`}
+          ? `<button type="button" class="big-btn" id="goRocket" style="width:100%;margin-top:12px;--c:#FF6B35;--cd:#D94A17;--fg:#fff">${rp('🚀')} К запуску ракеты!</button>`
+          : `<button type="button" class="big-btn" id="startNext" style="width:100%;margin-top:12px;--c:#14C49B;--cd:#0E9B79;--fg:#fff">${rp('▶')} Продолжить приключение</button>`}
       </div>
     </div>`);
     global.document.getElementById('app').appendChild(el);
@@ -3082,14 +3083,14 @@
         const sec = o.sectionId ? secMap[o.sectionId] : null;
         const secShort = o.sectionId ? (SECTION_SHORT[o.sectionId] || (sec ? sec.sectionName : '')) : '';
         const sub = locked && sec
-          ? `🔒 ${sec.sectionEmoji} ${secShort} · ${o.minFinishes}`
+          ? `${rp('🔒')} ${rp(sec.sectionEmoji)} ${secShort} · ${o.minFinishes}`
           : on
             ? 'надето'
             : sec
-              ? `${sec.sectionEmoji} открыто`
+              ? `${rp(sec.sectionEmoji)} открыто`
               : 'открыто';
         return `<button type="button" class="ws-item ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-o="${o.id}" data-locked="${locked ? '1' : '0'}" aria-disabled="${locked}" aria-pressed="${on}">
-          <span class="w-em">${o.emoji}</span>
+          <span class="w-em">${rp(o.emoji)}</span>
           <b>${o.name}</b>
           <small>${sub}</small>
         </button>`;
@@ -3189,9 +3190,9 @@
   function renderTransferHtml() {
     return `<div class="transfer-box">
       <div class="t-row">
-        <button type="button" class="big-btn ghost" id="expJson" style="font-size:13px;padding:8px 12px">📤 Скачать .json</button>
-        <button type="button" class="big-btn ghost" id="expCode" style="font-size:13px;padding:8px 12px">📋 Код переноса</button>
-        <label class="big-btn ghost" style="font-size:13px;padding:8px 12px;cursor:pointer">📥 Из файла<input type="file" id="impFile" accept=".json,application/json" style="display:none"></label>
+        <button type="button" class="big-btn ghost" id="expJson" style="font-size:13px;padding:8px 12px">${rp('📤')} Скачать .json</button>
+        <button type="button" class="big-btn ghost" id="expCode" style="font-size:13px;padding:8px 12px">${rp('📋')} Код переноса</button>
+        <label class="big-btn ghost" style="font-size:13px;padding:8px 12px;cursor:pointer">${rp('📥')} Из файла<input type="file" id="impFile" accept=".json,application/json" style="display:none"></label>
       </div>
       <textarea id="trText" class="tr-text" rows="2" placeholder="Код переноса (можно вставить сюда и нажать «Загрузить код»)"></textarea>
       <div class="t-row">
@@ -3339,8 +3340,8 @@
           display: `<button type="button" class="listen big-listen" data-pp="1">${C.IC.sound}Послушать два звука</button>`,
           prompt: 'Второй звук выше или ниже?',
           options: [
-            { html: '⬆️ Выше', txt: 1, correct: up },
-            { html: '⬇️ Ниже', txt: 1, correct: !up }
+            { html: `${rp('⬆️')} Выше`, txt: 1, correct: up },
+            { html: `${rp('⬇️')} Ниже`, txt: 1, correct: !up }
           ],
           onShow: playPair
         };
@@ -3405,8 +3406,8 @@
         const t = tasks[k]; busy = false; api.dots(tasks.length, k);
         wrap.innerHTML = `<div class="display"><button type="button" class="listen big-listen" id="slBtn">${C.IC.sound}Послушать звук</button></div>
           <div class="options">
-            <button type="button" class="opt txt" data-l="0">⚡ Короткий</button>
-            <button type="button" class="opt txt" data-l="1">〰️ Длинный</button>
+            <button type="button" class="opt txt" data-l="0">${rp('⚡')} Короткий</button>
+            <button type="button" class="opt txt" data-l="1">${rp('〰️')} Длинный</button>
           </div>`;
         if (k > 0) api.say('Звук короткий или длинный?', { silent: true });
         wrap.querySelector('#slBtn').onclick = () => { stopVoiceNow(); t.play(); };
@@ -3442,7 +3443,7 @@
       const wrap = C.h(`<div class="center">
         <button type="button" class="listen" id="rhPlay">${C.IC.sound}Послушать ритм</button>
         <div class="rh-dots" id="rhDots"></div>
-        <button type="button" class="rh-drum" id="rhDrum">🥁<span>ТУК!</span></button>
+        <button type="button" class="rh-drum" id="rhDrum">${rp('🥁')}<span>ТУК!</span></button>
       </div>`);
       stage.appendChild(wrap);
       const dotsEl = wrap.querySelector('#rhDots');
@@ -3566,9 +3567,9 @@
         const ans = SEASONS[i % 4];
         const clue = ans.clues[C.rnd(ans.clues.length)];
         return {
-          display: `<div class="season-clue">${(C && C.renderPic) ? C.renderPic(clue) : clue}</div>`,
+          display: `<div class="season-clue">${rp(clue)}</div>`,
           prompt: 'Какое это время года?',
-          options: SEASONS.map(s => ({ html: `${s.e} ${s.n}`, txt: 1, correct: s.n === ans.n }))
+          options: SEASONS.map(s => ({ html: `${rp(s.e)} ${s.n}`, txt: 1, correct: s.n === ans.n }))
         };
       });
       return C.choiceTasks(stage, api, tasks, { tol: 0 });
@@ -3588,7 +3589,7 @@
         return {
           display: `<div class="q-word">${askNon ? 'Что НЕЛЬЗЯ есть?' : 'Что можно съесть?'}</div>`,
           prompt: askNon ? 'Выбери несъедобное!' : 'Выбери то, что можно съесть!',
-          options: C.shuffle([ans, ...wrongs]).map(em => ({ html: em, correct: em === ans }))
+          options: C.shuffle([ans, ...wrongs]).map(em => ({ html: rp(em), correct: em === ans }))
         };
       });
       return C.choiceTasks(stage, api, tasks, { tol: 0 });
@@ -3609,9 +3610,9 @@
         const otherAnimals = HABITATS.filter(h => h.n !== hab.n).flatMap(h => h.animals);
         const wrongs = C.shuffle(otherAnimals).slice(0, optN - 1);
         return {
-          display: `<div class="q-word">${hab.e} Кто живёт: ${hab.n.toLowerCase()}?</div>`,
+          display: `<div class="q-word">${rp(hab.e)} Кто живёт: ${hab.n.toLowerCase()}?</div>`,
           prompt: `Кто живёт ${hab.n.toLowerCase()}?`,
-          options: C.shuffle([ans, ...wrongs]).map(em => ({ html: (C && C.renderPic) ? C.renderPic(em) : em, correct: em === ans }))
+          options: C.shuffle([ans, ...wrongs]).map(em => ({ html: rp(em), correct: em === ans }))
         };
       });
       return C.choiceTasks(stage, api, tasks, { tol: 0 });

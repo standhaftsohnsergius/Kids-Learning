@@ -95,6 +95,7 @@ grep -q "package=\"$PKG\"" "$B/AndroidManifest.xml"
   --java "$B/gen" \
   -A web \
   -0 mp3 \
+  -0 webp \
   --min-sdk-version 26 --target-sdk-version "$TARGET_SDK" \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   "$B/res.zip"

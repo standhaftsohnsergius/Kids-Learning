@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.15.5';
+const APP_VERSION = '1.16.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -171,7 +171,7 @@ function drawingCtx(backFn) {
   return {
     app, h, $, IC, go, backScreen: backFn || (() => go(home)), verFoot,
     speak, sfx, RATE, settings, curProfile, saveProfiles, setHero,
-    store, chEl, CH, esc, trackEvent,
+    store, chEl, CH, esc, trackEvent, renderPic,
     registerAutoSave, saveActiveSession, clearActiveSession
   };
 }
@@ -308,26 +308,26 @@ const BREAK_EXERCISES = [
 let restExIdx = rnd(BREAK_EXERCISES.length);
 function renderRestExerciseHtml(ex) {
   return `<div class="rest-ex-head">
-      <div class="rest-ex-title"><span>${ex.emoji}</span><div><b>${ex.title}</b><small>${ex.tag}</small></div></div>
+      <div class="rest-ex-title"><span>${renderPic(ex.emoji)}</span><div><b>${ex.title}</b><small>${ex.tag}</small></div></div>
       <div class="rest-ex-acts">
-        <button type="button" class="rest-ex-btn" id="restSayEx" aria-label="Озвучить зарядку" title="Озвучить">🔊</button>
-        <button type="button" class="rest-ex-btn" id="restNextEx" aria-label="Другая зарядка" title="Другая зарядка">🔄</button>
+        <button type="button" class="rest-ex-btn" id="restSayEx" aria-label="Озвучить зарядку" title="Озвучить">${renderPic('🔊')}</button>
+        <button type="button" class="rest-ex-btn" id="restNextEx" aria-label="Другая зарядка" title="Другая зарядка">${renderPic('🔄')}</button>
       </div>
     </div>
-    <div class="rest-ex-steps">${ex.steps.map(st => `<div class="rest-ex-step"><span class="rest-ex-ic">${st.ic}</span><div><b>${st.t}</b><small>${st.d}</small></div></div>`).join('')}</div>`;
+    <div class="rest-ex-steps">${ex.steps.map(st => `<div class="rest-ex-step"><span class="rest-ex-ic">${renderPic(st.ic)}</span><div><b>${st.t}</b><small>${st.d}</small></div></div>`).join('')}</div>`;
 }
 function createRestEl({ isOverlay, saved, onUnlock }) {
   const mins = Math.max(1, Math.round(sessionTimer.sec / 60));
   const addMin = settings.limit > 0 ? settings.limit : 10;
   const cdInit = fmtSess(Math.ceil(restRemainingMs() / 1000));
   let savedTxt = '';
-  if (saved && saved.hasSession && saved.savedDrawing) savedTxt = '💾 Занятие и рисунок сохранены — продолжишь с того же места!';
-  else if (saved && saved.savedDrawing) savedTxt = '💾 Рисунок сохранён в галерею и черновик!';
-  else if (saved && saved.hasSession) savedTxt = '💾 Занятие сохранено — продолжишь с того же места!';
+  if (saved && saved.hasSession && saved.savedDrawing) savedTxt = `${renderPic('💾')} Занятие и рисунок сохранены — продолжишь с того же места!`;
+  else if (saved && saved.savedDrawing) savedTxt = `${renderPic('💾')} Рисунок сохранён в галерею и черновик!`;
+  else if (saved && saved.hasSession) savedTxt = `${renderPic('💾')} Занятие сохранено — продолжишь с того же места!`;
   const savedHtml = savedTxt ? `<div class="rest-saved-pill">${savedTxt}</div>` : '';
   restExIdx = (restExIdx + 1) % BREAK_EXERCISES.length;
   let curEx = BREAK_EXERCISES[restExIdx];
-  const el = h(`<div class="screen${isOverlay ? ' rest-ov' : ''}" id="restScreen"><div class="scroll rest-scroll"><div class="modal rest-modal"><button type="button" class="icon-btn sm-bar rest-music-btn" data-music-btn="1" aria-label="Фоновая музыка" title="Фоновая музыка"></button>${chEl('kolobok')}<h2>Пора отдохнуть</h2><p class="rest-sub">Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых.</p>${savedHtml}<div class="rest-ex-card" id="restExCard">${renderRestExerciseHtml(curEx)}</div><div class="rest-cd" id="restCountdown">⏳ До новой игры: ${cdInit}</div><div class="row"><button type="button" class="big-btn" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff">🔒 Взрослый: ещё +${addMin} мин</button></div></div></div></div>`);
+  const el = h(`<div class="screen${isOverlay ? ' rest-ov' : ''}" id="restScreen"><div class="scroll rest-scroll"><div class="modal rest-modal"><button type="button" class="icon-btn sm-bar rest-music-btn" data-music-btn="1" aria-label="Фоновая музыка" title="Фоновая музыка"></button>${chEl('kolobok')}<h2>Пора отдохнуть</h2><p class="rest-sub">Ты отлично позанимался (${mins} ${ruPlural(mins, 'минуту', 'минуты', 'минут')})! Глазкам нужен отдых.</p>${savedHtml}<div class="rest-ex-card" id="restExCard">${renderRestExerciseHtml(curEx)}</div><div class="rest-cd" id="restCountdown">${renderPic('⏳')} До новой игры: ${cdInit}</div><div class="row"><button type="button" class="big-btn" id="un" style="--c:#5C6B8A;--cd:#3E4A63;--fg:#fff">${renderPic('🔒')} Взрослый: ещё +${addMin} мин</button></div></div></div></div>`);
   const restMusicB = el.querySelector('.rest-music-btn');
   if (restMusicB) bindMusicBtn(restMusicB);
   const bindExBtns = () => {
@@ -415,7 +415,7 @@ function tickSessionTimer() {
   if (isRestActive()) {
     lastTickAt = now;
     const cd = $('#restCountdown');
-    if (cd) cd.textContent = `⏳ До новой игры: ${fmtSess(Math.ceil(restRemainingMs(now) / 1000))}`;
+    if (cd) cd.innerHTML = `${renderPic('⏳')} До новой игры: ${fmtSess(Math.ceil(restRemainingMs(now) / 1000))}`;
     return;
   }
   const dt = Math.min(5, Math.max(0, (now - lastTickAt) / 1000));
@@ -610,9 +610,15 @@ const heroInline = id => {
 };
 const renderPic = raw => {
   if (raw == null) return '';
-  const out = String(raw)
-    .replace(/\{(kolobok|bear|fox|bunny|owl|hedgehog)\}/g, (_, id) => heroInline(id))
-    .replace(/🐻(?!\u200D)|🦊|🐰|🐇|🦉|🦔/g, m => heroInline(HERO_EMOJI_MAP[m]));
+  const parts = String(raw).split(/(<[^>]+>)/g);
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (!part || part[0] === '<') continue;
+    parts[i] = part
+      .replace(/\{(kolobok|bear|fox|bunny|owl|hedgehog)\}/g, (_, id) => heroInline(id))
+      .replace(/🐻(?!\u200D)|🦊|🐰|🐇|🦉|🦔/g, m => heroInline(HERO_EMOJI_MAP[m]));
+  }
+  const out = parts.join('');
   return (window.KBArt && typeof KBArt.replaceInString === 'function') ? KBArt.replaceInString(out) : out;
 };
 const pic = (idOrEmoji, opts) => (window.KBArt && typeof KBArt.pic === 'function') ? KBArt.pic(idOrEmoji, opts) : renderPic(idOrEmoji);
@@ -908,33 +914,33 @@ function home() {
   const dockItems = [];
   if (window.KBDrawing) {
     const dc = KBDrawing.countDrawings(p, store);
-    dockItems.push(`<button type="button" class="mod-btn mod-draw" data-mod="draw"><span>🎨</span><div><b>Мастерская</b><small>${dc > 0 ? `${dc} ${ruPlural(dc, 'рисунок', 'рисунка', 'рисунков')}` : 'Рисуй сам'}</small></div></button>`);
-    dockItems.push(`<button type="button" class="mod-btn mod-color" data-mod="color"><span>🖍️</span><div><b>Раскраски</b><small>${KBDrawing.COLORING_PAGES.length} ${ruPlural(KBDrawing.COLORING_PAGES.length, 'картинка', 'картинки', 'картинок')}</small></div></button>`);
+    dockItems.push(`<button type="button" class="mod-btn mod-draw" data-mod="draw"><span>${renderPic('🎨')}</span><div><b>Мастерская</b><small>${dc > 0 ? `${dc} ${ruPlural(dc, 'рисунок', 'рисунка', 'рисунков')}` : 'Рисуй сам'}</small></div></button>`);
+    dockItems.push(`<button type="button" class="mod-btn mod-color" data-mod="color"><span>${renderPic('🖍️')}</span><div><b>Раскраски</b><small>${KBDrawing.COLORING_PAGES.length} ${ruPlural(KBDrawing.COLORING_PAGES.length, 'картинка', 'картинки', 'картинок')}</small></div></button>`);
   }
   if (window.KBModules) {
     if (settings.featRocket) {
       const f = Math.max(0, (p.rocket && p.rocket.fuel) || 0);
-      dockItems.push(`<button type="button" class="mod-btn mod-rocket" data-mod="rocket"><span>🚀</span><div><b>Космодром</b><small>⚡ ${f} топлива</small></div></button>`);
+      dockItems.push(`<button type="button" class="mod-btn mod-rocket" data-mod="rocket"><span>${renderPic('🚀')}</span><div><b>Космодром</b><small>${renderPic('⚡')} ${f} топлива</small></div></button>`);
     }
     if (settings.featDaily) {
       const dp = KBModules.getDailyPlan(p);
       const locked = pwOn && !KBPaywall.canAccessModule('daily');
-      dockItems.push(`<button type="button" class="mod-btn mod-daily${locked ? ' pw-locked' : ''}" data-mod="daily">${locked ? '<i class="plus-dot">👑</i>' : ''}<span>🗺️</span><div><b>Миссия дня</b><small>${locked ? 'В «Плюс»' : (dp.completedToday ? '✅ готово' : `${dp.doneSteps.length}/3 шагов`)}</small></div></button>`);
+      dockItems.push(`<button type="button" class="mod-btn mod-daily${locked ? ' pw-locked' : ''}" data-mod="daily">${locked ? `<i class="plus-dot">${renderPic('👑')}</i>` : ''}<span>${renderPic('🗺️')}</span><div><b>Миссия дня</b><small>${locked ? 'В «Плюс»' : (dp.completedToday ? `${renderPic('✅')} готово` : `${dp.doneSteps.length}/3 шагов`)}</small></div></button>`);
     }
     if (settings.featOutfits) {
       const locked = pwOn && !KBPaywall.canAccessModule('wardrobe');
       const wSum = (typeof KBModules.getWardrobeUnlockSummary === 'function') ? KBModules.getWardrobeUnlockSummary(p) : null;
-      dockItems.push(`<button type="button" class="mod-btn mod-wardrobe${locked ? ' pw-locked' : ''}" data-mod="wardrobe">${locked ? '<i class="plus-dot">👑</i>' : ''}<span>🎩</span><div><b>Гардероб</b><small>${locked ? 'В «Плюс»' : (wSum ? `${wSum.unlocked}/${wSum.total}` : 'Наряды')}</small></div></button>`);
+      dockItems.push(`<button type="button" class="mod-btn mod-wardrobe${locked ? ' pw-locked' : ''}" data-mod="wardrobe">${locked ? `<i class="plus-dot">${renderPic('👑')}</i>` : ''}<span>${renderPic('🎩')}</span><div><b>Гардероб</b><small>${locked ? 'В «Плюс»' : (wSum ? `${wSum.unlocked}/${wSum.total}` : 'Наряды')}</small></div></button>`);
     }
   }
   const dockCls = dockItems.length === 1 ? ' single' : (dockItems.length > 1 && dockItems.length % 2 === 1 ? ' odd' : '');
   const dockHtml = dockItems.length ? `<div class="mod-dock${dockCls}">${dockItems.join('')}</div>` : '';
   const quotaHtml = pwOn
-    ? `<div class="quota-strip"><span>Бесплатно сегодня: <b>${KBPaywall.remainingLessons()} из ${KBPaywall.DAILY_FREE_LIMIT}</b> занятий</span><button type="button" id="homePlusBtn">👑 Плюс</button></div>`
+    ? `<div class="quota-strip"><span>Бесплатно сегодня: <b>${KBPaywall.remainingLessons()} из ${KBPaywall.DAILY_FREE_LIMIT}</b> занятий</span><button type="button" id="homePlusBtn">${renderPic('👑')} Плюс</button></div>`
     : '';
   const savedSess = loadActiveSession(p);
   const resumeHtml = savedSess
-    ? `<div class="resume-banner" id="resumeBanner"><div class="resume-info"><b>Продолжим с того же места?</b><small>${esc(savedSess.title || (savedSess.kind === 'studio' ? 'Мастерская' : 'Незаконченное занятие'))}</small></div><button type="button" class="resume-go" id="resumeSessBtn">▶️ Продолжить</button><button type="button" class="resume-x" id="dismissSessBtn" aria-label="Скрыть">✕</button></div>`
+    ? `<div class="resume-banner" id="resumeBanner"><div class="resume-info"><b>Продолжим с того же места?</b><small>${esc(savedSess.title || (savedSess.kind === 'studio' ? 'Мастерская' : 'Незаконченное занятие'))}</small></div><button type="button" class="resume-go" id="resumeSessBtn">${renderPic('▶️')} Продолжить</button><button type="button" class="resume-x" id="dismissSessBtn" aria-label="Скрыть">✕</button></div>`
     : '';
   const el = h(`<div class="screen"><div class="top">
     <button class="prof-chip" id="profBtn" aria-label="Сменить игрока">${chEl(p.avatar, 'prof-av', p.outfit)}<span><b>${esc(p.name)}</b><small>${CH[p.avatar].name}</small></span></button>
@@ -951,7 +957,7 @@ function home() {
     ${quotaHtml}
     <div class="sections">${activeSections().map(s => {
       const secLocked = pwOn && !KBPaywall.canAccessSection(s.id);
-      return `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}">${secLocked ? '<span class="plus-tag">👑 Плюс</span>' : ''}<h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'autogen', p)} из ${TRAIL_LEN}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'autogen', p) / TRAIL_LEN * 100)}%"></i></div>${chEl(s.guide)}</button>`;
+      return `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}">${secLocked ? `<span class="plus-tag">${renderPic('👑')} Плюс</span>` : ''}<h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'autogen', p)} из ${TRAIL_LEN}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'autogen', p) / TRAIL_LEN * 100)}%"></i></div>${chEl(s.guide)}</button>`;
     }).join('')}</div>
     <button type="button" class="parents-link" id="par">${IC.parent}<div><b>Для взрослых</b><small>${pwOn ? 'Защита от детей: профили, прогноз возраста, подписка и настройки' : 'Защита от детей: профили, прогноз возраста и настройки'}</small></div></button>
     ${verFoot()}
@@ -1037,7 +1043,7 @@ function profilePickerScreen(editMode = false) {
     ${profiles.length ? `<button type="button" class="skip-btn ${editMode ? 'on' : ''}" id="manageProf">${editMode ? 'Готово' : '✎ Изменить'}</button>` : ''}
   </div>
   <div class="scroll">
-    <div class="prof-grid">${cards}<button class="prof-card prof-add" id="addProf"><span class="plus">＋</span><b>Новый игрок</b><small>${window.KBPaywall && !KBPaywall.canAddProfile(profiles.length) ? '👑 В «Плюс»' : 'Ввести имя'}</small></button></div>
+    <div class="prof-grid">${cards}<button class="prof-card prof-add" id="addProf"><span class="plus">＋</span><b>Новый игрок</b><small>${window.KBPaywall && !KBPaywall.canAddProfile(profiles.length) ? `${renderPic('👑')} В «Плюс»` : 'Ввести имя'}</small></button></div>
     ${verFoot()}
   </div></div>`);
   app.appendChild(el);
@@ -1114,8 +1120,8 @@ function profileEditorScreen(opts = {}) {
     <div class="av-grid">${avKeys.map(k => `<button type="button" class="av-btn ${k === avatar ? 'on' : ''}" data-av="${k}" aria-label="${CH[k].name}">${chEl(k)}<small>${CH[k].name}</small></button>`).join('')}</div>
 
     <div class="ed-submit">
-      <button type="button" class="big-btn" id="saveProf" style="--c:var(--ok);--cd:var(--ok-d);--fg:#fff">${editing ? 'Сохранить' : 'Поехали играть! 🚀'}</button>
-      ${editing ? '<button type="button" class="big-btn danger-ghost" id="delProf">🗑 Удалить профиль</button>' : ''}
+      <button type="button" class="big-btn" id="saveProf" style="--c:var(--ok);--cd:var(--ok-d);--fg:#fff">${editing ? 'Сохранить' : `Поехали играть! ${renderPic('🚀')}`}</button>
+      ${editing ? `<button type="button" class="big-btn danger-ghost" id="delProf">${renderPic('🗑')} Удалить профиль</button>` : ''}
     </div>
     ${verFoot()}
   </div></div>`);
@@ -1260,7 +1266,7 @@ function sectionScreen(sid) {
     const state = i === next ? 'next' : st > 0 ? 'done' : 'todo';
     const side = i % 2 === 0 ? 'left' : 'right';
     const shift = (i % 4 === 1 || i % 4 === 2) ? 'shift' : '';
-    const deco = i % 2 === 1 ? `<span class="t-deco" aria-hidden="true">${decos[Math.floor(i / 2) % decos.length]}</span>` : '';
+    const deco = i % 2 === 1 ? `<span class="t-deco" aria-hidden="true">${renderPic(decos[Math.floor(i / 2) % decos.length])}</span>` : '';
     const lLvl = l._level || KBEngine.levelOf(l._diff || skillVal);
     return `<div class="t-row ${side} ${shift} ${state}">
       ${deco}
@@ -1283,18 +1289,18 @@ function sectionScreen(sid) {
   }).join('');
 
   const readToolsHtml = (sid === 'read' && window.KBReading)
-    ? `<button type="button" class="read-chip" id="openLMap">🔤 Карта букв (${KBReading.masteredCount(p)}/33)</button><button type="button" class="read-chip" id="openShelf">📖 Книги (${KBReading.booksDoneCount(p)}/${KBReading.BOOKS.length})</button>`
+    ? `<button type="button" class="read-chip" id="openLMap">${renderPic('🔤')} Карта букв (${KBReading.masteredCount(p)}/33)</button><button type="button" class="read-chip" id="openShelf">${renderPic('📖')} Книги (${KBReading.booksDoneCount(p)}/${KBReading.BOOKS.length})</button>`
     : '';
   const modeSubHtml = `<div class="mode-sub">
       <span class="lvl-pill">Твой уровень: <b>${curLvl} из 6</b></span>
-      <div class="read-tools">${readToolsHtml}<button type="button" class="action-chip" id="regenBtn">🎲 Новые задания</button></div>
+      <div class="read-tools">${readToolsHtml}<button type="button" class="action-chip" id="regenBtn">${renderPic('🎲')} Новые задания</button></div>
     </div>`;
 
   const rocketHint = (settings.featRocket && window.KBModules && typeof KBModules.getSectionRocketHint === 'function')
     ? KBModules.getSectionRocketHint(p, sid)
     : null;
   const rocketFinishBadge = rocketHint
-    ? `<div class="t-finish-rocket">${
+    ? `<div class="t-finish-rocket">${renderPic(
         allDone
           ? `🚀 ${rocketHint.cat.name}: финишей ${rocketHint.finishes} · Проверь Мастерскую и Гардероб!`
           : rocketHint.nextItem && rocketHint.nextOutfit
@@ -1304,13 +1310,13 @@ function sectionScreen(sid) {
               : rocketHint.nextOutfit
                 ? `🎩 Награда за финиш: ${rocketHint.nextOutfit.emoji} «${rocketHint.nextOutfit.name}»`
                 : `🚀 Все дизайны (${rocketHint.cat.name}) открыты!`
-      }</div>`
+      )}</div>`
     : '';
   const finishHtml = `<div class="t-finish ${allDone ? 'done' : ''}">
-    <div class="t-finish-stone">${allDone ? '🏆' : '🏁'}</div>
+    <div class="t-finish-stone">${renderPic(allDone ? '🏆' : '🏁')}</div>
     <div class="t-finish-txt">${allDone ? 'Маршрут пройден! Молодец!' : 'Финиш маршрута'}</div>
     ${rocketFinishBadge}
-    ${allDone ? '<button type="button" class="big-btn" id="newRouteBtn" style="margin-top:6px">Новые задания! 🎲</button>' : ''}
+    ${allDone ? `<button type="button" class="big-btn" id="newRouteBtn" style="margin-top:6px">Новые задания! ${renderPic('🎲')}</button>` : ''}
   </div>`;
 
   const el = h(`<div class="screen" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">
@@ -1515,7 +1521,7 @@ function lesson(sid, idx, opts = {}) {
     resumeStep: curStep,
     onAutoSave(fn) { runnerSaveFn = (typeof fn === 'function') ? fn : null; },
     say(t, o = {}) {
-      sayEl.textContent = t;
+      sayEl.innerHTML = renderPic(esc(t));
       lastSay = o.speak || t;
       return o.silent ? Promise.resolve() : speak(lastSay, o.rate ?? RATE.talk);
     },
@@ -1635,7 +1641,7 @@ function result(el, s, sid, idx, st, meta = {}) {
   const listLen = meta.listLen || (LESSONS[sid] || []).length;
   const praise = ['Молодец!', 'Здорово!', 'Ты умница!', 'Великолепно!', 'Супер!'][rnd(5)];
   const last = (mode === 'endless' || mode === 'daily') ? false : idx >= listLen - 1;
-  const lvlNote = meta.leveledUp ? '<div class="lvl-up">🚀 Уровень вырос!</div>' : '';
+  const lvlNote = meta.leveledUp ? `<div class="lvl-up">${renderPic('🚀')} Уровень вырос!</div>` : '';
   const stMsg = st === 3
     ? 'Три звезды! Идеально, без ошибок!'
     : st === 2
@@ -1643,25 +1649,25 @@ function result(el, s, sid, idx, st, meta = {}) {
       : 'Звезда за старание! Попробуй ещё раз — получится ещё лучше!';
   const dRew = (mode === 'daily' && meta.dailyReward) ? meta.dailyReward : null;
   const fuelAwarded = dRew ? dRew.awardedFuel : st;
-  const fuelMsg = (settings.featRocket && fuelAwarded > 0) ? `<div class="fuel-bonus">⚡ +${fuelAwarded} ${ruPlural(fuelAwarded, 'звезда', 'звезды', 'звёзд')} топлива в ракету!</div>` : '';
+  const fuelMsg = (settings.featRocket && fuelAwarded > 0) ? `<div class="fuel-bonus">${renderPic('⚡')} +${fuelAwarded} ${ruPlural(fuelAwarded, 'звезда', 'звезды', 'звёзд')} топлива в ракету!</div>` : '';
   const dailyBonusMsg = dRew
     ? (dRew.awardedStars > 0
-        ? `<div class="daily-x15-pill">⭐ Миссия дня ×1.5: <b>+${dRew.awardedStars} ${ruPlural(dRew.awardedStars, 'звезда', 'звезды', 'звёзд')}</b>${dRew.dailyCompletedNow ? ' + бонус 3 ★ и 5 ⚡!' : '!'}</div>`
-        : `<div class="daily-x15-pill">⭐ Миссия дня ×1.5: лучший результат за шаг — <b>${dRew.bestStepStars} ★</b></div>`)
+        ? `<div class="daily-x15-pill">${renderPic('⭐')} Миссия дня ×1.5: <b>+${dRew.awardedStars} ${ruPlural(dRew.awardedStars, 'звезда', 'звезды', 'звёзд')}</b>${dRew.dailyCompletedNow ? ` + бонус 3 ★ и 5 ${renderPic('⚡')}!` : '!'}</div>`
+        : `<div class="daily-x15-pill">${renderPic('⭐')} Миссия дня ×1.5: лучший результат за шаг — <b>${dRew.bestStepStars} ★</b></div>`)
     : '';
   const rReward = meta.rocketFinishReward;
   const rocketUnlockMsg = rReward
     ? (rReward.item
-        ? `<div class="rocket-unlock-pill">🚀 Финиш! Открыто для ракеты: <b>${rReward.catName} — «${rReward.item.name}»</b></div>`
-        : `<div class="rocket-unlock-pill">🏆 Маршрут пройден (${rReward.finishes})! Все дизайны «${rReward.catName}» уже открыты!</div>`)
+        ? `<div class="rocket-unlock-pill">${renderPic('🚀')} Финиш! Открыто для ракеты: <b>${rReward.catName} — «${rReward.item.name}»</b></div>`
+        : `<div class="rocket-unlock-pill">${renderPic('🏆')} Маршрут пройден (${rReward.finishes})! Все дизайны «${rReward.catName}» уже открыты!</div>`)
     : '';
   const outfitUnlockMsg = (rReward && rReward.outfit)
-    ? `<div class="outfit-unlock-pill">🎩 Новый наряд в Гардеробе: <b>${rReward.outfit.emoji} ${rReward.outfit.name}</b></div>`
+    ? `<div class="outfit-unlock-pill">${renderPic('🎩')} Новый наряд в Гардеробе: <b>${renderPic(rReward.outfit.emoji)} ${rReward.outfit.name}</b></div>`
     : '';
   const nextBtn = mode === 'daily'
-    ? `<button class="big-btn" id="nx">К миссии дня 🗺️</button>`
+    ? `<button class="big-btn" id="nx">К миссии дня ${renderPic('🗺️')}</button>`
     : mode === 'endless'
-      ? `<button class="big-btn" id="nx">Ещё уровень! ⚡</button>`
+      ? `<button class="big-btn" id="nx">Ещё уровень! ${renderPic('⚡')}</button>`
       : last ? `<button class="big-btn" id="sec">Все занятия</button>` : `<button class="big-btn" id="nx">Дальше</button>`;
   const ov = h(`<div class="overlay"><div class="modal" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">${chEl(s.guide)}<h2>${praise}</h2>${lvlNote}<div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}" style="animation-delay:${.2 + i * .25}s">★</span>`).join('')}</div>${fuelMsg}${dailyBonusMsg}${rocketUnlockMsg}${outfitUnlockMsg}<p>${stMsg}</p><div class="row"><button class="big-btn ghost" id="again">${IC.redo.replace('<svg', '<svg width="20" height="20" style="vertical-align:-3px"')} ${mode === 'endless' || mode === 'daily' ? 'Домой' : 'Ещё раз'}</button>${nextBtn}</div></div></div>`);
   const conf = h('<div class="confetti"></div>');
@@ -2152,7 +2158,7 @@ function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
     if (typeof onStep === 'function') onStep();
     const t = tasks[k]; cur = t; busy = false; api.dots(tasks.length, k);
     const opts = shuffle(t.options);
-    wrap.innerHTML = `${t.top || ''}<div class="display ${t.small ? 'small' : ''}">${t.display || ''}</div><div class="options">${opts.map((o, i) => `<button class="opt ${o.txt ? 'txt' : ''} ${o.cls || ''}" data-i="${i}" data-ok="${o.correct ? 1 : 0}">${o.html}</button>`).join('')}</div>`;
+    wrap.innerHTML = `${t.top || ''}<div class="display ${t.small ? 'small' : ''}">${renderPic(t.display || '')}</div><div class="options">${opts.map((o, i) => `<button class="opt ${o.txt ? 'txt' : ''} ${o.cls || ''}" data-i="${i}" data-ok="${o.correct ? 1 : 0}">${renderPic(o.html)}</button>`).join('')}</div>`;
     api.say(t.prompt, { speak: t.speak || t.prompt });
     wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
       if (busy) return; const o = opts[+b.dataset.i];
@@ -2322,10 +2328,10 @@ RUN.exercise = (stage, L, api) => {
     timerDone = false;
     const ex = EXER[L.ex[k]]; let left = ex.d, f = 0; api.dots(L.ex.length, k);
     const C = 2 * Math.PI * 46;
-    wrap.innerHTML = `<div class="ex-anim">${ex.f[0]}</div><h2 style="margin:0;font-size:26px">${ex.n}</h2><ol class="ex-steps">${ex.steps.map(s => `<li>${s}</li>`).join('')}</ol><div style="display:flex;gap:16px;align-items:center"><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" stroke="#E2EAF8" stroke-width="8" fill="none"/><circle id="arc" cx="50" cy="50" r="46" stroke="${api.color}" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><b id="sec">${left}</b></div><button class="big-btn" id="nx">${k < L.ex.length - 1 ? 'Дальше' : 'Готово!'}</button></div>`;
+    wrap.innerHTML = `<div class="ex-anim">${renderPic(ex.f[0])}</div><h2 style="margin:0;font-size:26px">${ex.n}</h2><ol class="ex-steps">${ex.steps.map(s => `<li>${s}</li>`).join('')}</ol><div style="display:flex;gap:16px;align-items:center"><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" stroke="#E2EAF8" stroke-width="8" fill="none"/><circle id="arc" cx="50" cy="50" r="46" stroke="${api.color}" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><b id="sec">${left}</b></div><button class="big-btn" id="nx">${k < L.ex.length - 1 ? 'Дальше' : 'Готово!'}</button></div>`;
     api.say(ex.n + '. ' + ex.steps[0], { speak: ex.n + '. ' + ex.steps.join(' ') });
     const animEl = wrap.querySelector('.ex-anim'), arc = wrap.querySelector('#arc'), sec = wrap.querySelector('#sec');
-    anim = setInterval(() => { f = (f + 1) % ex.f.length; animEl.textContent = ex.f[f]; animEl.style.animation = 'none'; void animEl.offsetWidth; animEl.style.animation = 'pop .4s'; }, 1100);
+    anim = setInterval(() => { f = (f + 1) % ex.f.length; animEl.innerHTML = renderPic(ex.f[f]); animEl.style.animation = 'none'; void animEl.offsetWidth; animEl.style.animation = 'pop .4s'; }, 1100);
     timer = setInterval(() => { left--; sec.textContent = Math.max(0, left); arc.setAttribute('stroke-dashoffset', C * (1 - left / ex.d)); if (left <= 0) { clearInterval(timer); timerDone = true; sfx.ok(); sec.textContent = '✓'; api.say('Время вышло! Нажми «' + (k < L.ex.length - 1 ? 'Дальше' : 'Готово') + '».'); } }, 1000);
     wrap.querySelector('#nx').onclick = () => { sfx.tap(); if (!timerDone) skippedEarly++; k++; if (k < L.ex.length) show(); else { clearInterval(timer); clearInterval(anim); api.dots(L.ex.length, L.ex.length); api.good('Зарядка сделана! Ты силач!'); api.done(0, skippedEarly); } };
   }
@@ -2384,7 +2390,7 @@ RUN.memory = (stage, L, api) => {
 /* ---- NEURO: simon ---- */
 RUN.simon = (stage, L, api) => {
   const pads = [['#FF4D5E', '🍓'], ['#27AEFF', '🫐'], ['#22C55E', '🍏'], ['#FFC107', '🍋']];
-  const box = h(`<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="score" id="sc"></div><div class="simon">${pads.map((p, i) => `<button class="pad" data-i="${i}" style="background:${p[0]}">${p[1]}</button>`).join('')}</div></div>`);
+  const box = h(`<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="score" id="sc"></div><div class="simon">${pads.map((p, i) => `<button class="pad" data-i="${i}" style="background:${p[0]}">${renderPic(p[1])}</button>`).join('')}</div></div>`);
   stage.appendChild(box);
   const els = box.querySelectorAll('.pad'), sc = box.querySelector('#sc');
   let seq = [], input = [], len = 2, accept = false, alive = true;
@@ -2438,14 +2444,14 @@ RUN.whack = (stage, L, api) => {
     holes.forEach(x => { x.innerHTML = ''; x.dataset.k = ''; });
     const n = 1 + (caught > 4 ? 1 : 0); const idx = shuffle([...Array(9).keys()]).slice(0, n);
     let hasTarget = false;
-    idx.forEach((i, j) => { const tg = j === 0 ? Math.random() < .62 : !hasTarget; if (tg) hasTarget = true; const e = tg ? L.target : L.other[rnd(L.other.length)]; holes[i].innerHTML = `<span>${e}</span>`; holes[i].dataset.k = tg ? 't' : 'o'; });
+    idx.forEach((i, j) => { const tg = j === 0 ? Math.random() < .62 : !hasTarget; if (tg) hasTarget = true; const e = tg ? L.target : L.other[rnd(L.other.length)]; holes[i].innerHTML = `<span>${renderPic(e)}</span>`; holes[i].dataset.k = tg ? 't' : 'o'; });
     t = setTimeout(spawn, speed);
   }
   holes.forEach(b => b.onpointerdown = () => {
     if (!b.dataset.k) return;
-    if (b.dataset.k === 't') { caught++; sfx.ok(); b.dataset.k = ''; b.innerHTML = '<span>✨</span>'; sc.textContent = `Поймано: ${caught} из ${L.goal}`; api.dots(L.goal, caught); speed = Math.max(900, speed - 40);
+    if (b.dataset.k === 't') { caught++; sfx.ok(); b.dataset.k = ''; b.innerHTML = `<span>${renderPic('✨')}</span>`; sc.textContent = `Поймано: ${caught} из ${L.goal}`; api.dots(L.goal, caught); speed = Math.max(900, speed - 40);
       if (caught >= L.goal) { alive = false; clearTimeout(t); const winTxt = L.target === '🍓' ? 'Все ягодки собраны!' : `Все ${L.label || 'картинки'} собраны!`; api.good(winTxt, L.target === '🍓' ? {} : { speak: 'Супер!' }); api.done(0); } }
-    else { b.dataset.k = ''; b.innerHTML = '<span>😮</span>'; if (L.target === '🍓') api.bad('Ой! Это не ягодка. Будь внимателен!'); else api.bad(`Ой! Это не ${L.target}. Будь внимателен!`, { speak: L.hint || 'Почти! Попробуй ещё.' }); }
+    else { b.dataset.k = ''; b.innerHTML = `<span>${renderPic('😮')}</span>`; if (L.target === '🍓') api.bad('Ой! Это не ягодка. Будь внимателен!'); else api.bad(`Ой! Это не ${L.target}. Будь внимателен!`, { speak: L.hint || 'Почти! Попробуй ещё.' }); }
   });
   t = setTimeout(spawn, 1500);
   api.onHint(() => api.say('Жми только на ' + L.target + '. Если видишь ' + L.other.join(' или ') + ' — стоп, руки за спину!', { speak: L.target === '🍓' ? 'Жми только на ягодку. Пчёлку и грибок не трогай.' : (L.hint || 'Нажимай только на нужные картинки!'), rate: RATE.hint }));
@@ -2459,7 +2465,7 @@ RUN.bihand = (stage, L, api) => {
   api.dots(L.rounds, 0);
   function place() {
     hits = [false, false]; firstAt = 0; tgs = []; const [e, bg] = pairs[round % pairs.length]; const y = 25 + rnd(50);
-    [0, 1].forEach(s => { sides[s].innerHTML = ''; const x = round < 4 ? 50 : 30 + rnd(40); const tg = h(`<button class="tgt" style="left:${x}%;top:${round < 4 ? y : 20 + rnd(60)}%;background:${bg}">${e}<span class="key-hint">${s === 0 ? 'A / ←' : 'L / →'}</span></button>`);
+    [0, 1].forEach(s => { sides[s].innerHTML = ''; const x = round < 4 ? 50 : 30 + rnd(40); const tg = h(`<button class="tgt" style="left:${x}%;top:${round < 4 ? y : 20 + rnd(60)}%;background:${bg}">${renderPic(e)}<span class="key-hint">${s === 0 ? 'A / ←' : 'L / →'}</span></button>`);
       tg.onpointerdown = ev => { ev.preventDefault(); hit(s, tg); }; sides[s].appendChild(tg); tgs[s] = tg; });
   }
   async function hit(s, tg) {
@@ -2628,7 +2634,7 @@ RUN.maze = (stage, L, api) => {
   const D = [[0, -1, 'n', 's'], [1, 0, 'e', 'w'], [0, 1, 's', 'n'], [-1, 0, 'w', 'e']];
   while (st.length) { const [x, y] = st[st.length - 1]; const nb = shuffle(D).filter(([dx, dy]) => { const a = x + dx, b = y + dy; return a >= 0 && b >= 0 && a < n && b < n && !seen.has(a + ',' + b); });
     if (!nb.length) { st.pop(); continue; } const [dx, dy, w1, w2] = nb[0]; walls[y][x][w1] = 0; walls[y + dy][x + dx][w2] = 0; seen.add((x + dx) + ',' + (y + dy)); st.push([x + dx, y + dy]); }
-  const wrap = h(`<div class="maze-wrap"><canvas></canvas><div class="arrows"><span></span><button data-d="0">⬆️</button><span></span><button data-d="3">⬅️</button><button data-d="2">⬇️</button><button data-d="1">➡️</button></div></div>`);
+  const wrap = h(`<div class="maze-wrap"><canvas></canvas><div class="arrows"><span></span><button data-d="0">${renderPic('⬆️')}</button><span></span><button data-d="3">${renderPic('⬅️')}</button><button data-d="2">${renderPic('⬇️')}</button><button data-d="1">${renderPic('➡️')}</button></div></div>`);
   stage.appendChild(wrap);
   const cv = wrap.querySelector('canvas'), ctx = cv.getContext('2d');
   // BFS shortest path from (0,0) to (n-1,n-1)
@@ -2742,8 +2748,9 @@ function mathChoices(ans, min, max) {
 RUN.numintro = (stage, L, api) => {
   const em = MATH_EMOJI[rnd(MATH_EMOJI.length)];
   return introCards(stage, api, L.nums, n => {
-    const items = Array.from({ length: n }, () => `<span>${em}</span>`).join('');
-    const box = n > 5 ? `<div class="ten-frame">${Array.from({ length: 10 }, (_, i) => `<div class="tf-cell ${i < n ? 'filled' : ''}">${i < n ? em : ''}</div>`).join('')}</div>` : `<div class="math-group">${items}</div>`;
+    const emH = renderPic(em);
+    const items = Array.from({ length: n }, () => `<span>${emH}</span>`).join('');
+    const box = n > 5 ? `<div class="ten-frame">${Array.from({ length: 10 }, (_, i) => `<div class="tf-cell ${i < n ? 'filled' : ''}">${i < n ? emH : ''}</div>`).join('')}</div>` : `<div class="math-group">${items}</div>`;
     return `<div class="letter-big">${n}</div>${box}`;
   }, n => ({ text: NUM_TALE[n] || `Это цифра ${n}`, speak: `${n}. ${NUM_TALE[n] || ''}` }), () => {
     const order = shuffle(L.nums);
@@ -2760,9 +2767,10 @@ RUN.count = (stage, L, api) => {
   for (let i = 0; i < L.rounds; i++) counts.push(pool[i % pool.length]);
   const tasks = counts.map((n, ri) => {
     const em = MATH_EMOJI[(ri + rnd(3)) % MATH_EMOJI.length];
+    const emH = renderPic(em);
     const items = L.max > 5
-      ? `<div class="ten-frame">${Array.from({ length: 10 }, (_, i) => `<div class="tf-cell ${i < n ? 'filled math-item' : ''}">${i < n ? em : ''}</div>`).join('')}</div>`
-      : `<div class="math-group">${Array.from({ length: n }, () => `<span class="math-item">${em}</span>`).join('')}</div>`;
+      ? `<div class="ten-frame">${Array.from({ length: 10 }, (_, i) => `<div class="tf-cell ${i < n ? 'filled math-item' : ''}">${i < n ? emH : ''}</div>`).join('')}</div>`
+      : `<div class="math-group">${Array.from({ length: n }, () => `<span class="math-item">${emH}</span>`).join('')}</div>`;
     const opts = mathChoices(n, 1, L.max);
     return {
       prompt: 'Сколько здесь картинок? Посчитай!',
@@ -2806,13 +2814,14 @@ RUN.compare = (stage, L, api) => {
   const isNum = !!L.numeric;
   const tasks = kinds.map((sign, ri) => {
     const em = MATH_EMOJI[ri % MATH_EMOJI.length];
+    const emH = renderPic(em);
     let a, b;
     if (sign === '=') { a = lo + rnd(hi - lo + 1); b = a; }
     else if (sign === '>') { a = (lo + 1) + rnd(Math.max(1, hi - lo)); b = lo + rnd(Math.max(1, a - lo)); }
     else { b = (lo + 1) + rnd(Math.max(1, hi - lo)); a = lo + rnd(Math.max(1, b - lo)); }
     const boxHtml = n => isNum
       ? `<div class="math-num-box">${n}</div>`
-      : `<div class="cmp-box">${Array.from({ length: n }, () => `<span>${em}</span>`).join('')}</div>`;
+      : `<div class="cmp-box">${Array.from({ length: n }, () => `<span>${emH}</span>`).join('')}</div>`;
     return {
       prompt: 'Поставь знак: больше, меньше или равно?',
       speak: isNum ? 'Сравни два числа: слева больше, меньше или равно?' : 'Сравни две кучки: слева больше, меньше или поровну?',
@@ -2853,6 +2862,7 @@ RUN.neighbors = (stage, L, api) => {
 RUN.mathops = (stage, L, api) => {
   const tasks = Array.from({ length: L.rounds }, (_, ri) => {
     const em = MATH_EMOJI[ri % MATH_EMOJI.length];
+    const emH = renderPic(em);
     const op = L.op === 'mix' ? (ri % 2 === 0 ? '+' : '-') : L.op;
     if (op === '+') {
       const loS = Math.max(2, L.minSum || 2);
@@ -2860,7 +2870,7 @@ RUN.mathops = (stage, L, api) => {
       const sum = loS + rnd(hiS - loS + 1);
       const a = sum > 10 ? 2 + rnd(sum - 3) : 1 + rnd(sum - 1);
       const b = sum - a;
-      const g = n => `<div class="math-group">${Array.from({ length: n }, () => `<span>${em}</span>`).join('')}</div>`;
+      const g = n => `<div class="math-group">${Array.from({ length: n }, () => `<span>${emH}</span>`).join('')}</div>`;
       const visual = sum > 10
         ? `<div class="math-ops-row"><div class="math-num-box">${a}</div><span class="math-plus">+</span><div class="math-num-box">${b}</div><span class="math-plus">=</span><div class="math-num-box q">?</div></div>`
         : `<div style="display:flex;flex-direction:column;align-items:center;gap:12px"><div class="math-ops-row">${g(a)}<span class="math-plus">+</span>${g(b)}</div><div class="math-eq">${a} + ${b} = <span class="q">?</span></div></div>`;
@@ -2882,7 +2892,7 @@ RUN.mathops = (stage, L, api) => {
     const ans = a - b;
     const visual = a > 10
       ? `<div class="math-ops-row"><div class="math-num-box">${a}</div><span class="math-plus">−</span><div class="math-num-box">${b}</div><span class="math-plus">=</span><div class="math-num-box q">?</div></div>`
-      : `<div style="display:flex;flex-direction:column;align-items:center;gap:12px"><div class="math-group">${Array.from({ length: a }, (_, i) => `<span class="math-item ${i >= ans ? 'crossed' : ''}">${em}</span>`).join('')}</div><div class="math-eq">${a} − ${b} = <span class="q">?</span></div></div>`;
+      : `<div style="display:flex;flex-direction:column;align-items:center;gap:12px"><div class="math-group">${Array.from({ length: a }, (_, i) => `<span class="math-item ${i >= ans ? 'crossed' : ''}">${emH}</span>`).join('')}</div><div class="math-eq">${a} − ${b} = <span class="q">?</span></div></div>`;
     const opts = mathChoices(ans, 0, hiN);
     return {
       prompt: `Сколько останется: ${a} − ${b}?`,
@@ -2911,7 +2921,7 @@ RUN.compose = (stage, L, api) => {
     if (noFrame) {
       wrap.innerHTML = `<div class="math-ops-row"><div class="math-num-box">${have}</div><span class="math-plus">+</span><div class="math-num-box q" id="cq">?</div><span class="math-plus">=</span><div class="math-num-box">${target}</div></div><div class="options">${opts.map(v => `<button class="opt txt" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('')}</div>`;
     } else {
-      wrap.innerHTML = `<div class="ten-frame" style="grid-template-columns:repeat(${Math.min(5, target)},minmax(42px,54px))">${Array.from({ length: target }, (_, i) => `<div class="tf-cell ${i < have ? 'filled' : ''}">${i < have ? em : ''}</div>`).join('')}</div><div class="math-eq">${have} + <span class="q" id="cq">?</span> = ${target}</div><div class="options">${opts.map(v => `<button class="opt txt" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('')}</div>`;
+      wrap.innerHTML = `<div class="ten-frame" style="grid-template-columns:repeat(${Math.min(5, target)},minmax(42px,54px))">${Array.from({ length: target }, (_, i) => `<div class="tf-cell ${i < have ? 'filled' : ''}">${i < have ? renderPic(em) : ''}</div>`).join('')}</div><div class="math-eq">${have} + <span class="q" id="cq">?</span> = ${target}</div><div class="options">${opts.map(v => `<button class="opt txt" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('')}</div>`;
     }
     api.say(`Сколько не хватает до ${target}?`, { speak: `У нас есть ${have}. Сколько не хватает, чтобы стало ${target}?` });
     wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
@@ -2921,7 +2931,7 @@ RUN.compose = (stage, L, api) => {
         busy = true;
         b.classList.add('right');
         const q = $('#cq', wrap); if (q) { q.textContent = need; q.style.borderStyle = 'solid'; }
-        if (!noFrame) wrap.querySelectorAll('.tf-cell:not(.filled)').forEach(cell => { cell.classList.add('added'); cell.textContent = em; });
+        if (!noFrame) wrap.querySelectorAll('.tf-cell:not(.filled)').forEach(cell => { cell.classList.add('added'); cell.innerHTML = renderPic(em); });
         await api.good(`Умница! ${have} и ${need} — это ${target}!`);
         if (!alive) return;
         await sleep(settings.voice ? 320 : 800);
@@ -3008,7 +3018,7 @@ function parents() {
   <div class="p-card">
     <h3>Профили детей</h3>
     <div class="p-prof-list">${profRows}</div>
-    <button type="button" class="big-btn ghost" id="addChild" style="width:100%;margin-top:10px;font-size:15px;padding:10px 14px">＋ Добавить ребёнка${window.KBPaywall && !KBPaywall.canAddProfile(profiles.length) ? ' (👑 Плюс)' : ''}</button>
+    <button type="button" class="big-btn ghost" id="addChild" style="width:100%;margin-top:10px;font-size:15px;padding:10px 14px">＋ Добавить ребёнка${window.KBPaywall && !KBPaywall.canAddProfile(profiles.length) ? ` (${renderPic('👑')} Плюс)` : ''}</button>
   </div>
   ${paywallCardHtml}
   <div class="p-card">

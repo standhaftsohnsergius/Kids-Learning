@@ -1982,16 +1982,28 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   color:#1D4ED8;font-weight:900;font-size:15px;font-variant-numeric:tabular-nums;
 }
 
-/* ===================== v1.15.0: KBArt (.art-pic), Parental Gate & Paywall ===================== */
+/* ===================== v1.15.0 / v1.16.0: KBArt (.art-pic), Parental Gate & Paywall ===================== */
 .art-pic{
   display:inline-flex;align-items:center;justify-content:center;
   width:1.18em;height:1.18em;vertical-align:-0.16em;line-height:1;
 }
-.art-pic img{
+.art-pic img,.art-pic svg{
   width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;
-  user-select:none;-webkit-user-drag:none;
+  user-select:none;-webkit-user-drag:none;overflow:visible;
 }
-.shadow-img .art-pic img{filter:brightness(0)}
+.shadow-img .art-pic img,.shadow-img .art-pic svg{filter:brightness(0)}
+.st-item .art-pic{width:1.25em;height:1.25em;vertical-align:middle}
+.st-pick .art-pic{width:1.35em;height:1.35em;vertical-align:middle}
+.mod-btn>span .art-pic{width:28px;height:28px;vertical-align:0}
+@media(max-width:400px){.mod-btn>span .art-pic{width:24px;height:24px}}
+.ex-anim .art-pic{width:1.12em;height:1.12em;vertical-align:0}
+.draw-act-btn .art-pic,.rest-ex-btn .art-pic{width:1.22em;height:1.22em;vertical-align:0}
+.rest-ex-ic .art-pic{width:1.15em;height:1.15em;vertical-align:-0.12em}
+.rest-ex-title>span .art-pic{width:1.2em;height:1.2em;vertical-align:-0.14em}
+.stamp-btn.emoji .art-pic{width:28px;height:28px;vertical-align:0}
+.arrows button .art-pic{width:1.2em;height:1.2em;vertical-align:0}
+.t-finish-stone .art-pic{width:1.15em;height:1.15em;vertical-align:0}
+.t-deco .art-pic{width:1.15em;height:1.15em;vertical-align:0}
 
 .plus-tag{
   display:inline-flex;align-items:center;gap:3px;

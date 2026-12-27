@@ -158,12 +158,13 @@
     };
     img.src = imgUrl;
   }
+  const rp = (ctx, s) => (ctx && ctx.renderPic) ? ctx.renderPic(s) : (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
   function showToast(host, text) {
     const old = host.querySelector('.draw-toast');
     if (old) old.remove();
     const t = document.createElement('div');
     t.className = 'draw-toast';
-    t.textContent = text;
+    t.innerHTML = rp(null, esc(text));
     host.appendChild(t);
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 350); }, 1800);
   }
@@ -1048,12 +1049,12 @@
       <div class="top">
         <button type="button" class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
         <h1>Мастерская<small>Рисуй и раскрашивай</small></h1>
-        <div class="pill draw-count-pill">🖼️ <span id="galCntTop">${countDrawings(p, store)}</span></div>
+        <div class="pill draw-count-pill">${rp(ctx, '🖼️')} <span id="galCntTop">${countDrawings(p, store)}</span></div>
       </div>
       <div class="draw-tabs">
-        <button type="button" class="d-tab" data-tab="draw">🖌️ Рисуй</button>
-        <button type="button" class="d-tab" data-tab="color">🖍️ Раскраски</button>
-        <button type="button" class="d-tab" data-tab="gallery">🖼️ Галерея</button>
+        <button type="button" class="d-tab" data-tab="draw">${rp(ctx, '🖌️')} Рисуй</button>
+        <button type="button" class="d-tab" data-tab="color">${rp(ctx, '🖍️')} Раскраски</button>
+        <button type="button" class="d-tab" data-tab="gallery">${rp(ctx, '🖼️')} Галерея</button>
       </div>
       <div class="draw-body" id="drawBody"></div>
     </div>`);
@@ -1084,13 +1085,13 @@
     function renderDrawTab() {
       const swatchesHtml = SWATCHES.map(c =>
         `<button type="button" class="draw-swatch ${color === c ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="Цвет"></button>`
-      ).join('') + `<button type="button" class="draw-swatch rainbow ${color === 'rainbow' ? 'on' : ''}" data-c="rainbow" aria-label="Радуга">🌈</button>`;
+      ).join('') + `<button type="button" class="draw-swatch rainbow ${color === 'rainbow' ? 'on' : ''}" data-c="rainbow" aria-label="Радуга">${rp(ctx, '🌈')}</button>`;
       const stampsHtml = HERO_IDS.map(id => {
         const active = drawTool === 'stamp' && selectedStamp.kind === 'hero' && selectedStamp.id === id;
-        return `<button type="button" class="stamp-btn ${active ? 'on' : ''}" data-sk="hero" data-sid="${id}" aria-label="${esc(CH[id] ? CH[id].name : id)}">${CH[id] ? CH[id].svg : '🙂'}</button>`;
+        return `<button type="button" class="stamp-btn ${active ? 'on' : ''}" data-sk="hero" data-sid="${id}" aria-label="${esc(CH[id] ? CH[id].name : id)}">${CH[id] ? CH[id].svg : rp(ctx, '🙂')}</button>`;
       }).join('') + EMOJI_STAMPS.map(em => {
         const active = drawTool === 'stamp' && selectedStamp.kind === 'emoji' && selectedStamp.id === em;
-        return `<button type="button" class="stamp-btn emoji ${active ? 'on' : ''}" data-sk="emoji" data-sid="${em}" aria-label="Наклейка ${em}">${em}</button>`;
+        return `<button type="button" class="stamp-btn emoji ${active ? 'on' : ''}" data-sk="emoji" data-sid="${em}" aria-label="Наклейка ${em}">${rp(ctx, em)}</button>`;
       }).join('');
 
       body.innerHTML = `<div class="draw-pane">
@@ -1102,16 +1103,16 @@
           <div class="draw-palette">${swatchesHtml}</div>
           <div class="draw-tools">
             <div class="draw-tool-row">
-              <button type="button" class="draw-tool-btn ${drawTool === 'brush' ? 'on' : ''}" data-t="brush">🖌️ Кисть</button>
-              <button type="button" class="draw-tool-btn ${drawTool === 'eraser' ? 'on' : ''}" data-t="eraser">🧽 Ластик</button>
-              <button type="button" class="draw-tool-btn ${drawTool === 'stamp' ? 'on' : ''}" data-t="stamp">✨ Наклейки</button>
+              <button type="button" class="draw-tool-btn ${drawTool === 'brush' ? 'on' : ''}" data-t="brush">${rp(ctx, '🖌️')} Кисть</button>
+              <button type="button" class="draw-tool-btn ${drawTool === 'eraser' ? 'on' : ''}" data-t="eraser">${rp(ctx, '🧽')} Ластик</button>
+              <button type="button" class="draw-tool-btn ${drawTool === 'stamp' ? 'on' : ''}" data-t="stamp">${rp(ctx, '✨')} Наклейки</button>
             </div>
             <div class="draw-sub-row">
               <div class="draw-sizes">${BRUSH_SIZES.map((sz, i) => `<button type="button" class="sz-btn ${brushIdx === i ? 'on' : ''}" data-sz="${i}" aria-label="Толщина"><i style="width:${Math.min(26, sz + 2)}px;height:${Math.min(26, sz + 2)}px"></i></button>`).join('')}</div>
               <div class="draw-acts">
-                <button type="button" class="draw-act-btn" id="dUndo" aria-label="Назад">↩️</button>
-                <button type="button" class="draw-act-btn" id="dClear" aria-label="Очистить">🗑️</button>
-                <button type="button" class="draw-act-btn save" id="dSave" aria-label="Сохранить">💾</button>
+                <button type="button" class="draw-act-btn" id="dUndo" aria-label="Назад">${rp(ctx, '↩️')}</button>
+                <button type="button" class="draw-act-btn" id="dClear" aria-label="Очистить">${rp(ctx, '🗑️')}</button>
+                <button type="button" class="draw-act-btn save" id="dSave" aria-label="Сохранить">${rp(ctx, '💾')}</button>
               </div>
             </div>
           </div>
@@ -1134,7 +1135,7 @@
       const syncEditPill = () => {
         if (!editPill) return;
         if (editingItem) {
-          editTxt.textContent = '✏️ ' + editingItem.title;
+          editTxt.innerHTML = rp(ctx, '✏️') + ' ' + esc(editingItem.title);
           editPill.hidden = false;
         } else {
           editPill.hidden = true;
@@ -1528,9 +1529,9 @@
     function renderColorTab() {
       const swatchesHtml = SWATCHES.map(c =>
         `<button type="button" class="draw-swatch ${color === c ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="Цвет"></button>`
-      ).join('') + `<button type="button" class="draw-swatch rainbow ${color === 'rainbow' ? 'on' : ''}" data-c="rainbow" aria-label="Радуга">🌈</button>`;
+      ).join('') + `<button type="button" class="draw-swatch rainbow ${color === 'rainbow' ? 'on' : ''}" data-c="rainbow" aria-label="Радуга">${rp(ctx, '🌈')}</button>`;
       const stripHtml = COLORING_PAGES.map(pg =>
-        `<button type="button" class="color-card ${colorPageId === pg.id ? 'on' : ''}" data-pg="${pg.id}"><span>${pg.emoji}</span><small>${pg.name}</small></button>`
+        `<button type="button" class="color-card ${colorPageId === pg.id ? 'on' : ''}" data-pg="${pg.id}"><span>${rp(ctx, pg.emoji)}</span><small>${pg.name}</small></button>`
       ).join('');
 
       body.innerHTML = `<div class="draw-pane">
@@ -1543,15 +1544,15 @@
           <div class="draw-palette">${swatchesHtml}</div>
           <div class="draw-tools">
             <div class="draw-tool-row">
-              <button type="button" class="draw-tool-btn ${colorTool === 'fill' ? 'on' : ''}" data-ct="fill">🪣 Заливка</button>
-              <button type="button" class="draw-tool-btn ${colorTool === 'brush' ? 'on' : ''}" data-ct="brush">🖌️ Кисть</button>
+              <button type="button" class="draw-tool-btn ${colorTool === 'fill' ? 'on' : ''}" data-ct="fill">${rp(ctx, '🪣')} Заливка</button>
+              <button type="button" class="draw-tool-btn ${colorTool === 'brush' ? 'on' : ''}" data-ct="brush">${rp(ctx, '🖌️')} Кисть</button>
             </div>
             <div class="draw-sub-row">
               <div class="draw-sizes">${BRUSH_SIZES.map((sz, i) => `<button type="button" class="sz-btn ${brushIdx === i ? 'on' : ''}" data-sz="${i}" aria-label="Толщина"><i style="width:${Math.min(26, sz + 2)}px;height:${Math.min(26, sz + 2)}px"></i></button>`).join('')}</div>
               <div class="draw-acts">
-                <button type="button" class="draw-act-btn" id="cUndo" aria-label="Назад">↩️</button>
-                <button type="button" class="draw-act-btn" id="cClear" aria-label="Заново">🗑️</button>
-                <button type="button" class="draw-act-btn save" id="cSave" aria-label="Сохранить">💾</button>
+                <button type="button" class="draw-act-btn" id="cUndo" aria-label="Назад">${rp(ctx, '↩️')}</button>
+                <button type="button" class="draw-act-btn" id="cClear" aria-label="Заново">${rp(ctx, '🗑️')}</button>
+                <button type="button" class="draw-act-btn save" id="cSave" aria-label="Сохранить">${rp(ctx, '💾')}</button>
               </div>
             </div>
           </div>
@@ -1575,7 +1576,7 @@
       const syncEditPill = () => {
         if (!colEditPill) return;
         if (editingItem) {
-          colEditTxt.textContent = '✏️ ' + editingItem.title;
+          colEditTxt.innerHTML = rp(ctx, '✏️') + ' ' + esc(editingItem.title);
           colEditPill.hidden = false;
         } else {
           colEditPill.hidden = true;
@@ -1857,8 +1858,8 @@
         body.innerHTML = `<div class="gal-empty">
           ${chEl('kolobok')}
           <h2>Пока пусто!</h2>
-          <p>Нарисуй картинку или раскраску и нажми 💾, чтобы сохранить её сюда.</p>
-          <button type="button" class="big-btn" id="goDrawBtn">🖌️ Начать рисовать</button>
+          <p>Нарисуй картинку или раскраску и нажми ${rp(ctx, '💾')}, чтобы сохранить её сюда.</p>
+          <button type="button" class="big-btn" id="goDrawBtn">${rp(ctx, '🖌️')} Начать рисовать</button>
         </div>`;
         $('#goDrawBtn', body).onclick = () => { if (sfx && sfx.tap) sfx.tap(); setTab('draw'); };
         return;
@@ -1886,10 +1887,10 @@
           <img src="${item.img}" alt="${esc(item.title)}">
           <h3>${esc(item.title)}</h3>
           <small>${fmtDate(item.at)}</small>
-          <button type="button" class="big-btn gal-edit" id="galEditBtn">✏️ Дорисовать</button>
+          <button type="button" class="big-btn gal-edit" id="galEditBtn">${rp(ctx, '✏️')} Дорисовать</button>
           <div class="row gal-acts">
-            ${canDl ? `<a class="big-btn ghost" download="${esc((item.title || 'risunok').replace(/[^\wа-яёА-ЯЁ0-9_-]+/g, '_'))}.jpg" href="${item.img}">⬇️ Скачать</a>` : ''}
-            <button type="button" class="big-btn gal-del" id="galDelBtn">🗑️ Удалить</button>
+            ${canDl ? `<a class="big-btn ghost" download="${esc((item.title || 'risunok').replace(/[^\wа-яёА-ЯЁ0-9_-]+/g, '_'))}.jpg" href="${item.img}">${rp(ctx, '⬇️')} Скачать</a>` : ''}
+            <button type="button" class="big-btn gal-del" id="galDelBtn">${rp(ctx, '🗑️')} Удалить</button>
           </div>
           <button type="button" class="big-btn ghost" id="galCloseBtn" style="margin-top:8px;width:100%">Закрыть</button>
         </div>
@@ -2224,12 +2225,12 @@
               <button type="button" class="sz-btn" data-fbs="1" aria-label="Толстая кисть"><i style="width:22px;height:22px"></i></button>
             </div>
             <div class="draw-acts">
-              <button type="button" class="draw-act-btn" id="fdUndo" aria-label="Назад">↩️</button>
-              <button type="button" class="draw-act-btn" id="fdClear" aria-label="Очистить">🗑️</button>
-              <button type="button" class="draw-act-btn save" id="fdSave" aria-label="Сохранить">💾</button>
+              <button type="button" class="draw-act-btn" id="fdUndo" aria-label="Назад">${rp(ctx, '↩️')}</button>
+              <button type="button" class="draw-act-btn" id="fdClear" aria-label="Очистить">${rp(ctx, '🗑️')}</button>
+              <button type="button" class="draw-act-btn save" id="fdSave" aria-label="Сохранить">${rp(ctx, '💾')}</button>
             </div>
           </div>
-          <button type="button" class="fd-done" id="fdDone">Готово! ✨</button>
+          <button type="button" class="fd-done" id="fdDone">Готово! ${rp(ctx, '✨')}</button>
         </div>
       </div>
     </div>`);

@@ -1,4 +1,4 @@
-const CACHE = 'kolobok-v1.15.5';
+const CACHE = 'kolobok-v1.16.0';
 const ASSETS = [
   './',
   './index.html',
@@ -116,7 +116,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  const isImmutable = url.pathname.endsWith('.woff2') || url.pathname.endsWith('.svg');
+  const isImmutable = url.pathname.endsWith('.woff2') || url.pathname.endsWith('.svg') || url.pathname.endsWith('.webp');
 
   if (isImmutable) {
     event.respondWith(

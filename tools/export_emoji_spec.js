@@ -223,20 +223,28 @@ const CATALOG = {
   '👍': { id: 'emo_yes', cat: 'game', sub: 'Люди и эмоции', ru: 'Правда (палец вверх)', prio: 'P2', note: 'Кнопка в «Правда или небылица»' },
   '😂': { id: 'emo_joke', cat: 'game', sub: 'Люди и эмоции', ru: 'Небылица / смешно', prio: 'P2', note: 'Кнопка в «Правда или небылица»' },
 
-  // === HAND GESTURES FOR NEUROGYM (MANUAL ART) ===
-  '✊': { id: 'hand_fist', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Кулак', prio: 'P1', note: 'Рисовать вручную — точная анатомия пальцев!' },
-  '✋': { id: 'hand_palm', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Ладонь', prio: 'P1', note: 'Упражнение «Кулак-ребро-ладонь»' },
-  '🤚': { id: 'hand_edge', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Ребро ладони', prio: 'P1', note: 'Упражнение «Кулак-ребро-ладонь»' },
-  '🖐': { id: 'hand_open', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Раскрытая ладошка («Фонарики»)', prio: 'P1', note: '' },
-  '👌': { id: 'hand_ring', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Колечко', prio: 'P1', note: '' },
-  '🤌': { id: 'hand_pinch', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Щепотка', prio: 'P2', note: '' },
-  '🤏': { id: 'hand_small', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Маленькое колечко', prio: 'P2', note: '' },
-  '✌': { id: 'hand_bunny', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Зайчик (два пальца)', prio: 'P1', note: 'Упражнение «Зайчик-коза-вилка»' },
-  '🤘': { id: 'hand_goat', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Коза (рожки)', prio: 'P1', note: 'Упражнение «Зайчик-коза-вилка»' },
-  '🖖': { id: 'hand_fork', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Вилка', prio: 'P1', note: 'Упражнение «Зайчик-коза-вилка»' },
-  '👆': { id: 'hand_point', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Указательный палец', prio: 'P2', note: '' },
-  '👏': { id: 'hand_clap', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Хлопок в ладоши', prio: 'P1', note: 'Хлопаем слоги и зарядка' },
-  '🙌': { id: 'hand_two', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Две руки вверх', prio: 'P2', note: '' },
+  // === HAND GESTURES FOR NEUROGYM (GLOSSY 3D INLINE SVG) ===
+  '✊': { id: 'hand_fist', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Кулак', prio: 'SVG', note: 'Глянцевый 3D-SVG — точная анатомия пальцев!' },
+  '✋': { id: 'hand_palm', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Ладонь', prio: 'SVG', note: 'Упражнение «Кулак-ребро-ладонь»' },
+  '🤚': { id: 'hand_edge', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Ребро ладони', prio: 'SVG', note: 'Упражнение «Кулак-ребро-ладонь»' },
+  '🖐': { id: 'hand_open', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Раскрытая ладошка («Фонарики»)', prio: 'SVG', note: '' },
+  '👌': { id: 'hand_ring', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Колечко', prio: 'SVG', note: '' },
+  '🤌': { id: 'hand_pinch', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Щепотка', prio: 'SVG', note: '' },
+  '🤏': { id: 'hand_small', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Маленькое колечко', prio: 'SVG', note: '' },
+  '✌': { id: 'hand_bunny', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Зайчик (два пальца)', prio: 'SVG', note: 'Упражнение «Зайчик-коза-вилка»' },
+  '🤘': { id: 'hand_goat', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Коза (рожки)', prio: 'SVG', note: 'Упражнение «Зайчик-коза-вилка»' },
+  '🖖': { id: 'hand_fork', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Вилка', prio: 'SVG', note: 'Упражнение «Зайчик-коза-вилка»' },
+  '👆': { id: 'hand_point', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Указательный палец', prio: 'SVG', note: '' },
+  '👏': { id: 'hand_clap', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Хлопок в ладоши', prio: 'SVG', note: 'Хлопаем слоги и зарядка' },
+  '🙌': { id: 'hand_two', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Две руки вверх', prio: 'SVG', note: '' },
+  '🤲': { id: 'hand_palms_up', cat: 'hand', sub: 'Жесты нейрогимнастики', ru: 'Тёплые ладошки', prio: 'SVG', note: 'Зарядка для глаз на перерыве' },
+
+  // === BREAK EXERCISE ADDITIONS (v1.15.1) ===
+  '🪟': { id: 'obj_window', cat: 'game', sub: 'Транспорт и предметы', ru: 'Окно (взгляд вдаль)', prio: 'P1', note: 'Зарядка на перерыве' },
+  '👁': { id: 'body_eye', cat: 'game', sub: 'Люди и эмоции', ru: 'Глазик (зарядка для глаз)', prio: 'P1', note: 'Зарядка на перерыве' },
+  '🌬': { id: 'nat_wind', cat: 'game', sub: 'Природа и космос', ru: 'Ветерок', prio: 'P1', note: 'Зарядка на перерыве' },
+  '🦩': { id: 'ani_flamingo', cat: 'game', sub: 'Животные', ru: 'Цапля / фламинго', prio: 'P1', note: 'Зарядка на перерыве' },
+  '🧘': { id: 'ppl_calm_pose', cat: 'game', sub: 'Люди и эмоции', ru: 'Глубокий вдох / спокойствие', prio: 'P1', note: 'Зарядка на перерыве' },
 
   // === GEOMETRIC / COLOR MARKERS (INLINE SVG) ===
   '🟡': { id: 'shp_circle_yellow', cat: 'shape', sub: 'Цвета и фигуры', ru: 'Жёлтый круг', prio: 'SVG', note: 'Не путать с Колобком! Делать чистым SVG' },
@@ -291,7 +299,9 @@ const CATALOG = {
   '📋': { id: 'ui_clipboard', cat: 'ui', sub: 'UI-иконки', ru: 'Копировать код', prio: 'SVG', note: '' },
   '📥': { id: 'ui_import', cat: 'ui', sub: 'UI-иконки', ru: 'Импорт профиля', prio: 'SVG', note: '' },
   '〰': { id: 'ui_wave_sound', cat: 'ui', sub: 'UI-иконки', ru: 'Длинный звук', prio: 'SVG', note: '' },
-  '💬': { id: 'ui_bubble', cat: 'ui', sub: 'UI-иконки', ru: 'Реплика / фраза', prio: 'SVG', note: '' }
+  '💬': { id: 'ui_bubble', cat: 'ui', sub: 'UI-иконки', ru: 'Реплика / фраза', prio: 'SVG', note: '' },
+  '🔄': { id: 'ui_refresh', cat: 'ui', sub: 'UI-иконки', ru: 'Другая зарядка / обновить', prio: 'SVG', note: 'Экран перерыва' },
+  '🔊': { id: 'ui_sound', cat: 'ui', sub: 'UI-иконки', ru: 'Озвучить / динамик', prio: 'SVG', note: 'Экран перерыва' }
 };
 
 function scan() {
@@ -339,36 +349,57 @@ const rows = [...stats.values()].map(s => {
 const CAT_ORDER = ['game', 'hand', 'shape', 'ui', 'hero'];
 const CAT_TITLES = {
   game: 'Игровые иллюстрации (WebP 192×192, прозрачный фон)',
-  hand: 'Жесты рук для нейрогимнастики (ручная отрисовка WebP 192×192)',
-  shape: 'Цвета и геометрические фигуры (чистый inline SVG)',
-  ui: 'Служебные UI-иконки интерфейса (единый SVG-пак)',
+  hand: 'Жесты рук для нейрогимнастики (глянцевый inline 3D-SVG)',
+  shape: 'Цвета и геометрические фигуры (чистый inline 3D-SVG)',
+  ui: 'Служебные UI-иконки интерфейса (единый inline 3D-SVG пак)',
   hero: 'Уже заменены на векторные SVG героев (рисовать НЕ нужно)'
 };
+
+// Auto-load inline SVG pack if present
+const svgPackPath = path.join(ROOT, 'tools', 'art_svg_pack.js');
+const SVG_PACK = fs.existsSync(svgPackPath) ? require(svgPackPath) : {};
+
+// Auto-discover ready WebP files in web/art/<id>.webp
+const artDir = path.join(ROOT, 'web', 'art');
+const READY_IDS = {};
+if (fs.existsSync(artDir)) {
+  for (const fn of fs.readdirSync(artDir).sort()) {
+    if (!fn.endsWith('.webp')) continue;
+    const full = path.join(artDir, fn);
+    const st = fs.statSync(full);
+    if (st.isFile() && st.size > 0) {
+      READY_IDS[fn.slice(0, -5)] = true;
+    }
+  }
+}
 
 const counts = {};
 for (const c of CAT_ORDER) counts[c] = rows.filter(r => r.cat === c).length;
 const totalOcc = rows.reduce((s, r) => s + r.count, 0);
+const doneSvgCount = rows.filter(r => r.cat === 'hero' || SVG_PACK[r.id]).length;
+const doneWebpCount = rows.filter(r => r.cat === 'game' && READY_IDS[r.id]).length;
+const p1GameCount = rows.filter(r => r.cat === 'game' && r.prio === 'P1').length;
 
 // 1. Write docs/EMOJI_ART_SPEC.md
 let md = `# ТЗ на замену эмодзи единым арт-паком — Kids-Learning («Школа Колобка»)\n\n`;
 md += `> **Сгенерировано автоматически** скриптом [\`tools/export_emoji_spec.js\`](../tools/export_emoji_spec.js) по кодовой базе \`web/\` (\`${WEB_FILES.join(', ')}\`).  \n`;
-md += `> **Всего найдено:** **${rows.length}** уникальных эмодзи (**${totalOcc}** вхождений).\n\n`;
+md += `> **Всего найдено:** **${rows.length}** уникальных эмодзи (**${totalOcc}** вхождений).  \n`;
+md += `> **Готово сейчас:** **${doneSvgCount}** SVG (включая 6 героев) + **${doneWebpCount}** WebP.\n\n`;
 
 md += `## Сводка по категориям\n\n`;
-md += `| Категория | Кол-во | Формат поставки | Куда класть | Комментарий |\n`;
-md += `|---|---:|---|---|---|\n`;
-md += `| **1. Игровые иллюстрации** | **${counts.game}** | \`WebP 192×192\` (альфа-канал, 8–15 КБ) | \`web/art/<id>.webp\` | Главный пак для карточек, слов, пазлов, наклеек и книжек |\n`;
-md += `| **2. Жесты нейрогимнастики** | **${counts.hand}** | \`WebP 192×192\` (ручная отрисовка) | \`web/art/<id>.webp\` | **Рисовать/вычищать вручную** — нейросети часто искажают пальцы |\n`;
-md += `| **3. Цвета и фигуры** | **${counts.shape}** | Inline SVG | \`web/art.js\` | Быстрая векторная замена без растра |\n`;
-md += `| **4. Служебные UI-иконки** | **${counts.ui}** | SVG \`24×24\` / \`32×32\` | \`web/art.js\` / \`app.js\` | Единый стиль кнопок дока, настроек и инструментов |\n`;
-md += `| **5. 6 героев (уже готово)** | **${counts.hero}** | Векторные SVG в \`app.js\` | Уже встроены | Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик уже рендерятся через \`renderPic\` |\n`;
-md += `| **ИТОГО к рисованию (WebP)** | **${counts.game + counts.hand}** | **~2,2 МБ весь пак** | \`web/art/\` | **Приоритет P1: ${rows.filter(r => (r.cat === 'game' || r.cat === 'hand') && r.prio === 'P1').length} шт.** (закрывают ~80% всех экранов!) |\n\n`;
+md += `| Категория | Кол-во | Готово | Формат поставки | Куда класть | Комментарий |\n`;
+md += `|---|---:|---:|---|---|---|\n`;
+md += `| **1. Игровые иллюстрации** | **${counts.game}** | **${doneWebpCount}** | \`WebP 192×192\` (альфа-канал, 6–16 КБ) | \`web/art/<id>.webp\` | Главный пак для карточек, слов, пазлов, наклеек и книжек (P1: ${p1GameCount} шт.) |\n`;
+md += `| **2. Жесты нейрогимнастики** | **${counts.hand}** | **${rows.filter(r => r.cat === 'hand' && SVG_PACK[r.id]).length}** | Inline 3D-SVG | \`web/art.js\` | Точная анатомия пальцев, без ошибок нейросетей |\n`;
+md += `| **3. Цвета и фигуры** | **${counts.shape}** | **${rows.filter(r => r.cat === 'shape' && SVG_PACK[r.id]).length}** | Inline 3D-SVG | \`web/art.js\` | Чистая векторная замена без растра |\n`;
+md += `| **4. Служебные UI-иконки** | **${counts.ui}** | **${rows.filter(r => r.cat === 'ui' && SVG_PACK[r.id]).length}** | Inline 3D-SVG | \`web/art.js\` | Единый стиль кнопок дока, настроек и инструментов |\n`;
+md += `| **5. 6 героев (уже готово)** | **${counts.hero}** | **${counts.hero}** | Векторные SVG в \`app.js\` | Уже встроены | Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик рендерятся через \`renderPic\` |\n\n`;
 
 md += `## Арт-бриф для иллюстратора / AI-пайплайна\n\n`;
 md += `- **Стиль:** «Игровой 3D» (как Duolingo ABC / Sago Mini / текущие глянцевые SVG-маскоты Колобка, Зайки, Мишутки, Совушки, Лисички и Ёжика).\n`;
 md += `- **Свет и объём:** мягкий верхне-левый блик, плавные тёплые градиенты, без чёрной жёсткой обводки, дружелюбные круглые формы, высокая читаемость на белых, кремовых и жёлтых карточках.\n`;
-md += `- **Технические требования:** квадрат \`512×512 PNG\` (исходник) → экспорт в \`192×192 WebP\` (качество \`82–86\`, прозрачный фон, безопасные поля ~8% по краям, без обрезанных теней).\n`;
-md += `- **Как подключается в коде:** файл \`web/art/<id>.webp\` кладётся в папку \`web/art/\` и ID добавляется в \`window.KBArt.READY\` внутри [\`web/art.js\`](../web/art.js) — после этого картинка автоматически подменяет эмодзи во всех 37 играх, книжках и наклейках (а для «Чья тень?» силуэт строится автоматически через CSS \`brightness(0)\`).\n\n`;
+md += `- **Технические требования:** \`192×192 WebP\` (качество \`84\`, альфа \`95\`, прозрачный фон, безопасные поля ~8% / 15px, без ореолов и обрезанных теней).\n`;
+md += `- **Как подключается в коде:** SVG-ассеты хранятся в \`tools/art_svg_pack.js\` → \`web/art.js\` (\`INLINE_SVG\`), WebP-ассеты кладутся в \`web/art/<id>.webp\`, после чего запуск \`node tools/export_emoji_spec.js\` автоматически обновляет \`READY\`, \`INLINE_SVG\`, CSV и Markdown (для «Чья тень?» силуэт строится автоматически через CSS \`brightness(0)\`).\n\n`;
 
 for (const cat of CAT_ORDER) {
   const subset = rows.filter(r => r.cat === cat).sort((a, b) => {
@@ -379,7 +410,7 @@ for (const cat of CAT_ORDER) {
   md += `| № | Эмодзи | Asset ID (файл) | Подкатегория | Название | Приоритет | Вхожд. | Файлы | Примечание |\n`;
   md += `|---:|:---:|---|---|---|:---:|---:|---|---|\n`;
   subset.forEach((r, i) => {
-    const fname = (cat === 'game' || cat === 'hand') ? `\`${r.id}.webp\`` : `\`${r.id}\``;
+    const fname = r.cat === 'game' ? `\`${r.id}.webp\`` : `\`${r.id}\``;
     md += `| ${i + 1} | ${r.emoji} | ${fname} | ${r.sub} | ${r.ru} | ${r.prio} | ${r.count} | ${r.files} | ${r.note} |\n`;
   });
   md += `\n`;
@@ -395,35 +426,46 @@ rows
   .slice()
   .sort((a, b) => CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat) || b.count - a.count)
   .forEach((r, i) => {
-    const file = (r.cat === 'game' || r.cat === 'hand') ? `${r.id}.webp` : `${r.id}.svg`;
-    const status = r.cat === 'hero' ? 'done_svg' : 'todo';
+    const isSvgCat = r.cat === 'hero' || r.cat === 'shape' || r.cat === 'ui' || r.cat === 'hand' || !!SVG_PACK[r.id];
+    const file = isSvgCat ? `${r.id}.svg` : `${r.id}.webp`;
+    const status = (r.cat === 'hero' || SVG_PACK[r.id])
+      ? 'done_svg'
+      : (READY_IDS[r.id] ? 'done_webp' : 'todo');
     csvLines.push([i + 1, r.cat, r.sub, r.prio, r.emoji, r.id, file, r.ru, r.count, r.files, status, r.note].map(csvEsc).join(','));
   });
 fs.writeFileSync(path.join(ROOT, 'docs', 'emoji_art_spec.csv'), '\uFEFF' + csvLines.join('\n') + '\n', 'utf8');
 
 // 3. Write web/art.js (classic script, no ES modules, Android WebView file:// safe)
-const artEntries = rows.filter(r => r.cat === 'game' || r.cat === 'hand');
+const artEntries = rows.filter(r => r.cat !== 'hero');
 const emojiToId = {};
 const idToMeta = {};
+const inlineSvg = {};
+const readyObj = {};
 for (const r of artEntries) {
   emojiToId[r.emoji] = r.id;
   idToMeta[r.id] = { e: r.emoji, l: r.ru };
+  if (SVG_PACK[r.id]) inlineSvg[r.id] = SVG_PACK[r.id];
+  if (READY_IDS[r.id]) readyObj[r.id] = true;
 }
 
 const artJs = `'use strict';
 /* ===================== Реестр и рендерер студийного арта Kids-Learning =====================
  * Классический скрипт (без ES-модулей) для совместимости с Android WebView file:// и PWA.
- * Когда дизайнер добавляет WebP-файлы в web/art/<id>.webp, достаточно указать ID в READY —
- * рендерер pic() / renderPic() автоматически покажет картинку вместо системного эмодзи
- * с безопасным фолбэком обратно на эмодзи при ошибке загрузки.
+ * Поддерживает глянцевый 3D inline-SVG (INLINE_SVG: фигуры, UI-иконки, жесты рук)
+ * и растровые WebP-иллюстрации (READY: web/art/<id>.webp) с безопасным фолбэком на эмодзи.
  *
- * Полное ТЗ для иллюстратора: docs/EMOJI_ART_SPEC.md и docs/emoji_art_spec.csv
+ * Перегенерируется через: node tools/export_emoji_spec.js
+ * Полное ТЗ: docs/EMOJI_ART_SPEC.md и docs/emoji_art_spec.csv
  * Экспортирует window.KBArt.
  */
 (function (global) {
+  let svgUid = 0;
+
   // Список готовых файлов в web/art/<id>.webp (true = файл подключён в сборке).
-  // Пустой объект гарантирует 0 ошибок 404 до добавления первых WebP-ассетов.
-  const READY = Object.create(null);
+  const READY = Object.assign(Object.create(null), ${JSON.stringify(readyObj, null, 2).replace(/\n/g, '\n  ')});
+
+  // Глянцевые 3D inline-SVG (уникальные ID градиентов подставляются при каждом рендере).
+  const INLINE_SVG = ${JSON.stringify(inlineSvg, null, 2).replace(/\n/g, '\n  ')};
 
   // Карта нормализованных эмодзи (без \\uFE0F) -> семантический ID ассета
   const EMOJI_TO_ID = ${JSON.stringify(emojiToId, null, 2).replace(/\n/g, '\n  ')};
@@ -442,7 +484,7 @@ const artJs = `'use strict';
   }
 
   function isReady(id) {
-    return !!(id && READY[id]);
+    return !!(id && (INLINE_SVG[id] || READY[id]));
   }
 
   function registerReady(ids) {
@@ -450,6 +492,17 @@ const artJs = `'use strict';
     for (let i = 0; i < ids.length; i++) {
       if (ids[i]) READY[String(ids[i])] = true;
     }
+  }
+
+  function renderInlineSvg(id, label, cls) {
+    const rawSvg = INLINE_SVG[id];
+    if (!rawSvg) return '';
+    const uid = ++svgUid;
+    const svg = rawSvg
+      .replace(/\\bid="([^"]+)"/g, (_, g) => 'id="' + g + '_a' + uid + '"')
+      .replace(/url\\(#([^)]+)\\)/g, (_, g) => 'url(#' + g + '_a' + uid + ')')
+      .replace(/href="#([^"]+)"/g, (_, g) => 'href="#' + g + '_a' + uid + '"');
+    return '<span class="art-pic art-svg' + cls + '" data-art="' + escAttr(id) + '" role="img" aria-label="' + escAttr(label) + '">' + svg + '</span>';
   }
 
   // Безопасный обработчик onerror: если картинка не загрузилась, подставляем запасной эмодзи
@@ -467,7 +520,7 @@ const artJs = `'use strict';
 
   /**
    * Рендерит ассет по ID (например, 'food_apple_red') или по эмодзи ('🍎').
-   * Если WebP ещё не добавлен в READY — возвращает исходный эмодзи без 404.
+   * Сначала проверяет INLINE_SVG, затем READY WebP, иначе возвращает исходный эмодзи без 404.
    */
   function pic(idOrEmoji, opts) {
     if (idOrEmoji == null) return '';
@@ -477,8 +530,11 @@ const artJs = `'use strict';
     const meta = META[id];
     const fallback = (opts && opts.fallback) || (meta && meta.e) || raw;
     const label = (opts && opts.label) || (meta && meta.l) || '';
-    if (!isReady(id)) return fallback;
     const cls = opts && opts.cls ? ' ' + escAttr(opts.cls) : '';
+    if (INLINE_SVG[id]) {
+      return renderInlineSvg(id, label, cls);
+    }
+    if (!READY[id]) return fallback;
     const src = ((opts && opts.basePath) || 'art/') + encodeURIComponent(id) + '.webp';
     return '<span class="art-pic' + cls + '" data-art="' + escAttr(id) + '" role="img" aria-label="' + escAttr(label) + '">' +
       '<img src="' + src + '" alt="' + escAttr(label) + '" data-fb="' + escAttr(fallback) + '" loading="lazy" decoding="async" onerror="window.__kbArtFallback&&window.__kbArtFallback(this)">' +
@@ -486,13 +542,13 @@ const artJs = `'use strict';
   }
 
   /**
-   * Заменяет в HTML/строке явные токены {art:id} и зарегистрированные готовые эмодзи на WebP-арт.
-   * Не трогает эмодзи, пока их ID не включён в READY, и не ломает составной 🐻‍❄️.
+   * Заменяет в HTML/строке явные токены {art:id} и зарегистрированные готовые эмодзи на SVG/WebP-арт.
+   * Не трогает HTML-теги <...>, не меняет неготовые эмодзи и сохраняет составной 🐻‍❄️.
    */
   function replaceInString(str) {
     if (str == null) return '';
     let out = String(str).replace(/\\{art:([a-z0-9_]+)\\}/gi, (_, id) => pic(id));
-    if (!Object.keys(READY).length) return out;
+    if (!Object.keys(READY).length && !Object.keys(INLINE_SVG).length) return out;
     if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
       const seg = new Intl.Segmenter('ru', { granularity: 'grapheme' });
       let res = '';
@@ -514,6 +570,7 @@ const artJs = `'use strict';
 
   global.KBArt = {
     READY,
+    INLINE_SVG,
     EMOJI_TO_ID,
     META,
     idForEmoji,
@@ -522,9 +579,12 @@ const artJs = `'use strict';
     pic,
     replaceInString,
     stats() {
-      const total = Object.keys(META).length;
-      const ready = Object.keys(READY).filter(k => READY[k] && META[k]).length;
-      return { total, ready, remaining: Math.max(0, total - ready) };
+      const keys = Object.keys(META);
+      const total = keys.length;
+      const svg = keys.filter(k => !!INLINE_SVG[k]).length;
+      const webp = keys.filter(k => !INLINE_SVG[k] && !!READY[k]).length;
+      const ready = svg + webp;
+      return { total, ready, svg, webp, remaining: Math.max(0, total - ready) };
     }
   };
 })(window);
@@ -537,3 +597,5 @@ console.log('  docs/EMOJI_ART_SPEC.md');
 console.log('  docs/emoji_art_spec.csv');
 console.log('  web/art.js');
 console.log('Counts:', counts, 'Total unique:', rows.length, 'Total occurrences:', totalOcc);
+console.log('Ready: SVG=', Object.keys(inlineSvg).length, 'WebP=', Object.keys(readyObj).length, 'Hero=', counts.hero);
+

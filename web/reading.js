@@ -516,7 +516,7 @@
           <div class="display">${renderPic(it.pic)}</div>
           <div class="clap-word" id="cWord">${escHtml(it.word)}</div>
           <button type="button" class="clap-drum" id="cDrum" aria-label="Хлопни">
-            <span class="clap-em">👏</span>
+            <span class="clap-em">${renderPic('👏')}</span>
             <b>Хлопни!</b>
           </button>
           <div class="clap-beats" id="cBeats">${Array.from({ length: 3 }, () => '<i></i>').join('')}</div>
@@ -654,8 +654,8 @@
             <div class="tf-text">${clickableSentence(it.text)}</div>
           </div>
           <div class="tf-btns">
-            <button type="button" class="tf-btn yes" data-v="1"><span>👍</span><b>Правда!</b></button>
-            <button type="button" class="tf-btn no" data-v="0"><span>😂</span><b>Небылица!</b></button>
+            <button type="button" class="tf-btn yes" data-v="1"><span>${renderPic('👍')}</span><b>Правда!</b></button>
+            <button type="button" class="tf-btn no" data-v="0"><span>${renderPic('😂')}</span><b>Небылица!</b></button>
           </div>
         `;
         api.say('Прочитай сам: это правда или шутка?', { silent: true });
@@ -906,7 +906,7 @@
       <div class="top">
         <button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
         <h1>Книжная полка<small>Прочитано ${done} из ${BOOKS.length}</small></h1>
-        <div class="pill"><span class="st">📖</span>${done}/${BOOKS.length}</div>
+        <div class="pill"><span class="st">${renderPic('📖')}</span>${done}/${BOOKS.length}</div>
       </div>
       <div class="scroll">
         <div class="shelf-grid">${cards}</div>
@@ -967,7 +967,7 @@
         </div>
         <div class="reader-nav">
           <button type="button" class="big-btn ghost" id="rdPrev" ${pageIdx === 0 ? 'disabled' : ''}>← Назад</button>
-          <button type="button" class="big-btn" id="rdNext">${pageIdx < book.pages.length - 1 ? 'Дальше →' : 'К вопросам! ❓'}</button>
+          <button type="button" class="big-btn" id="rdNext">${pageIdx < book.pages.length - 1 ? 'Дальше →' : `К вопросам! ${renderPic('❓')}`}</button>
         </div>
         ${verFoot()}
       `;
@@ -1040,13 +1040,13 @@
         : 'Ты уже получил все звёзды за эту книжку — отличное повторение!';
       body.innerHTML = `
         <div class="reader-card done">
-          <div class="reader-pic">🏆 ${renderPic(book.cover)}</div>
+          <div class="reader-pic">${renderPic('🏆')} ${renderPic(book.cover)}</div>
           <h2>Книжка прочитана!</h2>
           <div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}">★</span>`).join('')}</div>
           <p>${note}</p>
           <div class="reader-nav">
             <button type="button" class="big-btn ghost" id="rdReread">Перечитать</button>
-            <button type="button" class="big-btn" id="rdShelf">На полку 📚</button>
+            <button type="button" class="big-btn" id="rdShelf">На полку ${renderPic('📚')}</button>
           </div>
         </div>
       `;
@@ -1068,6 +1068,7 @@
   /* ---------- Экран «Карта букв» (все 33 буквы) ---------- */
   function openLetterMap(ctx) {
     const { app, h, $, IC, go, backScreen, verFoot, speak, sfx, RATE, curProfile, setHero } = ctx;
+    const renderPic = ctx.renderPic || global.renderPic || (s => String(s == null ? '' : s));
     const p = curProfile();
     setHero('owl');
     let selected = ALPHABET[0].ch;
@@ -1089,7 +1090,7 @@
         <div class="top">
           <button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button>
           <h1>Карта букв<small>Освоено ${done} из 33</small></h1>
-          <div class="pill"><span class="st">🔤</span>${pct}%</div>
+          <div class="pill"><span class="st">${renderPic('🔤')}</span>${pct}%</div>
         </div>
         <div class="scroll">
           <div class="lmap-prog"><i style="width:${pct}%"></i></div>
