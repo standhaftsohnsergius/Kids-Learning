@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.16.2';
+const APP_VERSION = '1.16.3';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -506,7 +506,9 @@ function setHero(h) {
   curHero = CH[h] ? h : 'kolobok';
   curPitch = PITCH[curHero] || PITCH.kolobok;
 }
-function speak(text, rate = RATE.talk, pitch = curPitch) {
+function speak(text, rate = RATE.talk, pitch = curPitch, heroOverride = null) {
+  const effHero = heroOverride || curHero;
+  const effPitch = heroOverride ? (PITCH[heroOverride] || pitch) : pitch;
   if (!settings.voice) {
     speechSeq++; speechActive = false;
     resolveCurSpeech();
@@ -530,14 +532,14 @@ function speak(text, rate = RATE.talk, pitch = curPitch) {
         curSpeechResolve = r;
         curSpeechTimer = setTimeout(resolveCurSpeech, Math.max(1200, sText.length * 95 + 700));
       }));
-      window.AndroidApp.say(sText.toLowerCase(), rate, pitch);
+      window.AndroidApp.say(sText.toLowerCase(), rate, effPitch);
     } else if ('speechSynthesis' in window) {
       curSpeechPromise = trackSpeech(new Promise(r => {
         curSpeechResolve = r;
         try {
           speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(sText.toLowerCase());
-          u.lang = 'ru-RU'; u.rate = rate; u.pitch = pitch; u.volume = Math.max(0.1, Math.min(1.0, Number(settings.voiceVol ?? 1.0)));
+          u.lang = 'ru-RU'; u.rate = rate; u.pitch = effPitch; u.volume = Math.max(0.1, Math.min(1.0, Number(settings.voiceVol ?? 1.0)));
           if (ruVoice) u.voice = ruVoice;
           u.onend = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
           u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
@@ -551,7 +553,7 @@ function speak(text, rate = RATE.talk, pitch = curPitch) {
     }
   };
   if (settings.voicePack !== 'tts' && window.KBVoices) {
-    const res = KBVoices.speak(sText, settings.voicePack || 'xenia', { rate, hero: curHero, onFallback: speakSystemTts });
+    const res = KBVoices.speak(sText, settings.voicePack || 'xenia', { rate, hero: effHero, onFallback: speakSystemTts });
     if (res && res.handled) {
       curSpeechPromise = trackSpeech(res.done || Promise.resolve());
       return curSpeechPromise;
@@ -1101,7 +1103,7 @@ function profileEditorScreen(opts = {}) {
   let name = editing ? editing.name : '';
   let avatar = editing ? editing.avatar : 'kolobok';
   const outfit = editing ? editing.outfit : 'none';
-  setHero(avatar);
+  setHero('kolobok');
 
   const kbHtml = KBEngine.KB_ROWS.map(row => `<div class="kb-row">${row.map(ch => {
     const cls = KBEngine.VOWELS.has(ch) ? 'vowel' : KBEngine.SIGNS.has(ch) ? 'sign' : 'cons';
@@ -1154,7 +1156,7 @@ function profileEditorScreen(opts = {}) {
     name += up;
     sfx.tap();
     renderName();
-    speak(KBEngine.KB_SOUND[up], RATE.syl);
+    speak(KBEngine.KB_SOUND[up], RATE.syl, PITCH.kolobok, 'kolobok');
   };
   const delChar = () => {
     if (!name.length) return;
@@ -1167,15 +1169,14 @@ function profileEditorScreen(opts = {}) {
   $('#delCh', el).onclick = delChar;
   $('#sayName', el).onclick = () => {
     const n = profileTitleName(name);
-    speak(n ? `Привет, ${n}!` : 'Нажми на буквы, чтобы написать своё имя!');
+    speak(n ? `Привет, ${n}!` : 'Нажми на буквы, чтобы написать своё имя!', RATE.talk, PITCH.kolobok, 'kolobok');
   };
   el.querySelectorAll('.av-btn').forEach(b => b.onclick = () => {
     avatar = b.dataset.av;
     el.querySelectorAll('.av-btn').forEach(x => x.classList.toggle('on', x === b));
     avWrap.innerHTML = chEl(avatar, 'name-av', outfit);
-    setHero(avatar);
     sfx.tap();
-    speak(`Я ${CH[avatar].name}!`);
+    speak(`Я ${CH[avatar].name}!`, RATE.talk, PITCH[avatar] || curPitch, avatar);
   });
 
   const finish = useDefault => {
@@ -1231,7 +1232,7 @@ function profileEditorScreen(opts = {}) {
     }
   };
   window.addEventListener('keydown', onKey);
-  const greetT = setTimeout(() => speak(editing ? 'Можно поменять имя или героя.' : 'Привет! Я Колобок. Как тебя зовут? Нажимай буквы!'), 350);
+  const greetT = setTimeout(() => speak(editing ? 'Можно поменять имя или героя.' : 'Привет! Я Колобок. Как тебя зовут? Нажимай буквы!', RATE.talk, PITCH.kolobok, 'kolobok'), 350);
   cleanup = () => { clearTimeout(greetT); window.removeEventListener('keydown', onKey); };
 }
 
