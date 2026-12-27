@@ -210,7 +210,7 @@
         count: cnt
       };
     });
-    const avgLevel = Math.round(sids.slice(0, 5).reduce((s, id) => s + levelOf(getSkill(profile, id)), 0) / 5);
+    const avgLevel = Math.round(sids.reduce((s, id) => s + levelOf(getSkill(profile, id)), 0) / sids.length);
 
     if (!hist.length) {
       return {
@@ -365,11 +365,11 @@
       { n: 'Восьмёрка стоит', p: fnPts(t => { const a = t * 2 * Math.PI; return [.5 + .22 * Math.sin(2 * a), .5 + .38 * Math.sin(a)]; }, 200) },
       { n: 'Сердечко', p: fnPts(t => { const a = t * 2 * Math.PI; return [.5 + .022 * 16 * Math.pow(Math.sin(a), 3), .48 - .022 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]; }, 200) },
       { n: 'Звёздочка', p: [[.5, .1], [.73, .85], [.12, .38], [.88, .38], [.27, .85], [.5, .1]] },
-      { n: 'Конверт', p: [[.15, .85], [.15, .4], [.85, .4], [.85, .85], [.15, .85], [.5, .55], [.85, .85]], alts: [
-        [[.15, .85], [.15, .4], [.85, .4], [.85, .85], [.15, .85], [.5, .55], [.85, .85]],
-        [[.15, .85], [.85, .85], [.85, .4], [.15, .4], [.15, .85], [.5, .55], [.85, .85]],
-        [[.15, .85], [.5, .55], [.85, .85], [.85, .4], [.15, .4], [.15, .85], [.85, .85]],
-        [[.15, .85], [.5, .55], [.85, .85], [.15, .85], [.15, .4], [.85, .4], [.85, .85]]
+      { n: 'Конверт', p: [[.85, .4], [.85, .85], [.15, .85], [.15, .4], [.85, .4], [.5, .64], [.15, .4]], alts: [
+        [[.15, .4], [.15, .85], [.85, .85], [.85, .4], [.15, .4], [.5, .64], [.85, .4]],
+        [[.15, .4], [.5, .64], [.85, .4], [.15, .4], [.15, .85], [.85, .85], [.85, .4]],
+        [[.15, .4], [.5, .64], [.85, .4], [.85, .85], [.15, .85], [.15, .4], [.85, .4]],
+        [[.85, .4], [.5, .64], [.15, .4], [.15, .85], [.85, .85], [.85, .4], [.15, .4]]
       ] },
       { n: 'Молния', p: [[.62, .1], [.3, .54], [.62, .5], [.36, .9]] },
       { n: 'Пружинка', p: fnPts(t => [.16 + .66 * t + .07 * Math.cos(t * Math.PI * 8 + Math.PI), .5 + .15 * Math.sin(t * Math.PI * 8 + Math.PI)], 200) },
@@ -537,10 +537,10 @@
     { before: 'МЕДВЕДЬ СПИТ В', ans: 'БЕРЛОГЕ', after: '', bad: ['ТАРЕЛКЕ', 'КОРОБКЕ', 'ЛОДКЕ'], pic: '🐻' },
     { before: 'МЫ МОЕМ РУКИ', ans: 'МЫЛОМ', after: '', bad: ['МЁДОМ', 'СУПОМ', 'КРАСКОЙ'], pic: '🧼' },
     { before: 'УТРОМ ПОЁТ', ans: 'ПЕТУХ', after: '', bad: ['КИТ', 'КРОТ', 'РАК'], pic: '🐓' },
-    { before: 'ДЕТИ ИГРАЮТ В', ans: 'МЯЧ', after: '', bad: ['ШКАФ', 'МОСТ', 'ДОЖДЬ'], pic: '⚽' },
+    { before: 'ДЕТИ ИГРАЮТ В', ans: 'МЯЧ', after: '', bad: ['ШКАФ', 'МОСТ', 'СУП'], pic: '⚽' },
     { before: 'ЛИСА ЖИВЁТ В', ans: 'НОРЕ', after: '', bad: ['НЕБЕ', 'ЧАШКЕ', 'РЕКЕ'], pic: '🦊' },
     { before: 'НА ДЕРЕВЕ ПОСПЕЛО', ans: 'ЯБЛОКО', after: '', bad: ['КОЛЕСО', 'ОДЕЯЛО', 'ОКНО'], pic: '🍎' },
-    { before: 'В ДОЖДЬ МЫ БЕРЁМ', ans: 'ЗОНТ', after: '', bad: ['ТОРТ', 'СЫР', 'ШАРФ'], pic: '☂️' },
+    { before: 'В ДОЖДЬ МЫ БЕРЁМ', ans: 'ЗОНТ', after: '', bad: ['ТОРТ', 'СЫР', 'СТОЛ'], pic: '☂️' },
     { before: 'ЧАЙ НАЛИВАЮТ В', ans: 'ЧАШКУ', after: '', bad: ['ШАПКУ', 'ЛОДКУ', 'СУМКУ'], pic: '🍵' },
     { before: 'РАКЕТА ЛЕТИТ К', ans: 'ЗВЁЗДАМ', after: '', bad: ['ЛУЖАМ', 'ПАРТАМ', 'ТУФЛЯМ'], pic: '🚀' },
     { before: 'ЁЖИК СОБИРАЕТ', ans: 'ЛИСТЬЯ', after: '', bad: ['КАСТРЮЛИ', 'ЛАМПЫ', 'ЗОНТЫ'], pic: '🦔' },
@@ -549,7 +549,7 @@
   const READ_BUILD_2 = [['МА', 'МА', '👩'], ['ЛУ', 'НА', '🌙'], ['РЫ', 'БА', '🐟'], ['СО', 'ВА', '🦉'], ['КО', 'ЗА', '🐐'], ['ШУ', 'БА', '🧥'], ['ВО', 'ДА', '💧'], ['ГО', 'РА', '⛰️'], ['РО', 'ЗА', '🌹'], ['ЛИ', 'СА', '🦊'], ['КА', 'ША', '🥣'], ['ТУ', 'ЧА', '☁️']];
   const READ_BUILD_3 = [['КО', 'РО', 'ВА', '🐄'], ['МА', 'ШИ', 'НА', '🚗'], ['СО', 'БА', 'КА', '🐕'], ['РА', 'КЕ', 'ТА', '🚀'], ['БА', 'НА', 'НЫ', '🍌'], ['ДО', 'РО', 'ГА', '🛣️'], ['МО', 'ЛО', 'КО', '🥛'], ['РА', 'ДУ', 'ГА', '🌈']];
   const READ_WORDPIC_1 = [['КОТ', '🐱', ['🐶', '🐟']], ['ДОМ', '🏠', ['🌳', '🚗']], ['СОК', '🧃', ['🍞', '⚽']], ['ЛЕС', '🌲', ['🌊', '🏠']], ['МАК', '🌺', ['🍄', '🐝']], ['СЫР', '🧀', ['🍎', '🥕']], ['МЯЧ', '⚽', ['🚗', '📚']], ['ЖУК', '🪲', ['🦋', '🐟']], ['СУП', '🍲', ['🍦', '🍪']], ['НОС', '👃', ['👂', '👀']]];
-  const READ_WORDPIC_2 = [['КОТ СПИТ', '😴🐱', ['🏃🐱', '🍽️🐱']], ['МАМА И Я', '👩👧', ['🐻🦊', '🚗🏠']], ['РЫБА В ВОДЕ', '🐟🌊', ['🐟🍳', '🐦🌳']], ['ДОМ И ЛЕС', '🏠🌲', ['🌊⛵', '🍎🍐']], ['ЛУНА НА НЕБЕ', '🌙✨', ['☀️🌻', '🌧️☂️']], ['ЛИСА ИДЕТ', '🦊🌲', ['🐻💤', '🐸🌊']]];
+  const READ_WORDPIC_2 = [['КОТ СПИТ', '😴🐱', ['🏃🐱', '🍽️🐱']], ['МАМА И Я', '👩👧', ['🐻🦊', '🚗🏠']], ['РЫБА В ВОДЕ', '🐟🌊', ['🐟🍳', '🐦🌳']], ['ДОМ И ЛЕС', '🏠🌲', ['🌊⛵', '🍎🍐']], ['ЛУНА НА НЕБЕ', '🌙✨', ['☀️🌻', '🌧️☂️']], ['ЛИСА ИДЁТ', '🦊🐾', ['🐻💤', '🐸🌊']]];
   const READ_FIRST = [['УТКА', '🦆', 'У', ['А', 'О']], ['МЯЧ', '⚽', 'М', ['Н', 'П']], ['ЛУНА', '🌙', 'Л', ['М', 'С']], ['СЛОН', '🐘', 'С', ['К', 'Т']], ['РЫБА', '🐟', 'Р', ['Л', 'Б']], ['ДОМ', '🏠', 'Д', ['Т', 'М']], ['КОТ', '🐱', 'К', ['Г', 'П']], ['АРБУЗ', '🍉', 'А', ['О', 'У']], ['ЁЖИК', '🦔', 'Ё', ['О', 'Е']], ['ТИГР', '🐯', 'Т', ['Д', 'К']], ['ШАР', '🎈', 'Ш', ['Ж', 'С']], ['ВОЛК', '🐺', 'В', ['Б', 'Ф']]];
   const READ_DECOYS = ['ПУ', 'НО', 'ТЫ', 'КИ', 'ЛО', 'ША', 'БУ', 'ВА', 'ДО', 'РА', 'МИ', 'СА'];
 
@@ -734,7 +734,7 @@
         return Object.assign(base, {
           t: `Лови ${ws.label}`, s: `Цель: ${goal}`, type: 'whack',
           target: ws.target, other: ws.other, label: ws.label, goal, speed,
-          hint: `Нажимай только на ${ws.label}! Остальных не трогай.`
+          hint: `Нажимай только на ${ws.label}! Другие не трогай.`
         });
       }
       if (type === 'bihand') {
@@ -759,8 +759,8 @@
       const rPools = [
         ['letters', 'first'],
         ['letters', 'first', 'fusion', 'clapsyll'],
-        ['fusion', 'syll', 'clapsyll', 'missing', 'wordpic'],
-        ['syll', 'missing', 'build', 'wordpic', 'lookalike'],
+        ['letters', 'fusion', 'syll', 'clapsyll', 'missing', 'wordpic'],
+        ['letters', 'fusion', 'syll', 'missing', 'build', 'wordpic', 'lookalike'],
         ['lookalike', 'truefalse', 'missing', 'build', 'wordpic'],
         ['lookalike', 'truefalse', 'fillphrase', 'missing', 'build']
       ];
@@ -781,7 +781,7 @@
           word: it.word, pic: it.pic, bad: seededShuffle(it.bad, rng).slice(0, badCnt)
         }));
         return Object.assign(base, {
-          t: 'Ловушка для глаз', s: `${count} слов · читай до конца`, type: 'lookalike', items,
+          t: 'Ловушка для глаз', s: `${count} ${ruPlural(count, 'слово', 'слова', 'слов')} · читай до конца`, type: 'lookalike', items,
           hint: 'Не торопись! Дочитай каждую букву слова до конца.'
         });
       }
@@ -792,7 +792,7 @@
         const falses = pickFresh(READ_TRUEFALSE.filter(x => !x.isTrue), count - half, 'read_tf', x => x.text);
         const items = seededShuffle([...trues, ...falses], rng);
         return Object.assign(base, {
-          t: 'Правда или небылица?', s: `${count} фраз · читай сам`, type: 'truefalse', items,
+          t: 'Правда или небылица?', s: `${count} ${ruPlural(count, 'фраза', 'фразы', 'фраз')} · читай сам`, type: 'truefalse', items,
           hint: 'Прочитай предложение. Так бывает на самом деле или это шутка?'
         });
       }
@@ -804,13 +804,13 @@
           bad: seededShuffle(it.bad, rng).slice(0, badCnt)
         }));
         return Object.assign(base, {
-          t: 'Допиши фразу', s: `${count} предложений`, type: 'fillphrase', items,
+          t: 'Допиши фразу', s: `${count} ${ruPlural(count, 'предложение', 'предложения', 'предложений')}`, type: 'fillphrase', items,
           hint: 'Выбери слово, которое подходит по смыслу!'
         });
       }
 
       if (type === 'letters') {
-        const maxStage = [2, 3, 4, 5, 6, READ_LETTERS.length][li];
+        const maxStage = [3, 5, READ_LETTERS.length, READ_LETTERS.length, READ_LETTERS.length, READ_LETTERS.length][li];
         const allowed = READ_LETTERS.slice(0, maxStage);
         const scored = allowed.map((g, idx) => ({
           g, idx,
@@ -827,7 +827,7 @@
         });
       }
       if (type === 'fusion') {
-        const fBand = li <= 1 ? 0 : li <= 3 ? 1 : 2;
+        const fBand = li <= 1 ? 0 : li <= 2 ? 1 : 2;
         const src = READ_FUSION[fBand] || READ_FUSION[1];
         const fb = fBand === 2 ? READ_FUSION[1] : READ_FUSION[Math.min(2, fBand + 1)];
         const count = [4, 4, 5, 5, 6, 6][li];
@@ -845,7 +845,7 @@
         const items = pickFresh(src, count, isSpell ? 'read_miss_s' : 'read_miss_g', it => it.word);
         return Object.assign(base, {
           t: isSpell ? 'Слово по буквам' : 'Пропавшая буква',
-          s: isSpell ? `${count} слова из букв` : `${count} слов · вставь букву`,
+          s: isSpell ? `${count} ${ruPlural(count, 'слово', 'слова', 'слов')} из букв` : `${count} ${ruPlural(count, 'слово', 'слова', 'слов')} · вставь букву`,
           type: 'missing', mode: isSpell ? 'spell' : 'gap', items,
           hint: isSpell ? 'Нажимай буквы по порядку, чтобы собрать слово!' : 'Какая буква спряталась в слове?'
         });
@@ -855,7 +855,7 @@
         const pool = li <= 1 ? READ_CLAP.filter(x => x.syls.length <= 2) : READ_CLAP;
         const items = pickFresh(pool, count, 'read_clap', it => it.word);
         return Object.assign(base, {
-          t: 'Хлопни слоги', s: `${count} слов · посчитай слоги`, type: 'clapsyll',
+          t: 'Хлопни слоги', s: `${count} ${ruPlural(count, 'слово', 'слова', 'слов')} · посчитай слоги`, type: 'clapsyll',
           items,
           hint: 'Хлопай по кнопке на каждый слог и выбери число!'
         });
@@ -888,7 +888,7 @@
         const items = pickFresh(isPhrase ? READ_WORDPIC_2 : READ_WORDPIC_1, itemCnt, 'read_wp', it => it[0], isPhrase ? READ_WORDPIC_1 : READ_WORDPIC_2);
         return Object.assign(base, {
           t: isPhrase ? 'Читаем фразы' : 'Слово и картинка',
-          s: isPhrase ? `${itemCnt} предложений` : `${itemCnt} слов`,
+          s: isPhrase ? `${itemCnt} ${ruPlural(itemCnt, 'фраза', 'фразы', 'фраз')}` : `${itemCnt} ${ruPlural(itemCnt, 'слово', 'слова', 'слов')}`,
           type: 'wordpic', small: isPhrase, items,
           hint: 'Прочитай внимательно и выбери подходящую картинку!'
         });
@@ -903,7 +903,7 @@
         return [w, pic, l, [...bad, extra]];
       });
       return Object.assign(base, {
-        t: 'Первый звук', s: li >= 4 ? `${firstCnt} слов · 4 варианта` : `${firstCnt} слов · с какой буквы?`, type: 'first', items,
+        t: 'Первый звук', s: li >= 4 ? `${firstCnt} ${ruPlural(firstCnt, 'слово', 'слова', 'слов')} · 4 варианта` : `${firstCnt} ${ruPlural(firstCnt, 'слово', 'слова', 'слов')} · с какой буквы?`, type: 'first', items,
         hint: 'Скажи слово медленно. Какой звук первый?'
       });
     }
@@ -1053,11 +1053,11 @@
           hint: li >= 4 ? 'Читай внимательно: просим съедобное или несъедобное!' : 'Выбери то, что можно скушать!'
         });
       }
-      return Object.assign(base, {
-        t: 'Кто где живёт?', s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
-        type: 'habitat', rounds, optCount, seed,
-        hint: 'Выбери зверушку, которая живёт в этом месте!'
-      });
+        return Object.assign(base, {
+          t: 'Кто где живёт?', s: `${rounds} ${ruPlural(rounds, 'задачка', 'задачки', 'задачек')}`,
+          type: 'habitat', rounds, optCount, seed,
+          hint: 'Выбери, кто живёт в этом месте!'
+        });
     }
 
     // math (default) — 6 smooth levels
@@ -1072,8 +1072,9 @@
     const type = chooseType(maPools[li]);
     if (type === 'numintro') {
       const nums = li === 0 ? [1, 2, 3, 4, 5] : (rng() < 0.5 ? [1, 2, 3, 4, 5] : [6, 7, 8, 9, 10]);
+      const isNums = nums[nums.length - 1] >= 10;
       return Object.assign(base, {
-        t: `Цифры ${nums[0]}–${nums[nums.length - 1]}`, s: 'Учим и находим', type: 'numintro', nums,
+        t: `${isNums ? 'Числа' : 'Цифры'} ${nums[0]}–${nums[nums.length - 1]}`, s: 'Учим и находим', type: 'numintro', nums,
         hint: 'Познакомься с цифрами, а потом найди каждую!'
       });
     }
@@ -1083,7 +1084,7 @@
       const rounds = [4, 4, 5, 5, 6, 6][li];
       return Object.assign(base, {
         t: `Посчитай до ${max}`, s: `${rounds} ${ruPlural(rounds, 'картинка', 'картинки', 'картинок')}`, type: 'count', min, max, rounds,
-        hint: 'Посчитай картинки по порядку и нажми цифру!'
+        hint: max >= 10 ? 'Посчитай картинки по порядку и нажми число!' : 'Посчитай картинки по порядку и нажми цифру!'
       });
     }
     if (type === 'compare') {
@@ -1103,14 +1104,14 @@
       const rounds = [4, 4, 5, 5, 6, 6][li];
       return Object.assign(base, {
         t: 'Соседи числа', s: min > 1 ? `Ряд ${min}–${max}` : `Ряд до ${max}`, type: 'neighbors', min, max, rounds,
-        hint: 'Какая цифра спряталась на месте вопроса?'
+        hint: max >= 10 ? 'Какое число спряталось на месте вопроса?' : 'Какая цифра спряталась на месте вопроса?'
       });
     }
     if (type === 'compose') {
       if (li >= 5) {
         const targets = seededShuffle([11, 12, 14, 15, 16, 18], rng);
         return Object.assign(base, {
-          t: 'Состав числа до 20', s: 'В уме до 18', type: 'compose',
+          t: 'Состав числа до 18', s: 'В уме до 18', type: 'compose',
           targets, noFrame: true,
           hint: 'Подумай в уме, сколько не хватает до нужного числа!'
         });
@@ -1130,7 +1131,7 @@
       t: op === '+' ? `Сложение до ${maxVal}` : op === '-' ? `Вычитание до ${maxVal}` : `Задачки до ${maxVal}`,
       s: li >= 5 ? `Примеры ${minVal}–${maxVal}` : `${rounds} ${ruPlural(rounds, 'пример', 'примера', 'примеров')}`,
       type: 'mathops', op, minSum: minVal, maxSum: maxVal, minNum: minVal, maxNum: maxVal, rounds,
-      hint: op === '-' ? 'Посчитай, сколько осталось!' : 'Внимательно смотри на знак: плюс или минус!'
+      hint: op === '+' ? 'Посчитай, сколько стало вместе!' : op === '-' ? 'Посчитай, сколько осталось!' : 'Внимательно смотри на знак: плюс или минус!'
     });
   }
 
@@ -1151,8 +1152,8 @@
     read: {
       1: ['letters', 'first'],
       2: ['letters', 'first', 'fusion', 'clapsyll'],
-      3: ['fusion', 'syll', 'clapsyll', 'missing', 'wordpic'],
-      4: ['syll', 'missing', 'build', 'wordpic', 'lookalike'],
+      3: ['letters', 'fusion', 'syll', 'clapsyll', 'missing', 'wordpic'],
+      4: ['letters', 'fusion', 'syll', 'missing', 'build', 'wordpic', 'lookalike'],
       5: ['lookalike', 'truefalse', 'missing', 'build', 'wordpic'],
       6: ['lookalike', 'truefalse', 'fillphrase', 'missing', 'build']
     },
@@ -1192,7 +1193,6 @@
 
   function generateTrail(sid, profile) {
     const baseSeed = ((profile && profile.genSeed && profile.genSeed[sid]) || 1) * 9973 + sid.length * 131 + (sid.charCodeAt(0) * 17);
-    const rng = mulberry32(baseSeed);
     const liveSkill = getSkill(profile, sid);
     const savedSteps = (profile && profile.genSteps && profile.genSteps[sid]) || {};
     const gp = (profile && profile.genProgress) || {};
@@ -1223,6 +1223,7 @@
         out.push(L);
         continue;
       }
+      const stepRng = mulberry32(baseSeed + (i + 1) * 104729);
       const offset = Math.max(0, i - nextIdx);
       const targetDiff = clamp(liveSkill + offset * 0.08, 0.2, 3.0);
       const pool = (secPools[levelOf(targetDiff)] || secPools[2]).slice();
@@ -1232,7 +1233,7 @@
         chosenType = ((i + shift) % 3 === 2) ? 'finishdraw' : 'trace';
       } else {
         const cand = (pool.length > 1 && prevType) ? pool.filter(t => t !== prevType) : pool;
-        chosenType = cand[rInt(rng, cand.length)];
+        chosenType = cand[rInt(stepRng, cand.length)];
       }
       const lessonSeed = baseSeed + (i + 1) * 7919 + Math.round(targetDiff * 10) * 31;
       const L = generateLesson(sid, targetDiff, lessonSeed, { type: chosenType, stepIdx: i, profile, used: trailUsed });

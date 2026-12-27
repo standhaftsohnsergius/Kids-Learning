@@ -50,7 +50,7 @@
   function norm(text) {
     return String(text || '')
       .toLowerCase()
-      .replace(/[\u{10000}-\u{10FFFF}\u2600-\u27BF\uFE0F\u200D]/gu, ' ')
+      .replace(/[\u{10000}-\u{10FFFF}\u2190-\u21FF\u2300-\u23FF\u25A0-\u27BF\u2B00-\u2BFF\u3030\u00B7\uFE0F\u200D]/gu, ' ')
       .replace(/[«»„“”"'`]/g, ' ')
       .replace(/[—–]/g, ' ')
       .replace(/[.!?,;:()\[\]{}…]+/g, ' ')
@@ -64,40 +64,89 @@
     return all[voiceId];
   }
 
+  const yoIndexCache = new WeakMap();
+  function getYoIndex(map) {
+    let idx = yoIndexCache.get(map);
+    if (idx) return idx;
+    idx = Object.create(null);
+    const keys = Object.keys(map);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (k.indexOf('ё') >= 0) {
+        idx[k.replace(/ё/g, 'е')] = k;
+      }
+    }
+    yoIndexCache.set(map, idx);
+    return idx;
+  }
+
   const LETTER_CLIP_ALIAS = {
     'х': 'ха', 'ж': 'жэ', 'ф': 'эф', 'ч': 'че', 'щ': 'ща', 'ц': 'цэ', 'й': 'и краткое'
   };
 
-  function lookupKey(map, raw, hero) {
-    const k = norm(raw);
-    if (!k) return null;
+  const PHRASE_ALIAS = {
+    'зайка приветствует тебя ксилофон весёлый барабан и игры на слух и чувство ритма': 'зайка приветствует тебя нотки ритм ксилофон и музыкальный слух',
+    'поставь знак больше меньше или равно': 'сравни две группы больше меньше или равно',
+    'какая цифра спряталась': 'какая цифра спряталась на месте вопроса',
+    'какое число спряталось': 'какая цифра спряталась на месте вопроса',
+    'какое число спряталось на месте вопроса': 'какая цифра спряталась на месте вопроса',
+    'звук короткий или длинный': 'послушай звук он короткий или длинный',
+    'три': '3',
+    'два': '2',
+    'один': '1'
+  };
+
+  function resolveOne(map, k, hero) {
+    const yoIdx = getYoIndex(map);
     const alt = k.replace(/ё/g, 'е');
     if (hero) {
       const hk = hero + ':' + k;
-      if (map[hk]) return hk;
-      if (alt !== k) {
-        const ha = hero + ':' + alt;
-        if (map[ha]) return ha;
-      }
+      if (map[hk]) return { key: hk, heroMatched: true };
+      if (alt !== k && map[hero + ':' + alt]) return { key: hero + ':' + alt, heroMatched: true };
+      if (yoIdx[hero + ':' + alt]) return { key: yoIdx[hero + ':' + alt], heroMatched: true };
     }
-    if (map[k]) return k;
-    if (alt !== k && map[alt]) return alt;
+    if (map[k]) return { key: k, heroMatched: false };
+    if (alt !== k && map[alt]) return { key: alt, heroMatched: false };
+    if (yoIdx[alt]) return { key: yoIdx[alt], heroMatched: false };
+    return null;
+  }
+
+  function lookupKeyMeta(map, raw, hero) {
+    const k = norm(raw);
+    if (!k) return null;
+    const hit = resolveOne(map, k, hero);
+    if (hit) return hit;
+    const pAlias = PHRASE_ALIAS[k] || PHRASE_ALIAS[k.replace(/ё/g, 'е')];
+    if (pAlias) {
+      const ah = resolveOne(map, pAlias, hero);
+      if (ah) return ah;
+    }
     const alias = LETTER_CLIP_ALIAS[k];
     if (alias) {
-      if (hero && map[hero + ':' + alias]) return hero + ':' + alias;
-      if (map[alias]) return alias;
+      const lh = resolveOne(map, alias, hero);
+      if (lh) return lh;
     }
     return null;
   }
 
+  function lookupKey(map, raw, hero) {
+    const r = lookupKeyMeta(map, raw, hero);
+    return r ? r.key : null;
+  }
+
   function allKeys(map, parts, hero) {
     const out = [];
+    let anyHero = false, anyPlain = false;
     for (const p of parts) {
       if (p == null) return null;
-      const k = lookupKey(map, p, hero);
-      if (!k) return null;
-      out.push(k);
+      const r = lookupKeyMeta(map, p, hero);
+      if (!r) return null;
+      if (r.heroMatched) anyHero = true;
+      else anyPlain = true;
+      out.push(r.key);
     }
+    // В режиме cast не склеиваем внутри одной фразы голос другого героя с дефолтным Колобком
+    if (hero && hero !== 'kolobok' && anyHero && anyPlain) return null;
     return out.length ? out : null;
   }
 
@@ -122,7 +171,7 @@
     }
 
     // 3. Похвала после урока (+ "Три звезды!" + "Уровень вырос!")
-    m = low.match(/^(молодец|здорово|ты умница|великолепно|супер|отлично|браво|умница)!?(?:\s+(три звезды)!?)?(?:\s+(уровень вырос)!?)?$/);
+    m = low.match(/^(молодец|здорово|ты умница|великолепно|супер|умница)!?(?:\s+(три звезды)!?)?(?:\s+(уровень вырос)!?)?$/);
     if (m) {
       const parts = [m[1]];
       if (m[2]) parts.push(m[2]);
@@ -256,7 +305,7 @@
     if (m) return allKeys(map, ['прибавь к', m[1], 'ещё', m[2], 'получится', m[3]], hero);
 
     m = low.match(/^отсчитай от (\d+) назад (\d+) раз(а)?:\s*получится (\d+)[.!?]*$/);
-    if (m) return allKeys(map, ['отсчитай от', m[1], 'назад', m[2], m[3] ? 'раза получится' : 'получится', m[4]], hero);
+    if (m) return m[3] ? allKeys(map, ['отсчитай от', m[1], 'назад', m[2], 'раза получится', m[4]], hero) : null;
 
     m = low.match(/^назови числа по порядку:\s*([^?]+)\??$/);
     if (m) {
@@ -405,7 +454,7 @@
   }
 
   function loadVoiceBytes(voiceId) {
-    const vid = VOICE_MAP[voiceId] ? voiceId : 'cast';
+    const vid = VOICE_MAP[voiceId] ? voiceId : 'xenia';
     if (voiceData[vid]) return Promise.resolve(voiceData[vid]);
     if (voiceLoads[vid]) return voiceLoads[vid];
     const meta = VOICE_MAP[vid];
@@ -631,6 +680,7 @@
           if (!ok) {
             activeNativeCb = null;
             stop();
+            if (opts && typeof opts.onFallback === 'function') opts.onFallback();
           }
           return;
         }
@@ -653,7 +703,10 @@
           startPlayback(data);
         })
         .catch(() => {
-          if (token === playToken) stop();
+          if (token === playToken) {
+            stop();
+            if (opts && typeof opts.onFallback === 'function') opts.onFallback();
+          }
         });
     }
 

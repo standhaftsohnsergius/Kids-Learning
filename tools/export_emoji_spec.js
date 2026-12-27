@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const WEB_FILES = ['app.js', 'engine.js', 'modules.js', 'reading.js', 'drawing.js'];
+const WEB_FILES = ['app.js', 'engine.js', 'modules.js', 'reading.js', 'drawing.js', 'paywall.js'];
 
 // Categories:
 //   hero  — already rendered by original SVG heroes in app.js (renderPic)
@@ -194,7 +194,6 @@ const CATALOG = {
   '🔍': { id: 'obj_loupe', cat: 'game', sub: 'Транспорт и предметы', ru: 'Лупа сыщика', prio: 'P2', note: '' },
   '🐾': { id: 'obj_paws', cat: 'game', sub: 'Транспорт и предметы', ru: 'Следы лапок', prio: 'P2', note: '' },
   '🧺': { id: 'obj_basket', cat: 'game', sub: 'Транспорт и предметы', ru: 'Корзинка', prio: 'P2', note: '' },
-  '📝': { id: 'obj_notebook', cat: 'game', sub: 'Транспорт и предметы', ru: 'Записка / тетрадь', prio: 'P2', note: '' },
 
   // === GAME: PEOPLE / CHARACTERS / EXPRESSIONS ===
   '👩': { id: 'ppl_mom', cat: 'game', sub: 'Люди и эмоции', ru: 'Мама', prio: 'P1', note: 'Очень заметна в «Собери слово: МАМА»' },
@@ -294,7 +293,6 @@ const CATALOG = {
   '🔧': { id: 'ui_wrench', cat: 'ui', sub: 'UI-иконки', ru: 'Мастерская ракеты', prio: 'SVG', note: '' },
   '🛠': { id: 'ui_tools', cat: 'ui', sub: 'UI-иконки', ru: 'Инструменты', prio: 'SVG', note: '' },
   '➖': { id: 'ui_minus', cat: 'ui', sub: 'UI-иконки', ru: 'Уменьшить', prio: 'SVG', note: '' },
-  '➕': { id: 'ui_plus', cat: 'ui', sub: 'UI-иконки', ru: 'Увеличить', prio: 'SVG', note: '' },
   '📤': { id: 'ui_export', cat: 'ui', sub: 'UI-иконки', ru: 'Экспорт JSON', prio: 'SVG', note: '' },
   '📋': { id: 'ui_clipboard', cat: 'ui', sub: 'UI-иконки', ru: 'Копировать код', prio: 'SVG', note: '' },
   '📥': { id: 'ui_import', cat: 'ui', sub: 'UI-иконки', ru: 'Импорт профиля', prio: 'SVG', note: '' },
@@ -315,12 +313,19 @@ const CATALOG = {
   '🕵': { id: 'ppl_detective', cat: 'game', sub: 'Космодром и Гардероб', ru: 'Сыщик (наряд)', prio: 'P1', note: 'Гардероб' },
   '🕶': { id: 'obj_sunglasses', cat: 'game', sub: 'Космодром и Гардероб', ru: 'Тёмные очки (наряд «Кибер-очки»)', prio: 'P1', note: 'Гардероб' },
   '🎧': { id: 'obj_headphones', cat: 'game', sub: 'Космодром и Гардероб', ru: 'Наушники (наряд)', prio: 'P1', note: 'Гардероб' },
-  '🤠': { id: 'ppl_explorer', cat: 'game', sub: 'Космодром и Гардероб', ru: 'Исследователь в шлеме (наряд)', prio: 'P1', note: 'Гардероб' }
+  '🤠': { id: 'ppl_explorer', cat: 'game', sub: 'Космодром и Гардероб', ru: 'Исследователь в шлеме (наряд)', prio: 'P1', note: 'Гардероб' },
+
+  // === v1.16.0: цифры-плитки и иконка семьи ===
+  '1\u20E3': { id: 'ui_num_1', cat: 'ui', sub: 'Цифры', ru: 'Цифра 1', prio: 'SVG', note: 'Узоры PUZZ[7]' },
+  '2\u20E3': { id: 'ui_num_2', cat: 'ui', sub: 'Цифры', ru: 'Цифра 2', prio: 'SVG', note: 'Узоры PUZZ[7]' },
+  '3\u20E3': { id: 'ui_num_3', cat: 'ui', sub: 'Цифры', ru: 'Цифра 3', prio: 'SVG', note: 'Узоры PUZZ[7]' },
+  '4\u20E3': { id: 'ui_num_4', cat: 'ui', sub: 'Цифры', ru: 'Цифра 4', prio: 'SVG', note: 'Узоры PUZZ[7]' },
+  '👨‍👩‍👧‍👦': { id: 'ui_family', cat: 'ui', sub: 'Профили', ru: 'Семья (профили)', prio: 'SVG', note: 'paywall.js' }
 };
 
 function scan() {
   const seg = new Intl.Segmenter('ru', { granularity: 'grapheme' });
-  const re = /\p{Extended_Pictographic}/u;
+  const re = /(?:\p{Extended_Pictographic}|\u20E3)/u;
   const stats = new Map();
   for (const fname of WEB_FILES) {
     const full = path.join(ROOT, 'web', fname);
@@ -329,8 +334,9 @@ function scan() {
     for (const { segment } of seg.segment(txt)) {
       if (!re.test(segment)) continue;
       const clean = segment.replace(/\uFE0F/g, '');
-      if (!stats.has(clean)) stats.set(clean, { emoji: clean, count: 0, files: new Set() });
+      if (!stats.has(clean)) stats.set(clean, { emoji: clean, rawEmoji: segment, count: 0, files: new Set() });
       const rec = stats.get(clean);
+      if (segment.includes('\uFE0F') && !rec.rawEmoji.includes('\uFE0F')) rec.rawEmoji = segment;
       rec.count++;
       rec.files.add(fname);
     }
@@ -349,6 +355,7 @@ const rows = [...stats.values()].map(s => {
   const m = CATALOG[s.emoji];
   return {
     emoji: s.emoji,
+    rawEmoji: s.rawEmoji,
     id: m.id,
     cat: m.cat,
     sub: m.sub,
@@ -457,7 +464,7 @@ const inlineSvg = {};
 const readyObj = {};
 for (const r of artEntries) {
   emojiToId[r.emoji] = r.id;
-  idToMeta[r.id] = { e: r.emoji, l: r.ru };
+  idToMeta[r.id] = { e: r.rawEmoji || r.emoji, l: r.ru };
   if (SVG_PACK[r.id]) inlineSvg[r.id] = SVG_PACK[r.id];
   if (READY_IDS[r.id]) readyObj[r.id] = true;
 }
@@ -474,18 +481,21 @@ const artJs = `'use strict';
  */
 (function (global) {
   let svgUid = 0;
+  const SEG = (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function')
+    ? new Intl.Segmenter('ru', { granularity: 'grapheme' })
+    : null;
 
   // Список готовых файлов в web/art/<id>.webp (true = файл подключён в сборке).
   const READY = Object.assign(Object.create(null), ${JSON.stringify(readyObj, null, 2).replace(/\n/g, '\n  ')});
 
   // Глянцевые 3D inline-SVG (уникальные ID градиентов подставляются при каждом рендере).
-  const INLINE_SVG = ${JSON.stringify(inlineSvg, null, 2).replace(/\n/g, '\n  ')};
+  const INLINE_SVG = Object.assign(Object.create(null), ${JSON.stringify(inlineSvg, null, 2).replace(/\n/g, '\n  ')});
 
   // Карта нормализованных эмодзи (без \\uFE0F) -> семантический ID ассета
-  const EMOJI_TO_ID = ${JSON.stringify(emojiToId, null, 2).replace(/\n/g, '\n  ')};
+  const EMOJI_TO_ID = Object.assign(Object.create(null), ${JSON.stringify(emojiToId, null, 2).replace(/\n/g, '\n  ')});
 
-  // Метаданные ID -> { e: запасной эмодзи, l: подпись alt/aria }
-  const META = ${JSON.stringify(idToMeta, null, 2).replace(/\n/g, '\n  ')};
+  // Метаданные ID -> { e: запасной эмодзи (с \\uFE0F), l: подпись alt/aria }
+  const META = Object.assign(Object.create(null), ${JSON.stringify(idToMeta, null, 2).replace(/\n/g, '\n  ')});
 
   const escAttr = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -494,7 +504,14 @@ const artJs = `'use strict';
   }
 
   function idForEmoji(em) {
-    return EMOJI_TO_ID[normalizeEmoji(em)] || null;
+    const n = normalizeEmoji(em);
+    if (!n) return null;
+    if (EMOJI_TO_ID[n]) return EMOJI_TO_ID[n];
+    // Фолбэк для модификаторов оттенка кожи и гендерных ZWJ-суффиксов
+    const stripped = n
+      .replace(/[\\u{1F3FB}-\\u{1F3FF}]/gu, '')
+      .replace(/\\u200D[\\u2640\\u2642]$/u, '');
+    return stripped && EMOJI_TO_ID[stripped] ? EMOJI_TO_ID[stripped] : null;
   }
 
   function isReady(id) {
@@ -559,27 +576,39 @@ const artJs = `'use strict';
    * Заменяет в HTML/строке явные токены {art:id} и зарегистрированные готовые эмодзи на SVG/WebP-арт.
    * Не трогает HTML-теги <...>, не меняет неготовые эмодзи и сохраняет составной 🐻‍❄️.
    */
+  const SORTED_KEYS = Object.keys(EMOJI_TO_ID).sort((a, b) => b.length - a.length);
+  const FALLBACK_RE = SORTED_KEYS.length
+    ? new RegExp(SORTED_KEYS.map(k => k.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&') + '\\uFE0F?').join('|'), 'g')
+    : null;
+
   function replaceInString(str) {
     if (str == null) return '';
-    let out = String(str).replace(/\\{art:([a-z0-9_]+)\\}/gi, (_, id) => pic(id));
+    const out = String(str);
     if (!Object.keys(READY).length && !Object.keys(INLINE_SVG).length) return out;
-    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
-      const seg = new Intl.Segmenter('ru', { granularity: 'grapheme' });
-      let res = '';
-      // Не заменяем внутри HTML-тегов <...>
-      const parts = out.split(/(<[^>]+>)/g);
-      for (let i = 0; i < parts.length; i++) {
-        const part = parts[i];
-        if (!part || part[0] === '<') { res += part; continue; }
-        for (const item of seg.segment(part)) {
+    let res = '';
+    // Не заменяем внутри HTML-тегов <tag ...> (но не ломаемся на тексте вида "3 < 5 🍎 > 2")
+    const parts = out.split(/(<\\/?[a-zA-Z][^>]*>)/g);
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (!part) continue;
+      if (part[0] === '<' && /^<\\/?[a-zA-Z]/.test(part)) { res += part; continue; }
+      const withTokens = part.replace(/\\{art:([a-z0-9_]+)\\}/gi, (_, id) => pic(id));
+      if (SEG) {
+        for (const item of SEG.segment(withTokens)) {
           const g = item.segment;
           const id = idForEmoji(g);
           res += (id && isReady(id)) ? pic(id, { fallback: g }) : g;
         }
+      } else if (FALLBACK_RE) {
+        res += withTokens.replace(FALLBACK_RE, g => {
+          const id = idForEmoji(g);
+          return (id && isReady(id)) ? pic(id, { fallback: g }) : g;
+        });
+      } else {
+        res += withTokens;
       }
-      return res;
     }
-    return out;
+    return res;
   }
 
   global.KBArt = {

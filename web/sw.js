@@ -47,9 +47,17 @@ self.addEventListener('activate', event => {
 function buildRangeResponse(buffer, rangeHeader) {
   const total = buffer.byteLength;
   const m = /bytes=(\d*)-(\d*)/.exec(rangeHeader || '');
-  if (!m) return null;
-  let start = m[1] ? parseInt(m[1], 10) : 0;
-  let end = m[2] ? parseInt(m[2], 10) : total - 1;
+  if (!m || (!m[1] && !m[2])) return null;
+  let start, end;
+  if (!m[1] && m[2]) {
+    const suffix = parseInt(m[2], 10);
+    if (Number.isNaN(suffix) || suffix <= 0) return null;
+    start = Math.max(0, total - suffix);
+    end = total - 1;
+  } else {
+    start = parseInt(m[1], 10);
+    end = m[2] ? parseInt(m[2], 10) : total - 1;
+  }
   if (Number.isNaN(start)) start = 0;
   if (Number.isNaN(end) || end >= total) end = total - 1;
   if (start > end || start >= total) {
@@ -81,7 +89,8 @@ function handleMp3(req, url) {
   return caches.match(baseReq).then(cached => {
     if (cached && cached.status === 200) {
       if (!rangeHeader) return cached;
-      return cached.arrayBuffer().then(buf => buildRangeResponse(buf, rangeHeader) || cached);
+      const fallback = cached.clone();
+      return cached.arrayBuffer().then(buf => buildRangeResponse(buf, rangeHeader) || fallback);
     }
 
     // Не закешировано: отдаём запрос сети и один раз кладём полный 200-ответ в кэш
@@ -100,7 +109,7 @@ function handleMp3(req, url) {
         caches.open(CACHE).then(cache => cache.put(baseReq, copy));
       }
       return res;
-    });
+    }).catch(() => Response.error());
   });
 }
 
@@ -128,14 +137,14 @@ self.addEventListener('fetch', event => {
             caches.open(CACHE).then(cache => cache.put(req, copy));
           }
           return res;
-        });
+        }).catch(() => Response.error());
       })
     );
     return;
   }
 
   event.respondWith(
-    fetch(new Request(req, { cache: 'no-cache' }))
+    fetch(req, { cache: 'no-cache' })
       .then(res => {
         if (res && res.status === 200) {
           const copy = res.clone();

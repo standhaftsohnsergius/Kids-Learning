@@ -50,7 +50,7 @@ const store = {
 const settings = Object.assign({
   voice: true, voicePack: 'xenia', voiceVol: 1.0, sound: true, music: true, musicVol: 0.22, musicTrack: 'auto', limit: 15, breakMin: 15, trailMode: 'autogen',
   readSyllables: 'auto',
-  featRocket: true, featDaily: true, featStickers: false, featExtraSections: true, featOutfits: true
+  featRocket: true, featDaily: true, featExtraSections: true, featOutfits: true
 }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 if (!settings.v113VoiceSafe) {
@@ -139,24 +139,16 @@ function ensureProfiles() {
   }
 }
 const curProfile = () => profiles.find(p => p.id === activeProfileId) || profiles[0] || null;
-function applyAgeGroupToProfile(p, newAge, resetSkillToAge) {
-  if (!p || !KBEngine.AGE_GROUPS[newAge]) return;
-  const gp = p.genProgress || {};
-  const earned = Object.values(gp).reduce((sum, v) => sum + (Number(v) || 0), 0);
-  p.bankedStars = (Number(p.bankedStars) || 0) + earned;
-  p.ageGroup = newAge;
-  p.genProgress = {};
-  p.genTrailSkill = {};
-  if (resetSkillToAge) p.skill = KBEngine.defaultSkill(newAge);
-  const allSids = ['motor', 'neuro', 'read', 'puzzle', 'math', 'musiclab', 'world'];
-  p.genSeed = Object.assign({ motor: 1, neuro: 1, read: 1, puzzle: 1, math: 1, musiclab: 1, world: 1 }, p.genSeed || {});
-  allSids.forEach(s => { p.genSeed[s] = (Number(p.genSeed[s]) || 1) + 1; });
-}
 function deleteProfileById(id) {
   profiles = profiles.filter(pr => pr.id !== id);
   try {
-    if (LS) LS.removeItem('kolobok_drawings_' + id);
-    else store.set('drawings_' + id, []);
+    if (LS) {
+      LS.removeItem('kolobok_drawings_' + id);
+      LS.removeItem('kolobok_active_session_' + id);
+    } else {
+      store.set('drawings_' + id, []);
+      store.set('active_session_' + id, null);
+    }
   } catch (e) {}
   if (!profiles.length) {
     activeProfileId = null;
@@ -244,6 +236,10 @@ function closeRestOverlay() {
   if (restOverlayEl) {
     try { restOverlayEl.remove(); } catch (e) {}
     restOverlayEl = null;
+  }
+  if (musicLessonActive && window.KBMusic) {
+    KBMusic.setEnabled(false);
+    syncMusicButtons(false);
   }
   resetSessionTimer();
   if (sfx && sfx.ok) sfx.ok();
@@ -364,6 +360,7 @@ function openRestOverlay() {
   });
   restOverlayEl = el;
   document.body.appendChild(el);
+  syncMusicButtons();
   speak('Ты отлично позанимался! Всё сохранено. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak);
 }
 
@@ -456,6 +453,7 @@ function tone(freq, dur = .15, type = 'sine', vol = .18, delay = 0) {
   if (!settings.sound) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') { try { actx.resume().catch(() => {}); } catch (e) {} }
     const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
     o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
     o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + .02);
@@ -523,45 +521,43 @@ function speak(text, rate = RATE.talk, pitch = curPitch) {
     pr.finally(() => { if (speechSeq === mySeq) speechActive = false; });
     return pr;
   };
+  const speakSystemTts = () => {
+    if (speechSeq !== mySeq) return;
+    if (window.KBMusic) KBMusic.duck(Math.max(1400, sText.length * 75));
+    if (window.AndroidApp && typeof window.AndroidApp.say === 'function') {
+      curSpeechPromise = trackSpeech(new Promise(r => {
+        curSpeechResolve = r;
+        curSpeechTimer = setTimeout(resolveCurSpeech, Math.max(1200, sText.length * 95 + 700));
+      }));
+      window.AndroidApp.say(sText.toLowerCase(), rate, pitch);
+    } else if ('speechSynthesis' in window) {
+      curSpeechPromise = trackSpeech(new Promise(r => {
+        curSpeechResolve = r;
+        try {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(sText.toLowerCase());
+          u.lang = 'ru-RU'; u.rate = rate; u.pitch = pitch; u.volume = Math.max(0.1, Math.min(1.0, Number(settings.voiceVol ?? 1.0)));
+          if (ruVoice) u.voice = ruVoice;
+          u.onend = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
+          u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
+          curSpeechTimer = setTimeout(resolveCurSpeech, Math.max(1400, sText.length * 100 + 800));
+          speechSynthesis.speak(u);
+        } catch (e) { resolveCurSpeech(); }
+      }));
+    } else {
+      speechActive = false;
+      curSpeechPromise = trackSpeech(Promise.resolve());
+    }
+  };
   if (settings.voicePack !== 'tts' && window.KBVoices) {
-    const res = KBVoices.speak(sText, settings.voicePack || 'xenia', { rate, hero: curHero });
+    const res = KBVoices.speak(sText, settings.voicePack || 'xenia', { rate, hero: curHero, onFallback: speakSystemTts });
     if (res && res.handled) {
       curSpeechPromise = trackSpeech(res.done || Promise.resolve());
       return curSpeechPromise;
     }
     KBVoices.stop();
   }
-  if (window.KBMusic) KBMusic.duck(Math.max(1400, sText.length * 75));
-  if (window.AndroidApp && typeof window.AndroidApp.say === 'function') {
-    curSpeechPromise = trackSpeech(new Promise(r => {
-      curSpeechResolve = r;
-      curSpeechTimer = setTimeout(resolveCurSpeech, Math.max(1200, sText.length * 95 + 700));
-    }));
-    window.AndroidApp.say(sText.toLowerCase(), rate, pitch);
-    return curSpeechPromise;
-  }
-  if (!('speechSynthesis' in window)) {
-    curSpeechPromise = trackSpeech(Promise.resolve());
-    return curSpeechPromise;
-  }
-  curSpeechPromise = trackSpeech(new Promise(r => {
-    curSpeechResolve = r;
-    curSpeechTimer = setTimeout(resolveCurSpeech, Math.max(1400, sText.length * 105 + 800));
-    try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(sText.toLowerCase());
-      u.lang = 'ru-RU';
-      if (ruVoice) u.voice = ruVoice;
-      u.rate = rate;
-      u.pitch = pitch;
-      u.volume = Math.max(0.1, Math.min(1.0, Number(settings.voiceVol ?? 1.0)));
-      u.onend = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
-      u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
-      speechSynthesis.speak(u);
-    } catch (e) {
-      resolveCurSpeech();
-    }
-  }));
+  speakSystemTts();
   return curSpeechPromise;
 }
 
@@ -574,7 +570,8 @@ const IC = {
   musicOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M3 3l18 18"/></svg>',
   parent: '<svg viewBox="0 0 24 24" fill="none" stroke="#7D52FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M2.5 20c0-3.3 2.5-6 5.5-6s5.5 2.7 5.5 6M13.5 20c.2-2.6 1.6-4.6 3.5-4.6s3.4 2 3.5 4.6"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
-  redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 3v5.5h5.5"/></svg>'
+  redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 3v5.5h5.5"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-6h5v6"/></svg>'
 };
 
 /* ---------- characters (оригинальные персонажи русских народных сказок) ---------- */
@@ -590,7 +587,8 @@ const CH = {
 let svgUid = 0;
 const chEl = (id, cls = '', outfitOverride = null) => {
   const uid = ++svgUid;
-  let svg = CH[id].svg
+  const ch = CH[id] || CH.kolobok;
+  let svg = ch.svg
     .replace(/id="(g_[^"]+)"/g, `id="$1_${uid}"`)
     .replace(/url\(#(g_[^)]+)\)/g, `url(#$1_${uid})`);
   if (settings.featOutfits && window.KBModules && outfitOverride && outfitOverride !== 'none') {
@@ -610,18 +608,24 @@ const heroInline = id => {
 };
 const renderPic = raw => {
   if (raw == null) return '';
-  const parts = String(raw).split(/(<[^>]+>)/g);
+  const parts = String(raw).split(/(<\/?[a-zA-Z][^>]*>)/g);
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
-    if (!part || part[0] === '<') continue;
+    if (!part || (part[0] === '<' && /^<\/?[a-zA-Z]/.test(part))) continue;
     parts[i] = part
       .replace(/\{(kolobok|bear|fox|bunny|owl|hedgehog)\}/g, (_, id) => heroInline(id))
-      .replace(/🐻(?!\u200D)|🦊|🐰|🐇|🦉|🦔/g, m => heroInline(HERO_EMOJI_MAP[m]));
+      .replace(/(?:🐻(?!\u200D)|🦊|🐰|🐇|🦉|🦔)\uFE0F?/g, m => heroInline(HERO_EMOJI_MAP[m.replace(/\uFE0F/g, '')]));
   }
   const out = parts.join('');
   return (window.KBArt && typeof KBArt.replaceInString === 'function') ? KBArt.replaceInString(out) : out;
 };
-const pic = (idOrEmoji, opts) => (window.KBArt && typeof KBArt.pic === 'function') ? KBArt.pic(idOrEmoji, opts) : renderPic(idOrEmoji);
+const pic = (idOrEmoji, opts) => {
+  if (idOrEmoji != null) {
+    const hId = HERO_EMOJI_MAP[String(idOrEmoji).replace(/\uFE0F/g, '')];
+    if (hId) return heroInline(hId);
+  }
+  return (window.KBArt && typeof KBArt.pic === 'function') ? KBArt.pic(idOrEmoji, opts) : renderPic(idOrEmoji);
+};
 window.renderPic = renderPic;
 window.pic = pic;
 
@@ -684,12 +688,12 @@ const MOTOR = [
     paths: [{ n: 'Ленивая восьмёрка', p: P.fn(t => { const a = t * 2 * Math.PI; return [.5 + .38 * Math.sin(a), .5 + .2 * Math.sin(2 * a)]; }, 200) }, { n: 'Восьмёрка стоит', p: P.fn(t => { const a = t * 2 * Math.PI; return [.5 + .2 * Math.sin(2 * a), .5 + .38 * Math.sin(a)]; }, 200) }, { n: 'Сердечко', p: P.fn(t => { const a = t * 2 * Math.PI; return [.5 + .022 * 16 * Math.pow(Math.sin(a), 3), .48 - .022 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]; }, 200) }] },
   { t: 'Буквы-дорожки', s: 'О, С, Г, Л', hint: 'Это части настоящих букв. Скоро ты будешь их писать!',
     paths: [{ n: 'Буква О', p: P.circle(.5, .5, .24, .34, -Math.PI / 2) }, { n: 'Буква С', p: P.fn(t => { const a = -Math.PI / 4 - t * Math.PI * 1.5; return [.52 + .28 * Math.cos(a), .5 + .34 * Math.sin(a)]; }) }, { n: 'Буква Г', p: P.poly([.3, .88], [.3, .14], [.75, .14]) }, { n: 'Буква Л', p: P.poly([.2, .86], [.5, .14], [.8, .86]) }] },
-  { t: 'Без отрыва', s: 'Звезда, домик, молния', hint: 'Самое сложное! Нарисуй картинку, не отрывая пальчик.',
-    paths: [{ n: 'Молния', p: P.poly([.6, .1], [.3, .55], [.6, .5], [.38, .9]) }, { n: 'Конверт', p: P.poly([.15, .85], [.15, .4], [.85, .4], [.85, .85], [.15, .85], [.5, .55], [.85, .85]), alts: [
-      P.poly([.15, .85], [.15, .4], [.85, .4], [.85, .85], [.15, .85], [.5, .55], [.85, .85]),
-      P.poly([.15, .85], [.85, .85], [.85, .4], [.15, .4], [.15, .85], [.5, .55], [.85, .85]),
-      P.poly([.15, .85], [.5, .55], [.85, .85], [.85, .4], [.15, .4], [.15, .85], [.85, .85]),
-      P.poly([.15, .85], [.5, .55], [.85, .85], [.15, .85], [.15, .4], [.85, .4], [.85, .85])
+  { t: 'Без отрыва', s: 'Молния, конверт, звезда', hint: 'Самое сложное! Нарисуй картинку, не отрывая пальчик.',
+    paths: [{ n: 'Молния', p: P.poly([.6, .1], [.3, .55], [.6, .5], [.38, .9]) }, { n: 'Конверт', p: P.poly([.85, .4], [.85, .85], [.15, .85], [.15, .4], [.85, .4], [.5, .64], [.15, .4]), alts: [
+      P.poly([.15, .4], [.15, .85], [.85, .85], [.85, .4], [.15, .4], [.5, .64], [.85, .4]),
+      P.poly([.15, .4], [.5, .64], [.85, .4], [.15, .4], [.15, .85], [.85, .85], [.85, .4]),
+      P.poly([.15, .4], [.5, .64], [.85, .4], [.85, .85], [.15, .85], [.15, .4], [.85, .4]),
+      P.poly([.85, .4], [.5, .64], [.15, .4], [.15, .85], [.85, .85], [.85, .4], [.15, .4])
     ] }, { n: 'Звёздочка', p: P.poly([.5, .1], [.73, .85], [.12, .38], [.88, .38], [.27, .85], [.5, .1]) }] },
   { t: 'Буквы: П, И, М, З', s: 'Пишем печатные буквы', hint: 'Веди пальчик по букве без отрыва — как настоящий писатель!',
     paths: [
@@ -731,7 +735,7 @@ const NEURO = [
   { t: 'Лови ягодки', s: 'Внимание и стоп-сигнал', type: 'whack', target: '🍓', other: ['🐝', '🍄'], goal: 10, speed: 1500, hint: 'Нажимай только на ягодки! Пчёлку и грибок не трогай.' },
   { t: 'Зеркало', s: 'Повтори отражение', type: 'mirror', rows: 4, half: 3, rounds: 3, hint: 'Справа — волшебное зеркало. Закрась клеточки так, как будто левая картинка отразилась.' },
   { t: 'Весёлая разминка', s: 'Зайчик-коза-вилка, совушка', type: 'exercise', ex: ['bunny', 'owl', 'mirror'], hint: 'Двигайся вместе с мамой или папой — так веселее!' },
-  { t: 'Супер-память', s: 'Огоньки до 6 и пары', type: 'simon', max: 6, hint: 'Самое трудное испытание! Шепчи цвета про себя: «красный, синий…»' }
+  { t: 'Супер-память', s: 'Огоньки до 6', type: 'simon', max: 6, hint: 'Самое трудное испытание! Шепчи цвета про себя: «красный, синий…»' }
 ];
 
 const READ = [
@@ -781,20 +785,26 @@ const LESSONS = { motor: MOTOR.map(l => Object.assign({ type: 'trace' }, l)), ne
 let cleanup = null;
 let historyGuardPushed = false;
 let musicLessonActive = false;
+function applyMusicBtnState(btn, on) {
+  if (!btn) return;
+  btn.classList.toggle('music-on', on);
+  btn.innerHTML = on ? IC.music : IC.musicOff;
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.title = on ? 'Выключить фоновую музыку' : 'Включить фоновую музыку';
+}
 function syncMusicButtons(overrideOn) {
-  const on = typeof overrideOn === 'boolean' ? overrideOn : (musicLessonActive ? false : !!settings.music);
-  document.querySelectorAll('[data-music-btn]').forEach(btn => {
-    btn.classList.toggle('music-on', on);
-    btn.innerHTML = on ? IC.music : IC.musicOff;
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    btn.title = on ? 'Выключить фоновую музыку' : 'Включить фоновую музыку';
-  });
+  const on = typeof overrideOn === 'boolean'
+    ? overrideOn
+    : (musicLessonActive ? !!(window.KBMusic && KBMusic.isPlaying()) : !!settings.music);
+  document.querySelectorAll('[data-music-btn]').forEach(btn => applyMusicBtnState(btn, on));
   const mt = document.querySelector('.toggle[data-k="music"]');
   if (mt) mt.classList.toggle('on', !!settings.music);
 }
 function bindMusicBtn(btn) {
   if (!btn) return;
   btn.dataset.musicBtn = '1';
+  const curOn = musicLessonActive ? !!(window.KBMusic && KBMusic.isPlaying()) : !!settings.music;
+  applyMusicBtnState(btn, curOn);
   btn.onclick = () => {
     if (musicLessonActive) {
       const nextOn = !btn.classList.contains('music-on');
@@ -920,12 +930,12 @@ function home() {
   if (window.KBModules) {
     if (settings.featRocket) {
       const f = Math.max(0, (p.rocket && p.rocket.fuel) || 0);
-      dockItems.push(`<button type="button" class="mod-btn mod-rocket" data-mod="rocket"><span>${renderPic('🚀')}</span><div><b>Космодром</b><small>${renderPic('⚡')} ${f} топлива</small></div></button>`);
+      dockItems.push(`<button type="button" class="mod-btn mod-rocket" data-mod="rocket"><span>${renderPic('🚀')}</span><div><b>Космодром</b><small>${renderPic('⚡')} Топливо: ${f}</small></div></button>`);
     }
     if (settings.featDaily) {
       const dp = KBModules.getDailyPlan(p);
       const locked = pwOn && !KBPaywall.canAccessModule('daily');
-      dockItems.push(`<button type="button" class="mod-btn mod-daily${locked ? ' pw-locked' : ''}" data-mod="daily">${locked ? `<i class="plus-dot">${renderPic('👑')}</i>` : ''}<span>${renderPic('🗺️')}</span><div><b>Миссия дня</b><small>${locked ? 'В «Плюс»' : (dp.completedToday ? `${renderPic('✅')} готово` : `${dp.doneSteps.length}/3 шагов`)}</small></div></button>`);
+      dockItems.push(`<button type="button" class="mod-btn mod-daily${locked ? ' pw-locked' : ''}" data-mod="daily">${locked ? `<i class="plus-dot">${renderPic('👑')}</i>` : ''}<span>${renderPic('🗺️')}</span><div><b>Миссия дня</b><small>${locked ? 'В «Плюс»' : (dp.completedToday ? `${renderPic('✅')} готово` : `${dp.doneSteps.length} из 3 шагов · ×1,5 ★`)}</small></div></button>`);
     }
     if (settings.featOutfits) {
       const locked = pwOn && !KBPaywall.canAccessModule('wardrobe');
@@ -1020,7 +1030,7 @@ function profilePickerScreen(editMode = false) {
     if (editMode) {
       return `<div class="prof-card editing ${on ? 'on' : ''}">
         ${on ? '<span class="prof-cur">Сейчас</span>' : ''}
-        ${chEl(p.avatar, 'prof-big-av')}
+        ${chEl(p.avatar, 'prof-big-av', p.outfit)}
         <b>${esc(p.name)}</b>
         <small>${CH[p.avatar].name}</small>
         <div class="prof-card-acts">
@@ -1031,7 +1041,7 @@ function profilePickerScreen(editMode = false) {
     }
     return `<button class="prof-card ${on ? 'on' : ''}" data-id="${esc(p.id)}">
       ${on ? '<span class="prof-cur">Сейчас</span>' : ''}
-      ${chEl(p.avatar, 'prof-big-av')}
+      ${chEl(p.avatar, 'prof-big-av', p.outfit)}
       <b>${esc(p.name)}</b>
       <small>${CH[p.avatar].name}</small>
       <span class="prof-st">★ ${totalStars(p)}</span>
@@ -1089,6 +1099,7 @@ function profileEditorScreen(opts = {}) {
   const firstRun = !!opts.firstRun;
   let name = editing ? editing.name : '';
   let avatar = editing ? editing.avatar : 'kolobok';
+  const outfit = editing ? editing.outfit : 'none';
   setHero(avatar);
 
   const kbHtml = KBEngine.KB_ROWS.map(row => `<div class="kb-row">${row.map(ch => {
@@ -1105,7 +1116,7 @@ function profileEditorScreen(opts = {}) {
   <div class="scroll prof-edit-scroll">
     <div class="name-box">
       <div class="name-preview">
-        <div id="edAvWrap">${chEl(avatar, 'name-av')}</div>
+        <div id="edAvWrap">${chEl(avatar, 'name-av', outfit)}</div>
         <div class="name-val" id="nameVal"></div>
       </div>
       <div class="name-acts">
@@ -1160,7 +1171,7 @@ function profileEditorScreen(opts = {}) {
   el.querySelectorAll('.av-btn').forEach(b => b.onclick = () => {
     avatar = b.dataset.av;
     el.querySelectorAll('.av-btn').forEach(x => x.classList.toggle('on', x === b));
-    avWrap.innerHTML = chEl(avatar, 'name-av');
+    avWrap.innerHTML = chEl(avatar, 'name-av', outfit);
     setHero(avatar);
     sfx.tap();
     speak(`Я ${CH[avatar].name}!`);
@@ -1223,21 +1234,15 @@ function profileEditorScreen(opts = {}) {
   cleanup = () => { clearTimeout(greetT); window.removeEventListener('keydown', onKey); };
 }
 
-function holdButton(btn, ms, cb) {
-  let t, start, raf; const bar = btn.querySelector('.fillbar');
-  const stop = () => { clearTimeout(t); cancelAnimationFrame(raf); if (bar) bar.style.width = '0'; };
-  btn.addEventListener('pointerdown', e => { start = Date.now(); t = setTimeout(() => { stop(); cb(); }, ms); const step = () => { if (bar) bar.style.width = Math.min(100, (Date.now() - start) / ms * 100) + '%'; raf = requestAnimationFrame(step); }; step(); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
-  btn.addEventListener('contextmenu', e => e.preventDefault());
-}
-
 /* ---------- SECTION (адаптивная авто-тропинка уровней, Режим Б) ---------- */
 const TRAIL_DECOS = {
   motor: ['🥕', '🌼', '🍀', '🦋'],
   neuro: ['🍓', '🍯', '🌲', '⭐'],
   read: ['📚', '✨', '🌙', '🔔'],
   puzzle: ['🧩', '🍄', '🌻', '🎈'],
-  math: ['🍎', '🍄', '🌰', '✨']
+  math: ['🍎', '🍄', '🌰', '✨'],
+  musiclab: ['🎵', '🥁', '⭐', '✨'],
+  world: ['🌍', '🌸', '🦋', '☀️']
 };
 function sectionScreen(sid) {
   const p = curProfile();
@@ -1302,7 +1307,7 @@ function sectionScreen(sid) {
   const rocketFinishBadge = rocketHint
     ? `<div class="t-finish-rocket">${renderPic(
         allDone
-          ? `🚀 ${rocketHint.cat.name}: финишей ${rocketHint.finishes} · Проверь Мастерскую и Гардероб!`
+          ? `🚀 ${rocketHint.cat.name}: финишей ${rocketHint.finishes} · Проверь Космодром и Гардероб!`
           : rocketHint.nextItem && rocketHint.nextOutfit
             ? `🚀 За финиш: ${rocketHint.cat.name} «${rocketHint.nextItem.name}» + ${rocketHint.nextOutfit.emoji} «${rocketHint.nextOutfit.name}»`
             : rocketHint.nextItem
@@ -1461,6 +1466,7 @@ function restScreen(after) {
     }
   });
   app.appendChild(el);
+  syncMusicButtons();
   speak('Ты отлично позанимался! Пора отдохнуть. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak);
 }
 
@@ -1489,12 +1495,14 @@ function lesson(sid, idx, opts = {}) {
   } else if (mode === 'autogen' && customList && customList[idx]) {
     L = customList[idx];
     listLen = customList.length;
-  } else {
+  } else if (LESSONS[sid] && LESSONS[sid][idx]) {
     L = KBEngine.adaptLesson(sid, LESSONS[sid][idx], idx, skillVal);
+  } else {
+    L = KBEngine.generateLesson(sid, skillVal, Date.now() ^ (rnd(1 << 20)), { profile: p });
   }
   const tierLbl = L._levelLabel || ('Уровень ' + KBEngine.levelOf(skillVal));
   const subtitle = mode === 'daily'
-    ? `Миссия дня · ★ ×1.5 · ${tierLbl}`
+    ? `Миссия дня · ★ ×1,5 · ${tierLbl}`
     : mode === 'endless'
       ? `Тренировка · ${tierLbl}`
       : `Занятие ${idx + 1} из ${listLen} · ${tierLbl}`;
@@ -1589,10 +1597,14 @@ function lesson(sid, idx, opts = {}) {
           rocketFinishReward = KBModules.recordSectionFinish(p, sid, p.genSeed[sid] || 1);
         }
       }
+      const fuelBefore = (p.rocket && Number(p.rocket.fuel)) || 0;
       let dailyReward = null;
       if (window.KBModules && typeof KBModules.onLessonDone === 'function') {
         dailyReward = KBModules.onLessonDone(p, { sid, type: L.type, stars: st, mode, dailyStep: opts.dailyStep });
       }
+      const fuelAfter = (p.rocket && Number(p.rocket.fuel)) || 0;
+      const fuelAdded = Math.max(0, fuelAfter - fuelBefore);
+      const fuelAtCap = fuelAfter >= 120;
       saveProfiles();
       trackEvent('lesson-done-' + sid, 'Урок пройден: ' + s.name);
       (async () => {
@@ -1600,7 +1612,7 @@ function lesson(sid, idx, opts = {}) {
         if (!lessonAlive) return;
         await sleep(settings.voice ? 280 : 600);
         if (!lessonAlive) return;
-        result(el, s, sid, idx, st, { mode, customList, listLen, leveledUp, rocketFinishReward, dailyReward, onDailyDone: opts.onDailyDone });
+        result(el, s, sid, idx, st, { mode, customList, listLen, leveledUp, rocketFinishReward, dailyReward, fuelAdded, fuelAtCap, onDailyDone: opts.onDailyDone });
       })();
     }
   };
@@ -1621,7 +1633,7 @@ function lesson(sid, idx, opts = {}) {
   };
   $('#rep', el).onclick = () => speak(lastSay);
   $('#hint', el).onclick = () => { hints++; if (hintFn) hintFn(); else api.say(L.hint, { rate: RATE.hint }); };
-  const autoSpeakHint = ['trace', 'finishdraw', 'memory', 'simon', 'whack', 'bihand', 'mirror', 'jigsaw', 'maze', 'xylorepeat', 'pitchcmp', 'soundlen', 'rhythm'].includes(L.type);
+  const autoSpeakHint = ['trace', 'memory', 'simon', 'whack', 'bihand', 'mirror', 'jigsaw', 'maze', 'xylorepeat', 'pitchcmp', 'soundlen', 'rhythm'].includes(L.type);
   api.say(L.hint, { rate: RATE.hint, silent: !autoSpeakHint });
   const runner = RUN[L.type];
   const innerCleanup = runner(stage, L, api) || null;
@@ -1648,12 +1660,18 @@ function result(el, s, sid, idx, st, meta = {}) {
       ? 'Две звезды! Отлично, почти без ошибок — можно попробовать на три!'
       : 'Звезда за старание! Попробуй ещё раз — получится ещё лучше!';
   const dRew = (mode === 'daily' && meta.dailyReward) ? meta.dailyReward : null;
-  const fuelAwarded = dRew ? dRew.awardedFuel : st;
-  const fuelMsg = (settings.featRocket && fuelAwarded > 0) ? `<div class="fuel-bonus">${renderPic('⚡')} +${fuelAwarded} ${ruPlural(fuelAwarded, 'звезда', 'звезды', 'звёзд')} топлива в ракету!</div>` : '';
+  const fuelAwarded = meta.fuelAdded != null ? meta.fuelAdded : (dRew ? dRew.awardedFuel : st);
+  const fuelMsg = settings.featRocket
+    ? (fuelAwarded === 0 && meta.fuelAtCap
+        ? `<div class="fuel-bonus">${renderPic('⚡')} Бак ракеты полон — пора в полёт!</div>`
+        : fuelAwarded > 0
+          ? `<div class="fuel-bonus">${renderPic('⚡')} +${fuelAwarded} ${ruPlural(fuelAwarded, 'звезда', 'звезды', 'звёзд')} топлива в ракету!</div>`
+          : '')
+    : '';
   const dailyBonusMsg = dRew
     ? (dRew.awardedStars > 0
-        ? `<div class="daily-x15-pill">${renderPic('⭐')} Миссия дня ×1.5: <b>+${dRew.awardedStars} ${ruPlural(dRew.awardedStars, 'звезда', 'звезды', 'звёзд')}</b>${dRew.dailyCompletedNow ? ` + бонус 3 ★ и 5 ${renderPic('⚡')}!` : '!'}</div>`
-        : `<div class="daily-x15-pill">${renderPic('⭐')} Миссия дня ×1.5: лучший результат за шаг — <b>${dRew.bestStepStars} ★</b></div>`)
+        ? `<div class="daily-x15-pill">${renderPic('⭐')} Миссия дня ×1,5: <b>+${dRew.awardedStars} ${ruPlural(dRew.awardedStars, 'звезда', 'звезды', 'звёзд')}</b>${dRew.dailyCompletedNow ? ` + бонус 3 ★ и 5 ${renderPic('⚡')}!` : '!'}</div>`
+        : `<div class="daily-x15-pill">${renderPic('⭐')} Миссия дня ×1,5: лучший результат за шаг — <b>${dRew.bestStepStars} ★</b></div>`)
     : '';
   const rReward = meta.rocketFinishReward;
   const rocketUnlockMsg = rReward
@@ -1669,7 +1687,8 @@ function result(el, s, sid, idx, st, meta = {}) {
     : mode === 'endless'
       ? `<button class="big-btn" id="nx">Ещё уровень! ${renderPic('⚡')}</button>`
       : last ? `<button class="big-btn" id="sec">Все занятия</button>` : `<button class="big-btn" id="nx">Дальше</button>`;
-  const ov = h(`<div class="overlay"><div class="modal" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">${chEl(s.guide)}<h2>${praise}</h2>${lvlNote}<div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}" style="animation-delay:${.2 + i * .25}s">★</span>`).join('')}</div>${fuelMsg}${dailyBonusMsg}${rocketUnlockMsg}${outfitUnlockMsg}<p>${stMsg}</p><div class="row"><button class="big-btn ghost" id="again">${IC.redo.replace('<svg', '<svg width="20" height="20" style="vertical-align:-3px"')} ${mode === 'endless' || mode === 'daily' ? 'Домой' : 'Ещё раз'}</button>${nextBtn}</div></div></div>`);
+  const leftIcon = (mode === 'endless' || mode === 'daily' ? IC.home : IC.redo).replace('<svg', '<svg width="20" height="20" style="vertical-align:-3px"');
+  const ov = h(`<div class="overlay"><div class="modal" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">${chEl(s.guide)}<h2>${praise}</h2>${lvlNote}<div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}" style="animation-delay:${.2 + i * .25}s">★</span>`).join('')}</div>${fuelMsg}${dailyBonusMsg}${rocketUnlockMsg}${outfitUnlockMsg}<p>${stMsg}</p><div class="row"><button class="big-btn ghost" id="again">${leftIcon} ${mode === 'endless' || mode === 'daily' ? 'Домой' : 'Ещё раз'}</button>${nextBtn}</div></div></div>`);
   const conf = h('<div class="confetti"></div>');
   const cols = ['#FF6B35', '#14C49B', '#7D52FF', '#FFC107', '#27AEFF', '#FF4D5E'];
   for (let i = 0; i < 42; i++) { const c = document.createElement('i'); c.style.cssText = `left:${rnd(100)}%;background:${cols[i % cols.length]};animation-duration:${1.6 + Math.random() * 1.6}s;animation-delay:${Math.random() * .5}s`; conf.appendChild(c); }
@@ -1679,7 +1698,7 @@ function result(el, s, sid, idx, st, meta = {}) {
     $('#again', ov).onclick = () => go(home);
     $('#nx', ov).onclick = () => typeof meta.onDailyDone === 'function' ? meta.onDailyDone() : go(home);
   } else if (mode === 'endless') {
-    $('#again', ov).onclick = () => go(sectionScreen, sid);
+    $('#again', ov).onclick = () => go(home);
     $('#nx', ov).onclick = () => go(lesson, sid, -1, { mode: 'endless' });
   } else {
     $('#again', ov).onclick = () => go(lesson, sid, idx, { mode, customList });
@@ -2250,7 +2269,7 @@ RUN.syll = (stage, L, api) => {
 };
 /* ---- READ: build word ---- */
 RUN.build = (stage, L, api) => {
-  let k = 0, alive = true, busy = false;
+  let k = Math.max(0, Math.min(Number(api.resumeStep) || 0, L.words.length - 1)), alive = true, busy = false;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     busy = false;
@@ -2281,7 +2300,7 @@ RUN.build = (stage, L, api) => {
       } else { b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); api.bad(`Нужен слог ${syl[pos]}`); }
     });
   }
-  api.onHint(() => { const w = L.words[k]; const s = w.slice(0, -1); speak(s.map(sylSpeak).join(' - '), RATE.syl); api.say('Слушай: ' + s.join(' - '), { silent: true }); });
+  api.onHint(() => { if (k >= L.words.length) return; const w = L.words[k]; const s = w.slice(0, -1); speak(s.map(sylSpeak).join(' - '), RATE.syl); api.say('Слушай: ' + s.join(' - '), { silent: true }); });
   show();
   return () => { alive = false; };
 };
@@ -2307,7 +2326,9 @@ RUN.first = (stage, L, api) => {
 };
 /* ---- PUZZLE: pattern / shadow / odd ---- */
 RUN.pattern = (stage, L, api) => {
-  const seg = s => [...new Intl.Segmenter('ru', { granularity: 'grapheme' }).segment(s)].map(x => x.segment);
+  const seg = s => (typeof Intl !== 'undefined' && Intl.Segmenter)
+    ? [...new Intl.Segmenter('ru', { granularity: 'grapheme' }).segment(s)].map(x => x.segment)
+    : Array.from(s);
   const tasks = L.tasks.map(([seq, ans, bad]) => ({ prompt: 'Что будет дальше?', small: true, display: seg(seq).map(e => `<span>${renderPic(e)}</span>`).join('') + '<span class="q">?</span>', options: [{ html: renderPic(ans), correct: true }, ...bad.map(b => ({ html: renderPic(b) }))] }));
   return choiceTasks(stage, api, tasks);
 };
@@ -2322,7 +2343,7 @@ RUN.odd = (stage, L, api) => {
 
 /* ---- NEURO: exercise ---- */
 RUN.exercise = (stage, L, api) => {
-  let k = 0, timer, anim, timerDone = false, skippedEarly = 0; const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
+  let k = Math.max(0, Math.min(Number(api.resumeStep) || 0, L.ex.length - 1)), timer, anim, timerDone = false, skippedEarly = 0, done = false; const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     clearInterval(timer); clearInterval(anim);
     timerDone = false;
@@ -2331,11 +2352,11 @@ RUN.exercise = (stage, L, api) => {
     wrap.innerHTML = `<div class="ex-anim">${renderPic(ex.f[0])}</div><h2 style="margin:0;font-size:26px">${ex.n}</h2><ol class="ex-steps">${ex.steps.map(s => `<li>${s}</li>`).join('')}</ol><div style="display:flex;gap:16px;align-items:center"><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" stroke="#E2EAF8" stroke-width="8" fill="none"/><circle id="arc" cx="50" cy="50" r="46" stroke="${api.color}" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><b id="sec">${left}</b></div><button class="big-btn" id="nx">${k < L.ex.length - 1 ? 'Дальше' : 'Готово!'}</button></div>`;
     api.say(ex.n + '. ' + ex.steps[0], { speak: ex.n + '. ' + ex.steps.join(' ') });
     const animEl = wrap.querySelector('.ex-anim'), arc = wrap.querySelector('#arc'), sec = wrap.querySelector('#sec');
-    anim = setInterval(() => { f = (f + 1) % ex.f.length; animEl.innerHTML = renderPic(ex.f[f]); animEl.style.animation = 'none'; void animEl.offsetWidth; animEl.style.animation = 'pop .4s'; }, 1100);
-    timer = setInterval(() => { left--; sec.textContent = Math.max(0, left); arc.setAttribute('stroke-dashoffset', C * (1 - left / ex.d)); if (left <= 0) { clearInterval(timer); timerDone = true; sfx.ok(); sec.textContent = '✓'; api.say('Время вышло! Нажми «' + (k < L.ex.length - 1 ? 'Дальше' : 'Готово') + '».'); } }, 1000);
-    wrap.querySelector('#nx').onclick = () => { sfx.tap(); if (!timerDone) skippedEarly++; k++; if (k < L.ex.length) show(); else { clearInterval(timer); clearInterval(anim); api.dots(L.ex.length, L.ex.length); api.good('Зарядка сделана! Ты силач!'); api.done(0, skippedEarly); } };
+    anim = setInterval(() => { if (isRestActive()) return; f = (f + 1) % ex.f.length; animEl.innerHTML = renderPic(ex.f[f]); animEl.style.animation = 'none'; void animEl.offsetWidth; animEl.style.animation = 'pop .4s'; }, 1100);
+    timer = setInterval(() => { if (isRestActive()) return; left--; sec.textContent = Math.max(0, left); arc.setAttribute('stroke-dashoffset', C * (1 - left / ex.d)); if (left <= 0) { clearInterval(timer); timerDone = true; sfx.ok(); sec.textContent = '✓'; api.say('Время вышло! Нажми «' + (k < L.ex.length - 1 ? 'Дальше' : 'Готово') + '».'); } }, 1000);
+    wrap.querySelector('#nx').onclick = () => { if (done) return; sfx.tap(); if (!timerDone) skippedEarly++; k++; if (k < L.ex.length) show(); else { done = true; clearInterval(timer); clearInterval(anim); api.dots(L.ex.length, L.ex.length); api.good('Зарядка сделана! Ты силач!'); api.done(0, skippedEarly); } };
   }
-  api.onHint(() => speak(EXER[L.ex[k]].steps.join(' '), RATE.hint));
+  api.onHint(() => { if (k >= L.ex.length || !EXER[L.ex[k]]) return; speak(EXER[L.ex[k]].steps.join(' '), RATE.hint); });
   show();
   return () => { clearInterval(timer); clearInterval(anim); };
 };
@@ -2346,7 +2367,16 @@ RUN.memory = (stage, L, api) => {
   stage.appendChild(h('<div style="flex:1;display:flex;align-items:center;min-height:0"></div>')).appendChild(grid);
   let open = [], found = 0, lock = false, alive = true;
   const timers = [];
-  const later = (fn, ms) => { const id = setTimeout(() => { if (alive) fn(); }, ms); timers.push(id); return id; };
+  const later = (fn, ms) => {
+    const run = () => {
+      if (!alive) return;
+      if (isRestActive()) { timers.push(setTimeout(run, 600)); return; }
+      fn();
+    };
+    const id = setTimeout(run, ms);
+    timers.push(id);
+    return id;
+  };
   function sizeGrid() {
     if (!alive) return;
     const rect = stage.getBoundingClientRect();
@@ -2395,13 +2425,20 @@ RUN.simon = (stage, L, api) => {
   const els = box.querySelectorAll('.pad'), sc = box.querySelector('#sc');
   let seq = [], input = [], len = 2, accept = false, alive = true;
   const total = L.max - 1;
+  const waitWhileRest = async () => { while (alive && isRestActive()) await sleep(500); };
   async function play() {
     accept = false; input = []; sc.textContent = `Запомни ${len} ${ruPlural(len, 'огонёк', 'огонька', 'огоньков')}`; api.dots(total, len - 2);
+    await waitWhileRest();
+    if (!alive) return;
     await api.say('Смотри внимательно!');
     if (!alive) return;
     await sleep(settings.voice ? 250 : 900);
     if (!alive) return;
-    for (const i of seq.slice(0, len)) { if (!alive) return; els[i].classList.add('lit'); sfx.pad(i); await sleep(550); els[i].classList.remove('lit'); await sleep(250); }
+    for (const i of seq.slice(0, len)) {
+      await waitWhileRest();
+      if (!alive) return;
+      els[i].classList.add('lit'); sfx.pad(i); await sleep(550); els[i].classList.remove('lit'); await sleep(250);
+    }
     accept = true; api.say('Теперь твоя очередь!');
   }
   function newSeq() { seq = Array.from({ length: L.max }, () => rnd(4)); for (let i = 1; i < seq.length; i++) if (seq[i] === seq[i - 1] && Math.random() < .6) seq[i] = (seq[i] + 1) % 4; }
@@ -2470,7 +2507,7 @@ RUN.bihand = (stage, L, api) => {
   }
   async function hit(s, tg) {
     if (hits[s] || !tg) return; hits[s] = true; tg.classList.add('hit'); sfx.tap();
-    if (!firstAt) { firstAt = Date.now(); wait = setTimeout(() => { if (alive && !(hits[0] && hits[1])) { api.bad('Нужно нажать двумя руками сразу! Ещё раз.'); place(); } }, L.syncMs || 1300); }
+    if (!firstAt) { firstAt = Date.now(); wait = setTimeout(() => { if (!alive || (hits[0] && hits[1])) return; if (isRestActive()) { hits = [false, false]; firstAt = 0; tgs.forEach(x => x && x.classList.remove('hit')); return; } api.bad('Нужно нажать двумя руками сразу! Ещё раз.'); place(); }, L.syncMs || 1300); }
     if (hits[0] && hits[1]) {
       clearTimeout(wait); round++; api.dots(L.rounds, round);
       await api.good(round < L.rounds ? 'Вместе! Отлично!' : 'Две ладошки — молодцы!');
@@ -2907,7 +2944,7 @@ RUN.mathops = (stage, L, api) => {
   return choiceTasks(stage, api, tasks);
 };
 RUN.compose = (stage, L, api) => {
-  let k = 0, busy = false, alive = true;
+  let k = Math.max(0, Math.min(Number(api.resumeStep) || 0, L.targets.length - 1)), busy = false, alive = true;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     busy = false;
@@ -2946,6 +2983,7 @@ RUN.compose = (stage, L, api) => {
     });
   }
   api.onHint(() => {
+    if (k >= L.targets.length) return;
     const right = wrap.querySelector('.opt[data-ok="1"]');
     if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
     const target = L.targets[k];
@@ -2971,7 +3009,7 @@ function parents() {
   if (!p) return go(profileEditorScreen, { firstRun: true });
   setHero('kolobok');
   const secs = activeSections();
-  const totalLessons = SECTIONS.reduce((sum, s) => sum + LESSONS[s.id].length, 0);
+  const totalLessons = SECTIONS.reduce((sum, s) => sum + ((LESSONS[s.id] && LESSONS[s.id].length) || 0), 0);
   const per = secs.map(s => `<div><b>${doneCount(s.id, 'autogen', p)}/${TRAIL_LEN}</b>${s.name.split(' ')[0]}</div>`).join('');
   const est = KBEngine.estimateAge(p);
   const confText = { none: 'Нет данных', low: 'Предварительно', medium: 'Средняя точность', high: 'Высокая точность' }[est.confidence] || '';
@@ -2996,9 +3034,9 @@ function parents() {
   };
   const skillBars = secs.map(s => {
     const sc = est.sections[s.id] || { pct: 35, level: KBEngine.levelOf(KBEngine.DEFAULT_START_SKILL), group: '5-6', count: 0 };
-    const gShort = (KBEngine.AGE_GROUPS[sc.group] && KBEngine.AGE_GROUPS[sc.group].short) || sc.group;
+    const gLabel = (KBEngine.AGE_GROUPS[sc.group] && KBEngine.AGE_GROUPS[sc.group].label) || (sc.group + ' лет');
     return `<div class="skill-row">
-      <div class="skill-head"><span>${s.name}</span><b>Ур. ${sc.level} · ~${gShort} лет · ${pluralGames(sc.count)}</b></div>
+      <div class="skill-head"><span>${s.name}</span><b>Ур. ${sc.level} · ~${gLabel} · ${pluralGames(sc.count)}</b></div>
       <div class="skill-bar"><i style="width:${Math.max(8, sc.pct)}%;background:${s.hex}"></i></div>
     </div>`;
   }).join('');
@@ -3031,8 +3069,8 @@ function parents() {
     <p style="margin:8px 0 0;font-size:12.5px;color:var(--ink2)">Сложность «Умной лестницы» подстраивается автоматически после каждого занятия — выбирать возраст вручную больше не нужно.</p>
   </div>
   ${radarCardHtml}
-  <div class="p-card"><h3>Прогресс · ${esc(p.name)}</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars(p)}</b> · занятий: <b>${p.stats.lessons || 0}</b> · тренировок: <b>${p.stats.endless || 0}</b> · минут: <b>${p.stats.minutes || 0}</b></p></div>
-  <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Встроенные голоса работают сразу и без интернета. Нажми на любой — услышишь пример и он станет основным.</p><div class="setting" style="margin-bottom:8px">Громкость<div class="seg" id="voiceVolSeg">${[[0.4, 'Тихо'], [0.7, 'Средне'], [1.0, 'Громко']].map(([v, lbl]) => `<button data-vv="${v}" class="${Math.abs((settings.voiceVol ?? 1.0) - v) < 0.12 ? 'on' : ''}">${lbl}</button>`).join('')}</div></div><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:var(--ink2);display:none">Голос устройства (TTS) используется как запасной — например, чтобы прочитать необычное имя ребёнка.</p></div>
+  <div class="p-card"><h3>Прогресс · ${esc(p.name)}</h3><div class="stats">${per}</div><p style="margin-top:10px">Всего звёзд: <b>${totalStars(p)}</b> · занятий: <b>${p.stats.lessons || 0}</b> · миссий дня: <b>${p.stats.endless || 0}</b> · минут: <b>${p.stats.minutes || 0}</b></p></div>
+  <div class="p-card" id="vcard"><h3>Голос</h3><p id="vdesc" style="margin:0 0 10px">Встроенные голоса работают сразу и без интернета. Нажмите на любой — услышите пример, и он станет основным.</p><div class="setting" style="margin-bottom:8px">Громкость<div class="seg" id="voiceVolSeg">${[[0.4, 'Тихо'], [0.7, 'Средне'], [1.0, 'Громко']].map(([v, lbl]) => `<button data-vv="${v}" class="${Math.abs((settings.voiceVol ?? 1.0) - v) < 0.12 ? 'on' : ''}">${lbl}</button>`).join('')}</div></div><div class="vlist" id="vlist"></div><p id="vhint" style="margin:10px 0 0;font-size:12.5px;color:var(--ink2);display:none">Голос устройства (TTS) используется как запасной — например, чтобы прочитать необычное имя ребёнка.</p></div>
   <div class="p-card" id="mcard"><h3>Фоновая музыка (классика)</h3>
     <p style="margin:0 0 8px">Мягкая музыкальная шкатулка, встроенная прямо в приложение (работает офлайн). Во время речи героев музыка сама становится тише.</p>
     <div class="setting">Фоновая музыка<button class="toggle ${settings.music ? 'on' : ''}" data-k="music" aria-label="Фоновая музыка"></button></div>
@@ -3051,12 +3089,14 @@ function parents() {
     <div class="setting"><span id="sessInfo">${sessLabelHtml()}</span><button type="button" class="big-btn ghost" id="rsTimer" style="font-size:13px;padding:6px 12px">Сбросить таймер</button></div>
     <div class="setting">Сбросить прогресс (${esc(p.name)})<button class="big-btn ghost" id="rs" style="font-size:14px;padding:8px 14px">Сбросить</button></div>
   </div>
-  <div class="p-card"><h3>Как устроено приложение</h3><p>Семь разделов и адаптивная авто-тропинка из 8 свежих сгенерированных заданий на каждый раздел (с опорой на банк из ${totalLessons}+ шаблонов). Сложность автоматически подстраивается под возраст и успехи ребёнка, а заработанные звёзды сохраняются при обновлении маршрута. Персонажи (Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик) озвучивают задания встроенными HD-голосами, хвалят и подсказывают.</p>
+  <div class="p-card"><h3>Как устроено приложение</h3><p>Семь разделов и адаптивная авто-тропинка из 8 свежих сгенерированных заданий на каждый раздел (с опорой на банк из ${totalLessons}+ шаблонов). Сложность 6-уровневой «Умной лестницы» автоматически подстраивается под возраст и успехи ребёнка, а заработанные звёзды сохраняются при обновлении маршрута. Персонажи (Колобок, Зайка, Мишутка, Совушка, Лисичка, Ёжик) озвучивают задания встроенными HD-голосами, хвалят и подсказывают.</p>
   <ul><li><b>Ловкие пальчики</b> — обводка дорожек, букв и цифр: подготовка руки к письму.</li>
   <li><b>Умная зарядка</b> — нейрогимнастика вместе со взрослым и экранные игры на память, внимание и координацию двух рук (на ПК в «Две ладошки» работают клавиши A/← и L/→).</li>
   <li><b>Читаем по слогам</b> — по логике слогового метода Н. С. Жуковой: гласные → слияние → слоги → слова → фразы и новые согласные.</li>
   <li><b>Пазлы и логика</b> — пазлы от 4 до 12 частей, закономерности, силуэты, классификация и лабиринты.</li>
-  <li><b>Счёт и математика</b> — знакомство с цифрами, счёт до 10, сравнение, соседи числа, состав числа, сложение и вычитание с Ёжиком (в сложном режиме — до 20).</li></ul></div>
+  <li><b>Счёт и математика</b> — знакомство с цифрами, счёт до 10, сравнение, соседи числа, состав числа, сложение и вычитание до 20 с Ёжиком.</li>
+  <li><b>Музыка и ритм</b> — ксилофон, высота и длительность звуков, чувство ритма.</li>
+  <li><b>Окружающий мир</b> — цвета и их смешивание, фигуры, времена года, съедобное и среда обитания животных.</li></ul></div>
   <div class="p-card"><h3>На чём основано</h3><ul>
   <li>Принципы «четырёх столпов» из науки об обучении: ребёнок активно думает, не отвлекается на лишнее, учится осмысленно и в общении со взрослым (<a href="https://pubmed.ncbi.nlm.nih.gov/25985468/" target="_blank" rel="noopener">Hirsh-Pasek и др., 2015</a>). Поэтому здесь нет рекламы и мигающих отвлечений, а все настройки и подписка защищены родительским барьером.</li>
   <li>Слоговой принцип обучения чтению Н. С. Жуковой (<a href="https://logopedportal.ru/blog/tpost/f2l859tfh1-osnovnie-metodi-obucheniya-detei-chteniy" target="_blank" rel="noopener">описание метода</a>).</li>
@@ -3068,7 +3108,7 @@ function parents() {
   <li>После «Ловких пальчиков» повторите ту же дорожку карандашом на бумаге.</li>
   <li>В «Умной зарядке» делайте упражнения вместе — ребёнку важен пример взрослого.</li>
   <li>Если занятие трудное — вернитесь к предыдущему. Повторение — нормальная часть обучения.</li>
-  ${window.AndroidApp ? '<li>Если персонажи молчат, установите русский голос: Настройки телефона → Синтез речи.</li>' : '<li>Добавьте приложение на главный экран (меню браузера → «На экран Домой»), чтобы оно открывалось как обычное и работало офлайн.</li>'}</ul></div>
+  ${window.AndroidApp ? '<li>Встроенные HD-голоса уже внутри приложения и работают офлайн; системный голос телефона нужен только как запасной для редких имён (Настройки → Синтез речи).</li>' : '<li>Добавьте приложение на главный экран (меню браузера → «На экран Домой»), чтобы оно открывалось как обычное и работало офлайн.</li>'}</ul></div>
   <p style="text-align:center;color:var(--ink2);font-size:12px">Персонажи нарисованы специально для приложения по мотивам русских народных сказок. Все профили хранятся только на этом устройстве.</p>
   ${verFoot()}
   </div></div>`);
@@ -3152,8 +3192,10 @@ function parents() {
       if (window.AndroidApp && typeof window.AndroidApp.setVoice === 'function') {
         let ok = false;
         try { ok = window.AndroidApp.setVoice(b.dataset.n); } catch (e) {}
-        if (ok) { settings.voiceName = b.dataset.n; settings.voicePack = 'tts'; saveSettings(); }
-        vlist.querySelectorAll('.vrow').forEach(x => x.classList.toggle('on', ok && x === b));
+        if (ok) {
+          settings.voiceName = b.dataset.n; settings.voicePack = 'tts'; saveSettings();
+          vlist.querySelectorAll('.vrow').forEach(x => x.classList.toggle('on', x === b));
+        }
       } else if ('speechSynthesis' in window) {
         const ruVs = speechSynthesis.getVoices().filter(v => /ru/i.test(v.lang));
         const picked = ruVs.find(v => v.name === b.dataset.n);
@@ -3266,7 +3308,10 @@ function parents() {
     delete p.rocket;
     delete p.daily;
     delete p.stickers;
+    p.letterStats = {};
+    p.booksRead = {};
     p.outfit = 'none';
+    clearActiveSession(p);
     saveProfiles();
     go(parents);
   };
@@ -3295,7 +3340,9 @@ if (window.KBModules && typeof KBModules.init === 'function') {
     activeSections, secById, choiceTasks, RATE, sleep, KBEngine, RUN,
     getProfiles: () => profiles,
     replaceProfiles: arr => {
+      if (!Array.isArray(arr) || !arr.length) return;
       profiles = arr;
+      ensureProfiles();
       if (!profiles.some(pr => pr.id === activeProfileId)) activeProfileId = profiles[0].id;
       saveProfiles();
     }

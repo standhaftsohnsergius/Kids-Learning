@@ -212,7 +212,6 @@ DESCS: dict[str, str] = {
     "obj_loupe": "cute chunky cartoon magnifying glass detective loupe with bright sky-blue lens and warm orange handle",
     "obj_paws": "cute pair of plump soft caramel-brown cartoon animal paw prints angled playfully",
     "obj_basket": "cute cozy woven honey-brown rounded picnic basket with arched handle",
-    "obj_notebook": "cute cream-blue-edged notepad notebook page with a bright orange pencil resting diagonally across it",
     "ppl_astronaut": "cute chubby cartoon astronaut kid in cool-blue-shaded white spacesuit with shiny cyan visor helmet",
     "ppl_wizard": "cute friendly cartoon wizard character icon with starry royal-purple pointed hat and cheerful smile",
     # Wave 2 — emotions 1

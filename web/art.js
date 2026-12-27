@@ -10,6 +10,9 @@
  */
 (function (global) {
   let svgUid = 0;
+  const SEG = (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function')
+    ? new Intl.Segmenter('ru', { granularity: 'grapheme' })
+    : null;
 
   // Список готовых файлов в web/art/<id>.webp (true = файл подключён в сборке).
   const READY = Object.assign(Object.create(null), {
@@ -105,12 +108,13 @@
     "obj_bell": true,
     "obj_puzzle": true,
     "obj_balloon": true,
+    "obj_drum": true,
+    "nat_flower_pink": true,
     "obj_book_open": true,
     "nat_shell": true,
     "obj_pencil": true,
     "food_blueberry": true,
     "emo_oh": true,
-    "nat_flower_pink": true,
     "obj_train": true,
     "obj_basketball": true,
     "obj_gift": true,
@@ -138,6 +142,7 @@
     "food_tea": true,
     "food_porridge": true,
     "food_icecream": true,
+    "obj_paws": true,
     "ppl_zzz": true,
     "nat_maple_leaf": true,
     "food_cucumber": true,
@@ -173,19 +178,18 @@
     "obj_headphones": true,
     "obj_bow": true,
     "ppl_explorer": true,
-    "obj_drum": true,
     "obj_ski": true,
     "obj_gloves": true,
     "nat_xmas_tree": true,
     "nat_snowcloud": true,
     "obj_sled": true,
     "nat_ice": true,
+    "obj_scarf": true,
     "nat_sprout": true,
     "obj_beach": true,
     "ppl_swim": true,
     "obj_umbrella_rain": true,
     "nat_pumpkin": true,
-    "obj_scarf": true,
     "obj_hammer": true,
     "obj_key": true,
     "obj_teddy": true,
@@ -193,12 +197,12 @@
     "ani_whale_cute": true,
     "ani_tropfish": true,
     "ani_crab": true,
+    "ani_seal": true,
     "ani_cow_face": true,
     "ani_sheep": true,
     "ani_horse": true,
     "ani_penguin": true,
     "ani_polar_bear": true,
-    "ani_seal": true,
     "emo_yes": true,
     "emo_joke": true,
     "emo_happy": true,
@@ -208,16 +212,14 @@
     "emo_wow": true,
     "obj_flag": true,
     "obj_loupe": true,
-    "obj_paws": true,
     "emo_oops": true,
     "obj_basket": true,
-    "obj_notebook": true,
     "nat_comet": true,
     "ani_dino": true
   });
 
   // Глянцевые 3D inline-SVG (уникальные ID градиентов подставляются при каждом рендере).
-  const INLINE_SVG = {
+  const INLINE_SVG = Object.assign(Object.create(null), {
     "ui_refresh": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#4EE3B5\"/><stop offset=\"1\" stop-color=\"#0EA5E9\"/></linearGradient></defs><circle cx=\"32\" cy=\"34\" r=\"24\" fill=\"#0369A1\" opacity=\".2\"/><circle cx=\"32\" cy=\"31\" r=\"24\" fill=\"url(#g1)\"/><path d=\"M44 26 A13 13 0 1 0 43 39\" fill=\"none\" stroke=\"#fff\" stroke-width=\"5.5\" stroke-linecap=\"round\"/><path d=\"M46 17 V27 H36\" fill=\"none\" stroke=\"#fff\" stroke-width=\"5.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
     "hand_palms_up": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"hg1\" cx=\".35\" cy=\".25\" r=\".82\"><stop offset=\"0\" stop-color=\"#FFE6CA\"/><stop offset=\".6\" stop-color=\"#F7BA8A\"/><stop offset=\"1\" stop-color=\"#DF905C\"/></radialGradient><linearGradient id=\"hg2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFDBB8\"/><stop offset=\"1\" stop-color=\"#DA8B58\"/></linearGradient><linearGradient id=\"hc1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#4FC3FF\"/><stop offset=\"1\" stop-color=\"#1E88E5\"/></linearGradient></defs><path d=\"M22 21 Q25 14 22 9 M32 19 Q35 12 32 7 M42 21 Q45 14 42 9\" fill=\"none\" stroke=\"#FF7029\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M5 30 Q6 49 20 51 H30 V33 Q23 33 18 26 Q14 21 11 24 Q8 26 11 31 Q6 27 5 30z\" fill=\"url(#hg1)\"/><path d=\"M59 30 Q58 49 44 51 H34 V33 Q41 33 46 26 Q50 21 53 24 Q56 26 53 31 Q58 27 59 30z\" fill=\"url(#hg1)\"/><path d=\"M12 40 Q20 45 28 42 M52 40 Q44 45 36 42\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\" opacity=\".45\"/><rect x=\"13\" y=\"49\" width=\"17\" height=\"9.5\" rx=\"4.7\" fill=\"url(#hc1)\"/><rect x=\"34\" y=\"49\" width=\"17\" height=\"9.5\" rx=\"4.7\" fill=\"url(#hc1)\"/></svg>",
     "hand_open": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"hg1\" cx=\".35\" cy=\".25\" r=\".82\"><stop offset=\"0\" stop-color=\"#FFE6CA\"/><stop offset=\".6\" stop-color=\"#F7BA8A\"/><stop offset=\"1\" stop-color=\"#DF905C\"/></radialGradient><linearGradient id=\"hg2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFDBB8\"/><stop offset=\"1\" stop-color=\"#DA8B58\"/></linearGradient><linearGradient id=\"hc1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#4FC3FF\"/><stop offset=\"1\" stop-color=\"#1E88E5\"/></linearGradient></defs><rect x=\"20\" y=\"51\" width=\"24\" height=\"10\" rx=\"5\" fill=\"url(#hc1)\"/><rect x=\"23\" y=\"52.8\" width=\"18\" height=\"2.4\" rx=\"1.2\" fill=\"#fff\" opacity=\".38\"/><rect x=\"6\" y=\"27\" width=\"8.2\" height=\"17\" rx=\"4.1\" fill=\"url(#hg2)\" transform=\"rotate(-48 10 35)\"/><rect x=\"14.5\" y=\"10\" width=\"7.2\" height=\"23\" rx=\"3.6\" fill=\"url(#hg1)\" transform=\"rotate(-22 18 22)\"/><rect x=\"27\" y=\"4\" width=\"7.4\" height=\"26\" rx=\"3.7\" fill=\"url(#hg1)\"/><rect x=\"38.5\" y=\"8\" width=\"7.2\" height=\"24\" rx=\"3.6\" fill=\"url(#hg1)\" transform=\"rotate(17 42 20)\"/><rect x=\"46\" y=\"18\" width=\"6.8\" height=\"20\" rx=\"3.4\" fill=\"url(#hg1)\" transform=\"rotate(36 49 28)\"/><rect x=\"17\" y=\"28\" width=\"30\" height=\"24\" rx=\"11\" fill=\"url(#hg1)\"/><path d=\"M22 39 Q32 34 42 40\" fill=\"none\" stroke=\"#C87A4A\" stroke-width=\"1.8\" stroke-linecap=\"round\" opacity=\".32\"/><ellipse cx=\"26\" cy=\"34\" rx=\"5.5\" ry=\"2.8\" fill=\"#fff\" opacity=\".38\" transform=\"rotate(-20 26 34)\"/></svg>",
@@ -248,6 +250,10 @@
     "shp_circle_yellow": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"g1\" cx=\".34\" cy=\".28\" r=\".74\"><stop offset=\"0\" stop-color=\"#FFF275\"/><stop offset=\".55\" stop-color=\"#FFD426\"/><stop offset=\"1\" stop-color=\"#F59E0B\"/></radialGradient></defs><circle cx=\"32\" cy=\"33\" r=\"24\" fill=\"#D97706\" opacity=\".28\"/><circle cx=\"32\" cy=\"31\" r=\"24\" fill=\"url(#g1)\"/><ellipse cx=\"23\" cy=\"19\" rx=\"9\" ry=\"4.5\" fill=\"#fff\" opacity=\".52\" transform=\"rotate(-28 23 19)\"/><path d=\"M16 42 Q32 53 48 42\" fill=\"none\" stroke=\"#FFFBEB\" stroke-width=\"2\" stroke-linecap=\"round\" opacity=\".25\"/></svg>",
     "shp_triangle_red": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\".2\" y1=\"0\" x2=\".8\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF7D85\"/><stop offset=\".5\" stop-color=\"#FF4757\"/><stop offset=\"1\" stop-color=\"#C81E32\"/></linearGradient></defs><path d=\"M32 10 Q36 10 38 14 L56 47 Q59 53 52 53 H12 Q5 53 8 47 L26 14 Q28 10 32 10z\" fill=\"#8E1220\" opacity=\".26\" transform=\"translate(0 3)\"/><path d=\"M32 8 Q36 8 38 12 L56 45 Q59 51 52 51 H12 Q5 51 8 45 L26 12 Q28 8 32 8z\" fill=\"url(#g1)\"/><path d=\"M30 16 L18 39\" stroke=\"#fff\" stroke-width=\"4.2\" stroke-linecap=\"round\" opacity=\".38\"/></svg>",
     "shp_square_blue": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\".2\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6AC9FF\"/><stop offset=\".5\" stop-color=\"#2596FF\"/><stop offset=\"1\" stop-color=\"#1458C8\"/></linearGradient></defs><rect x=\"10\" y=\"13\" width=\"44\" height=\"44\" rx=\"12\" fill=\"#0F3D8A\" opacity=\".28\"/><rect x=\"10\" y=\"9\" width=\"44\" height=\"44\" rx=\"12\" fill=\"url(#g1)\"/><rect x=\"15\" y=\"13.5\" width=\"24\" height=\"6\" rx=\"3\" fill=\"#fff\" opacity=\".42\"/></svg>",
+    "ui_num_1": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\".2\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6AC9FF\"/><stop offset=\".5\" stop-color=\"#2596FF\"/><stop offset=\"1\" stop-color=\"#1458C8\"/></linearGradient></defs><rect x=\"8\" y=\"12\" width=\"48\" height=\"46\" rx=\"13\" fill=\"#0F3D8A\" opacity=\".28\"/><rect x=\"8\" y=\"8\" width=\"48\" height=\"46\" rx=\"13\" fill=\"url(#g1)\"/><rect x=\"13\" y=\"12\" width=\"38\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".36\"/><text x=\"32\" y=\"42\" text-anchor=\"middle\" font-family=\"Nunito,Arial,sans-serif\" font-weight=\"900\" font-size=\"31\" fill=\"#fff\">1</text></svg>",
+    "ui_num_2": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\".2\" y2=\"1\"><stop offset=\"0\" stop-color=\"#5EEAD4\"/><stop offset=\".5\" stop-color=\"#14C49B\"/><stop offset=\"1\" stop-color=\"#0D7A62\"/></linearGradient></defs><rect x=\"8\" y=\"12\" width=\"48\" height=\"46\" rx=\"13\" fill=\"#065F46\" opacity=\".28\"/><rect x=\"8\" y=\"8\" width=\"48\" height=\"46\" rx=\"13\" fill=\"url(#g1)\"/><rect x=\"13\" y=\"12\" width=\"38\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".36\"/><text x=\"32\" y=\"42\" text-anchor=\"middle\" font-family=\"Nunito,Arial,sans-serif\" font-weight=\"900\" font-size=\"31\" fill=\"#fff\">2</text></svg>",
+    "ui_num_3": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\".2\" y2=\"1\"><stop offset=\"0\" stop-color=\"#C4B5FD\"/><stop offset=\".5\" stop-color=\"#7D52FF\"/><stop offset=\"1\" stop-color=\"#4C1D95\"/></linearGradient></defs><rect x=\"8\" y=\"12\" width=\"48\" height=\"46\" rx=\"13\" fill=\"#3B0764\" opacity=\".28\"/><rect x=\"8\" y=\"8\" width=\"48\" height=\"46\" rx=\"13\" fill=\"url(#g1)\"/><rect x=\"13\" y=\"12\" width=\"38\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".36\"/><text x=\"32\" y=\"42\" text-anchor=\"middle\" font-family=\"Nunito,Arial,sans-serif\" font-weight=\"900\" font-size=\"31\" fill=\"#fff\">3</text></svg>",
+    "ui_num_4": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\".2\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FDBA74\"/><stop offset=\".5\" stop-color=\"#FF7A2F\"/><stop offset=\"1\" stop-color=\"#C2410C\"/></linearGradient></defs><rect x=\"8\" y=\"12\" width=\"48\" height=\"46\" rx=\"13\" fill=\"#7C2D12\" opacity=\".28\"/><rect x=\"8\" y=\"8\" width=\"48\" height=\"46\" rx=\"13\" fill=\"url(#g1)\"/><rect x=\"13\" y=\"12\" width=\"38\" height=\"7\" rx=\"3.5\" fill=\"#fff\" opacity=\".36\"/><text x=\"32\" y=\"42\" text-anchor=\"middle\" font-family=\"Nunito,Arial,sans-serif\" font-weight=\"900\" font-size=\"31\" fill=\"#fff\">4</text></svg>",
     "ui_palette": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"g1\" cx=\".38\" cy=\".3\" r=\".78\"><stop offset=\"0\" stop-color=\"#FFE8B6\"/><stop offset=\".65\" stop-color=\"#F6B975\"/><stop offset=\"1\" stop-color=\"#DA8B46\"/></radialGradient></defs><path d=\"M32 10 C17 10 6 20 6 33 C6 46 16 54 27 54 C32 54 34 51 33 47 C32 43 35 41 39 42 C46 44 58 41 58 31 C58 19 47 10 32 10z\" fill=\"url(#g1)\"/><circle cx=\"20\" cy=\"28\" r=\"5\" fill=\"#FF4757\"/><circle cx=\"29\" cy=\"19\" r=\"5\" fill=\"#FFC107\"/><circle cx=\"42\" cy=\"21\" r=\"5\" fill=\"#1CCB72\"/><circle cx=\"48\" cy=\"31\" r=\"5\" fill=\"#2596FF\"/><circle cx=\"19\" cy=\"40\" r=\"4.5\" fill=\"#8B5CF6\"/><circle cx=\"41\" cy=\"41\" r=\"3.6\" fill=\"#F4F8FF\"/><ellipse cx=\"22\" cy=\"15\" rx=\"7\" ry=\"2.8\" fill=\"#fff\" opacity=\".38\" transform=\"rotate(-24 22 15)\"/></svg>",
     "ui_crayon": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF7896\"/><stop offset=\"1\" stop-color=\"#E11D48\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFE366\"/><stop offset=\"1\" stop-color=\"#FF9F0A\"/></linearGradient></defs><g transform=\"rotate(-45 32 32)\"><path d=\"M23 18 L29 6 Q32 2 35 6 L41 18z\" fill=\"url(#g1)\"/><rect x=\"23\" y=\"18\" width=\"18\" height=\"36\" rx=\"3\" fill=\"url(#g1)\"/><rect x=\"23\" y=\"25\" width=\"18\" height=\"22\" fill=\"url(#g2)\"/><ellipse cx=\"32\" cy=\"36\" rx=\"5.5\" ry=\"7\" fill=\"#FFFBEB\" opacity=\".65\"/><rect x=\"26\" y=\"19\" width=\"3.5\" height=\"32\" rx=\"1.7\" fill=\"#fff\" opacity=\".32\"/></g></svg>",
     "ui_bolt": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\".2\" y1=\"0\" x2=\".8\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFF07A\"/><stop offset=\".45\" stop-color=\"#FF9F0A\"/><stop offset=\"1\" stop-color=\"#EA580C\"/></linearGradient></defs><path d=\"M37 5 Q38.5 5 38 7 L34 26 H49 Q52 26 50 29 L25 57 Q22.5 59.5 23 56 L28 34 H15 Q12 34 14 31 L34 6 Q35 5 37 5z\" fill=\"#9A3412\" opacity=\".32\" transform=\"translate(0 2.5)\"/><path d=\"M37 5 Q38.5 5 38 7 L34 26 H49 Q52 26 50 29 L25 57 Q22.5 59.5 23 56 L28 34 H15 Q12 34 14 31 L34 6 Q35 5 37 5z\" fill=\"url(#g1)\" stroke=\"#C2410C\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><path d=\"M33 13 L21 29\" stroke=\"#fff\" stroke-width=\"3\" stroke-linecap=\"round\" opacity=\".58\"/></svg>",
@@ -255,6 +261,8 @@
     "ui_check": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"g1\" cx=\".35\" cy=\".28\" r=\".78\"><stop offset=\"0\" stop-color=\"#6BF2A6\"/><stop offset=\".55\" stop-color=\"#19C46C\"/><stop offset=\"1\" stop-color=\"#0C8A4B\"/></radialGradient></defs><circle cx=\"32\" cy=\"34\" r=\"24\" fill=\"#065F46\" opacity=\".24\"/><circle cx=\"32\" cy=\"31\" r=\"24\" fill=\"url(#g1)\"/><path d=\"M20 32 L28.5 40.5 L45 23\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><ellipse cx=\"22\" cy=\"16\" rx=\"8\" ry=\"3.2\" fill=\"#fff\" opacity=\".38\" transform=\"rotate(-28 22 16)\"/></svg>",
     "ui_play": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6BF2A6\"/><stop offset=\"1\" stop-color=\"#0FA958\"/></linearGradient></defs><circle cx=\"32\" cy=\"34\" r=\"24\" fill=\"#065F46\" opacity=\".24\"/><circle cx=\"32\" cy=\"31\" r=\"24\" fill=\"url(#g1)\"/><path d=\"M26 20 Q26 17 29 19 L45 29 Q48 31 45 33 L29 43 Q26 45 26 42z\" fill=\"#fff\"/><ellipse cx=\"22\" cy=\"15\" rx=\"7.5\" ry=\"3\" fill=\"#fff\" opacity=\".4\" transform=\"rotate(-26 22 15)\"/></svg>",
     "ui_trash": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#B0C4DE\"/><stop offset=\".35\" stop-color=\"#EEF4FF\"/><stop offset=\"1\" stop-color=\"#7D95B6\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF6B6B\"/><stop offset=\"1\" stop-color=\"#D93245\"/></linearGradient></defs><rect x=\"16\" y=\"20\" width=\"32\" height=\"36\" rx=\"7\" fill=\"url(#g1)\"/><rect x=\"23\" y=\"26\" width=\"4\" height=\"22\" rx=\"2\" fill=\"#7D95B6\" opacity=\".55\"/><rect x=\"30\" y=\"26\" width=\"4\" height=\"22\" rx=\"2\" fill=\"#7D95B6\" opacity=\".55\"/><rect x=\"37\" y=\"26\" width=\"4\" height=\"22\" rx=\"2\" fill=\"#7D95B6\" opacity=\".55\"/><path d=\"M25 14 Q25 9 32 9 Q39 9 39 14\" fill=\"none\" stroke=\"#C81E32\" stroke-width=\"4\" stroke-linecap=\"round\"/><rect x=\"11\" y=\"14\" width=\"42\" height=\"8\" rx=\"4\" fill=\"url(#g2)\"/><rect x=\"16\" y=\"15.5\" width=\"18\" height=\"2.4\" rx=\"1.2\" fill=\"#fff\" opacity=\".45\"/></svg>",
+    "ui_music": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#A882FF\"/><stop offset=\"1\" stop-color=\"#5B2DD6\"/></linearGradient></defs><path d=\"M24 44 V16 L50 10 V38\" fill=\"none\" stroke=\"url(#g1)\" stroke-width=\"6.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M24 23 L50 17\" stroke=\"url(#g1)\" stroke-width=\"4.5\" stroke-linecap=\"round\"/><ellipse cx=\"18\" cy=\"46\" rx=\"9\" ry=\"7\" fill=\"url(#g1)\" transform=\"rotate(-18 18 46)\"/><ellipse cx=\"44\" cy=\"40\" rx=\"9\" ry=\"7\" fill=\"url(#g1)\" transform=\"rotate(-18 44 40)\"/><ellipse cx=\"15\" cy=\"43\" rx=\"3.5\" ry=\"1.6\" fill=\"#fff\" opacity=\".45\" transform=\"rotate(-24 15 43)\"/><ellipse cx=\"41\" cy=\"37\" rx=\"3.5\" ry=\"1.6\" fill=\"#fff\" opacity=\".45\" transform=\"rotate(-24 41 37)\"/></svg>",
+    "ui_world": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"g1\" cx=\".34\" cy=\".28\" r=\".78\"><stop offset=\"0\" stop-color=\"#6DD5FF\"/><stop offset=\".6\" stop-color=\"#2596FF\"/><stop offset=\"1\" stop-color=\"#1458C8\"/></radialGradient><clipPath id=\"gc\"><circle cx=\"32\" cy=\"32\" r=\"24\"/></clipPath></defs><circle cx=\"32\" cy=\"34\" r=\"24\" fill=\"#0F3D8A\" opacity=\".24\"/><circle cx=\"32\" cy=\"32\" r=\"24\" fill=\"url(#g1)\"/><g clip-path=\"url(#gc)\"><path d=\"M12 21 C18 14 27 16 26 24 C25 30 33 32 30 40 C27 46 18 49 12 41z\" fill=\"#22C55E\"/><path d=\"M39 14 C48 16 54 24 50 32 C46 37 51 44 43 49 C37 51 35 42 39 36 C42 31 35 25 39 14z\" fill=\"#1CCB72\"/><circle cx=\"43\" cy=\"24\" r=\"3\" fill=\"#4ADE80\"/></g><ellipse cx=\"22\" cy=\"19\" rx=\"9\" ry=\"4\" fill=\"#fff\" opacity=\".4\" transform=\"rotate(-28 22 19)\"/></svg>",
     "ui_abc": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#9A7BFF\"/><stop offset=\"1\" stop-color=\"#5B2DD6\"/></linearGradient></defs><rect x=\"8\" y=\"12\" width=\"48\" height=\"44\" rx=\"13\" fill=\"#3B1A96\" opacity=\".24\"/><rect x=\"8\" y=\"9\" width=\"48\" height=\"44\" rx=\"13\" fill=\"url(#g1)\"/><rect x=\"13\" y=\"12\" width=\"22\" height=\"3.6\" rx=\"1.8\" fill=\"#fff\" opacity=\".38\"/><text x=\"32\" y=\"38.5\" text-anchor=\"middle\" font-family=\"Nunito,Arial,sans-serif\" font-weight=\"900\" font-size=\"22\" fill=\"#FFFBEB\">АБВ</text></svg>",
     "ui_dice": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFFFFF\"/><stop offset=\"1\" stop-color=\"#D7E4F8\"/></linearGradient></defs><rect x=\"10\" y=\"13\" width=\"44\" height=\"44\" rx=\"11\" fill=\"#475569\" opacity=\".22\"/><rect x=\"10\" y=\"9\" width=\"44\" height=\"44\" rx=\"11\" fill=\"url(#g1)\" stroke=\"#94A9C9\" stroke-width=\"2.2\"/><circle cx=\"21\" cy=\"20\" r=\"4.3\" fill=\"#FF4757\"/><circle cx=\"43\" cy=\"20\" r=\"4.3\" fill=\"#2596FF\"/><circle cx=\"32\" cy=\"31\" r=\"4.5\" fill=\"#7D52FF\"/><circle cx=\"21\" cy=\"42\" r=\"4.3\" fill=\"#1CCB72\"/><circle cx=\"43\" cy=\"42\" r=\"4.3\" fill=\"#FF9F0A\"/></svg>",
     "ui_trophy": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFF275\"/><stop offset=\".45\" stop-color=\"#FFC107\"/><stop offset=\"1\" stop-color=\"#E58900\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#8B5A2B\"/><stop offset=\"1\" stop-color=\"#5C3A1E\"/></linearGradient></defs><path d=\"M18 14 C8 14 8 28 19 30\" fill=\"none\" stroke=\"#F59E0B\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M46 14 C56 14 56 28 45 30\" fill=\"none\" stroke=\"#E58900\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M17 10 H47 V24 C47 35 40 41 32 41 C24 41 17 35 17 24z\" fill=\"url(#g1)\"/><rect x=\"28\" y=\"39\" width=\"8\" height=\"10\" rx=\"2\" fill=\"#E58900\"/><rect x=\"19\" y=\"48\" width=\"26\" height=\"9\" rx=\"4\" fill=\"url(#g2)\"/><path d=\"M23 15 V26\" stroke=\"#fff\" stroke-width=\"3.6\" stroke-linecap=\"round\" opacity=\".5\"/><polygon points=\"32,16 34.4,21.4 40,22 35.8,25.8 37,31.3 32,28.4 27,31.3 28.2,25.8 24,22 29.6,21.4\" fill=\"#FFFBEB\" opacity=\".88\"/></svg>",
@@ -265,9 +273,7 @@
     "ui_left": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6AC9FF\"/><stop offset=\"1\" stop-color=\"#1E6FD9\"/></linearGradient></defs><rect x=\"8\" y=\"10\" width=\"48\" height=\"48\" rx=\"14\" fill=\"#1E3A8A\" opacity=\".2\"/><rect x=\"8\" y=\"7\" width=\"48\" height=\"48\" rx=\"14\" fill=\"url(#g1)\"/><path d=\"M44 31 H21 M31 20 L20 31 L31 42\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"14\" y=\"10\" width=\"22\" height=\"4\" rx=\"2\" fill=\"#fff\" opacity=\".36\"/></svg>",
     "ui_down": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6AC9FF\"/><stop offset=\"1\" stop-color=\"#1E6FD9\"/></linearGradient></defs><rect x=\"8\" y=\"10\" width=\"48\" height=\"48\" rx=\"14\" fill=\"#1E3A8A\" opacity=\".2\"/><rect x=\"8\" y=\"7\" width=\"48\" height=\"48\" rx=\"14\" fill=\"url(#g1)\"/><path d=\"M32 18 V41 M21 31 L32 42 L43 31\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"14\" y=\"10\" width=\"22\" height=\"4\" rx=\"2\" fill=\"#fff\" opacity=\".36\"/></svg>",
     "ui_right": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6AC9FF\"/><stop offset=\"1\" stop-color=\"#1E6FD9\"/></linearGradient></defs><rect x=\"8\" y=\"10\" width=\"48\" height=\"48\" rx=\"14\" fill=\"#1E3A8A\" opacity=\".2\"/><rect x=\"8\" y=\"7\" width=\"48\" height=\"48\" rx=\"14\" fill=\"url(#g1)\"/><path d=\"M20 31 H43 M33 20 L44 31 L33 42\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"14\" y=\"10\" width=\"22\" height=\"4\" rx=\"2\" fill=\"#fff\" opacity=\".36\"/></svg>",
-    "ui_music": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#A882FF\"/><stop offset=\"1\" stop-color=\"#5B2DD6\"/></linearGradient></defs><path d=\"M24 44 V16 L50 10 V38\" fill=\"none\" stroke=\"url(#g1)\" stroke-width=\"6.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M24 23 L50 17\" stroke=\"url(#g1)\" stroke-width=\"4.5\" stroke-linecap=\"round\"/><ellipse cx=\"18\" cy=\"46\" rx=\"9\" ry=\"7\" fill=\"url(#g1)\" transform=\"rotate(-18 18 46)\"/><ellipse cx=\"44\" cy=\"40\" rx=\"9\" ry=\"7\" fill=\"url(#g1)\" transform=\"rotate(-18 44 40)\"/><ellipse cx=\"15\" cy=\"43\" rx=\"3.5\" ry=\"1.6\" fill=\"#fff\" opacity=\".45\" transform=\"rotate(-24 15 43)\"/><ellipse cx=\"41\" cy=\"37\" rx=\"3.5\" ry=\"1.6\" fill=\"#fff\" opacity=\".45\" transform=\"rotate(-24 41 37)\"/></svg>",
     "ui_minus": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF8A8A\"/><stop offset=\"1\" stop-color=\"#E11D48\"/></linearGradient></defs><circle cx=\"32\" cy=\"34\" r=\"23\" fill=\"#9F1239\" opacity=\".22\"/><circle cx=\"32\" cy=\"31\" r=\"23\" fill=\"url(#g1)\"/><rect x=\"17\" y=\"26.5\" width=\"30\" height=\"9\" rx=\"4.5\" fill=\"#fff\"/><ellipse cx=\"22\" cy=\"16\" rx=\"7\" ry=\"2.8\" fill=\"#fff\" opacity=\".42\" transform=\"rotate(-26 22 16)\"/></svg>",
-    "ui_world": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"g1\" cx=\".34\" cy=\".28\" r=\".78\"><stop offset=\"0\" stop-color=\"#6DD5FF\"/><stop offset=\".6\" stop-color=\"#2596FF\"/><stop offset=\"1\" stop-color=\"#1458C8\"/></radialGradient><clipPath id=\"gc\"><circle cx=\"32\" cy=\"32\" r=\"24\"/></clipPath></defs><circle cx=\"32\" cy=\"34\" r=\"24\" fill=\"#0F3D8A\" opacity=\".24\"/><circle cx=\"32\" cy=\"32\" r=\"24\" fill=\"url(#g1)\"/><g clip-path=\"url(#gc)\"><path d=\"M12 21 C18 14 27 16 26 24 C25 30 33 32 30 40 C27 46 18 49 12 41z\" fill=\"#22C55E\"/><path d=\"M39 14 C48 16 54 24 50 32 C46 37 51 44 43 49 C37 51 35 42 39 36 C42 31 35 25 39 14z\" fill=\"#1CCB72\"/><circle cx=\"43\" cy=\"24\" r=\"3\" fill=\"#4ADE80\"/></g><ellipse cx=\"22\" cy=\"19\" rx=\"9\" ry=\"4\" fill=\"#fff\" opacity=\".4\" transform=\"rotate(-28 22 19)\"/></svg>",
     "ui_wrench": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#E2ECFF\"/><stop offset=\"1\" stop-color=\"#8FA4C7\"/></linearGradient></defs><path d=\"M44 10 C36 9 30 15 31 23 L12 42 C8 46 8 51 12 54 C15 57 20 57 24 53 L43 34 C51 35 57 29 56 21 L47 29 L38 20 L47 11 C46 10.5 45 10.2 44 10z\" fill=\"url(#g1)\"/><circle cx=\"17.5\" cy=\"48.5\" r=\"3\" fill=\"#2596FF\"/><path d=\"M19 41 L32 28\" stroke=\"#fff\" stroke-width=\"3\" stroke-linecap=\"round\" opacity=\".55\"/></svg>",
     "ui_unlock": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#CFD9EC\"/><stop offset=\"1\" stop-color=\"#8FA3C4\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6EF2B6\"/><stop offset=\"1\" stop-color=\"#10B981\"/></linearGradient></defs><path d=\"M21 29 V19 C21 11.5 25.5 7 32 7 C38 7 42 10.5 42.8 16\" fill=\"none\" stroke=\"url(#g1)\" stroke-width=\"7.5\" stroke-linecap=\"round\"/><rect x=\"13\" y=\"26\" width=\"38\" height=\"30\" rx=\"9\" fill=\"url(#g2)\"/><circle cx=\"32\" cy=\"38\" r=\"4.5\" fill=\"#065F46\"/><rect x=\"29.8\" y=\"40\" width=\"4.4\" height=\"8\" rx=\"2.2\" fill=\"#065F46\"/><rect x=\"18\" y=\"29\" width=\"16\" height=\"3.6\" rx=\"1.8\" fill=\"#fff\" opacity=\".48\"/></svg>",
     "ui_party": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFE066\"/><stop offset=\"1\" stop-color=\"#FF6B35\"/></linearGradient></defs><path d=\"M12 52 L24 22 L42 40z\" fill=\"url(#g1)\"/><path d=\"M18 37 L29 48 M21 30 L35 44\" stroke=\"#7D52FF\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><path d=\"M35 22 Q41 12 49 14\" fill=\"none\" stroke=\"#FF4757\" stroke-width=\"3.8\" stroke-linecap=\"round\"/><path d=\"M40 31 Q50 28 55 34\" fill=\"none\" stroke=\"#1CCB72\" stroke-width=\"3.8\" stroke-linecap=\"round\"/><circle cx=\"31\" cy=\"12\" r=\"4\" fill=\"#2596FF\"/><circle cx=\"52\" cy=\"22\" r=\"3.6\" fill=\"#FFC107\"/><circle cx=\"45\" cy=\"44\" r=\"3.4\" fill=\"#EC4899\"/><circle cx=\"24\" cy=\"11\" r=\"2.6\" fill=\"#8B5CF6\"/></svg>",
@@ -283,11 +289,12 @@
     "ui_eraser": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF9EB5\"/><stop offset=\"1\" stop-color=\"#EC4899\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#7CD4FF\"/><stop offset=\"1\" stop-color=\"#2596FF\"/></linearGradient></defs><g transform=\"rotate(-34 32 32)\"><rect x=\"10\" y=\"21\" width=\"44\" height=\"24\" rx=\"8\" fill=\"url(#g1)\"/><path d=\"M36 21 H46 Q54 21 54 29 V37 Q54 45 46 45 H36z\" fill=\"url(#g2)\"/><rect x=\"14\" y=\"24\" width=\"20\" height=\"4.5\" rx=\"2.2\" fill=\"#fff\" opacity=\".42\"/></g></svg>",
     "ui_undo": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#74C7FF\"/><stop offset=\"1\" stop-color=\"#2563EB\"/></linearGradient></defs><circle cx=\"32\" cy=\"34\" r=\"24\" fill=\"#1E3A8A\" opacity=\".2\"/><circle cx=\"32\" cy=\"31\" r=\"24\" fill=\"url(#g1)\"/><path d=\"M26 20 L16 28 L26 36\" fill=\"none\" stroke=\"#fff\" stroke-width=\"5.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M18 28 H36 C43 28 46 33 46 39 C46 43 43 45 40 45\" fill=\"none\" stroke=\"#fff\" stroke-width=\"5.5\" stroke-linecap=\"round\"/><ellipse cx=\"22\" cy=\"14\" rx=\"7\" ry=\"3\" fill=\"#fff\" opacity=\".42\" transform=\"rotate(-24 22 14)\"/></svg>",
     "ui_bucket": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#D7E6FF\"/><stop offset=\"1\" stop-color=\"#8FA9D4\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#5DD5FF\"/><stop offset=\"1\" stop-color=\"#2596FF\"/></linearGradient></defs><path d=\"M19 23 Q27 9 38 19\" fill=\"none\" stroke=\"#64748B\" stroke-width=\"4\" stroke-linecap=\"round\"/><g transform=\"rotate(-28 29 30)\"><rect x=\"16\" y=\"18\" width=\"28\" height=\"28\" rx=\"6\" fill=\"url(#g1)\"/><ellipse cx=\"30\" cy=\"18\" rx=\"14\" ry=\"5\" fill=\"#2596FF\"/><rect x=\"20\" y=\"24\" width=\"5\" height=\"16\" rx=\"2.5\" fill=\"#fff\" opacity=\".45\"/></g><path d=\"M48 31 C48 31 56 41 56 47 C56 52 52.5 55 48 55 C43.5 55 40 52 40 47 C40 41 48 31 48 31z\" fill=\"url(#g2)\"/><ellipse cx=\"45\" cy=\"46\" rx=\"2\" ry=\"3.6\" fill=\"#fff\" opacity=\".5\" transform=\"rotate(-15 45 46)\"/></svg>",
-    "shp_heart_yellow": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"g1\" cx=\".34\" cy=\".28\" r=\".8\"><stop offset=\"0\" stop-color=\"#FFF58A\"/><stop offset=\".55\" stop-color=\"#FFD426\"/><stop offset=\"1\" stop-color=\"#F59E0B\"/></radialGradient></defs><path d=\"M32 56 C14 44 7 32 7 22 C7 13 14 8 22 8 C27 8 30.5 11 32 14.5 C33.5 11 37 8 42 8 C50 8 57 13 57 22 C57 32 50 44 32 56z\" fill=\"#B45309\" opacity=\".26\" transform=\"translate(0 2.5)\"/><path d=\"M32 55 C14 43 7 31 7 21 C7 12 14 7 22 7 C27 7 30.5 10 32 13.5 C33.5 10 37 7 42 7 C50 7 57 12 57 21 C57 31 50 43 32 55z\" fill=\"url(#g1)\"/><ellipse cx=\"20\" cy=\"19\" rx=\"6\" ry=\"3.6\" fill=\"#fff\" opacity=\".55\" transform=\"rotate(-32 20 19)\"/></svg>"
-  };
+    "shp_heart_yellow": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"g1\" cx=\".34\" cy=\".28\" r=\".8\"><stop offset=\"0\" stop-color=\"#FFF58A\"/><stop offset=\".55\" stop-color=\"#FFD426\"/><stop offset=\"1\" stop-color=\"#F59E0B\"/></radialGradient></defs><path d=\"M32 56 C14 44 7 32 7 22 C7 13 14 8 22 8 C27 8 30.5 11 32 14.5 C33.5 11 37 8 42 8 C50 8 57 13 57 22 C57 32 50 44 32 56z\" fill=\"#B45309\" opacity=\".26\" transform=\"translate(0 2.5)\"/><path d=\"M32 55 C14 43 7 31 7 21 C7 12 14 7 22 7 C27 7 30.5 10 32 13.5 C33.5 10 37 7 42 7 C50 7 57 12 57 21 C57 31 50 43 32 55z\" fill=\"url(#g1)\"/><ellipse cx=\"20\" cy=\"19\" rx=\"6\" ry=\"3.6\" fill=\"#fff\" opacity=\".55\" transform=\"rotate(-32 20 19)\"/></svg>",
+    "ui_family": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#6AC9FF\"/><stop offset=\"1\" stop-color=\"#1E6FD9\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF9EBB\"/><stop offset=\"1\" stop-color=\"#E11D48\"/></linearGradient><linearGradient id=\"g3\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#7CF0A8\"/><stop offset=\"1\" stop-color=\"#0E8F4E\"/></linearGradient><linearGradient id=\"g4\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFE066\"/><stop offset=\"1\" stop-color=\"#F59E0B\"/></linearGradient></defs><circle cx=\"20\" cy=\"18\" r=\"8\" fill=\"#F7BA8A\"/><path d=\"M9 46 C9 33 13 28 20 28 C27 28 31 33 31 46 Z\" fill=\"url(#g1)\"/><circle cx=\"44\" cy=\"18\" r=\"8\" fill=\"#F7BA8A\"/><path d=\"M33 46 C33 33 37 28 44 28 C51 28 55 33 55 46 Z\" fill=\"url(#g2)\"/><circle cx=\"24\" cy=\"34\" r=\"6\" fill=\"#FFE0C2\"/><path d=\"M16 54 C16 45 19 41 24 41 C29 41 32 45 32 54 Z\" fill=\"url(#g3)\"/><circle cx=\"40\" cy=\"34\" r=\"6\" fill=\"#FFE0C2\"/><path d=\"M32 54 C32 45 35 41 40 41 C45 41 48 45 48 54 Z\" fill=\"url(#g4)\"/></svg>"
+  });
 
   // Карта нормализованных эмодзи (без \uFE0F) -> семантический ID ассета
-  const EMOJI_TO_ID = {
+  const EMOJI_TO_ID = Object.assign(Object.create(null), {
     "🐱": "ani_cat",
     "🙆": "emo_stretch",
     "🔄": "ui_refresh",
@@ -399,6 +406,10 @@
     "🍏": "food_apple_green",
     "🐣": "ani_chick_egg",
     "🐥": "ani_chick",
+    "1⃣": "ui_num_1",
+    "2⃣": "ui_num_2",
+    "3⃣": "ui_num_3",
+    "4⃣": "ui_num_4",
     "🌑": "nat_moon_new",
     "🌓": "nat_moon_half",
     "🌕": "nat_moon_full",
@@ -417,6 +428,10 @@
     "🔔": "obj_bell",
     "🧩": "obj_puzzle",
     "🎈": "obj_balloon",
+    "🎵": "ui_music",
+    "🥁": "obj_drum",
+    "🌍": "ui_world",
+    "🌸": "nat_flower_pink",
     "🔤": "ui_abc",
     "📖": "obj_book_open",
     "🎲": "ui_dice",
@@ -428,7 +443,6 @@
     "🔢": "ui_123",
     "🫐": "food_blueberry",
     "😮": "emo_oh",
-    "🌸": "nat_flower_pink",
     "⬆": "ui_up",
     "⬅": "ui_left",
     "⬇": "ui_down",
@@ -436,7 +450,6 @@
     "🚂": "obj_train",
     "🏀": "obj_basketball",
     "🎁": "obj_gift",
-    "🎵": "ui_music",
     "🐛": "ani_caterpillar",
     "🍂": "nat_autumn_leaf",
     "☁": "nat_cloud",
@@ -461,6 +474,7 @@
     "🍵": "food_tea",
     "🥣": "food_porridge",
     "🍦": "food_icecream",
+    "🐾": "obj_paws",
     "💤": "ppl_zzz",
     "🍁": "nat_maple_leaf",
     "🥒": "food_cucumber",
@@ -485,7 +499,6 @@
     "➖": "ui_minus",
     "🧠": "body_brain",
     "🎯": "obj_target",
-    "🌍": "ui_world",
     "🙂": "emo_calm",
     "🧢": "obj_cap",
     "👓": "obj_glasses",
@@ -505,19 +518,18 @@
     "📋": "ui_clipboard",
     "📥": "ui_import",
     "〰": "ui_wave_sound",
-    "🥁": "obj_drum",
     "🎿": "obj_ski",
     "🧤": "obj_gloves",
     "🎄": "nat_xmas_tree",
     "🌨": "nat_snowcloud",
     "🛷": "obj_sled",
     "🧊": "nat_ice",
+    "🧣": "obj_scarf",
     "🌱": "nat_sprout",
     "🏖": "obj_beach",
     "🏊": "ppl_swim",
     "☔": "obj_umbrella_rain",
     "🎃": "nat_pumpkin",
-    "🧣": "obj_scarf",
     "🔨": "obj_hammer",
     "🔑": "obj_key",
     "🧸": "obj_teddy",
@@ -525,12 +537,12 @@
     "🐳": "ani_whale_cute",
     "🐠": "ani_tropfish",
     "🦀": "ani_crab",
+    "🦭": "ani_seal",
     "🐮": "ani_cow_face",
     "🐑": "ani_sheep",
     "🐴": "ani_horse",
     "🐧": "ani_penguin",
     "🐻‍❄": "ani_polar_bear",
-    "🦭": "ani_seal",
     "👍": "emo_yes",
     "😂": "emo_joke",
     "💬": "ui_bubble",
@@ -543,10 +555,8 @@
     "🚩": "obj_flag",
     "🔍": "obj_loupe",
     "❓": "ui_question",
-    "🐾": "obj_paws",
     "😅": "emo_oops",
     "🧺": "obj_basket",
-    "📝": "obj_notebook",
     "☄": "nat_comet",
     "🦕": "ani_dino",
     "🖼": "ui_gallery",
@@ -554,11 +564,12 @@
     "🧽": "ui_eraser",
     "↩": "ui_undo",
     "🪣": "ui_bucket",
-    "💛": "shp_heart_yellow"
-  };
+    "💛": "shp_heart_yellow",
+    "👨‍👩‍👧‍👦": "ui_family"
+  });
 
-  // Метаданные ID -> { e: запасной эмодзи, l: подпись alt/aria }
-  const META = {
+  // Метаданные ID -> { e: запасной эмодзи (с \uFE0F), l: подпись alt/aria }
+  const META = Object.assign(Object.create(null), {
     "ani_cat": {
       "e": "🐱",
       "l": "Кот / котёнок"
@@ -584,7 +595,7 @@
       "l": "Бабочка"
     },
     "body_eye": {
-      "e": "👁",
+      "e": "👁️",
       "l": "Глазик (зарядка для глаз)"
     },
     "hand_palms_up": {
@@ -596,7 +607,7 @@
       "l": "Дерево"
     },
     "nat_wind": {
-      "e": "🌬",
+      "e": "🌬️",
       "l": "Ветерок"
     },
     "ani_flamingo": {
@@ -604,7 +615,7 @@
       "l": "Цапля / фламинго"
     },
     "hand_open": {
-      "e": "🖐",
+      "e": "🖐️",
       "l": "Раскрытая ладошка («Фонарики»)"
     },
     "hand_fist": {
@@ -676,7 +687,7 @@
       "l": "Хлопок в ладоши"
     },
     "hand_bunny": {
-      "e": "✌",
+      "e": "✌️",
       "l": "Зайчик (два пальца)"
     },
     "hand_goat": {
@@ -688,7 +699,7 @@
       "l": "Вилка"
     },
     "ui_infinity": {
-      "e": "♾",
+      "e": "♾️",
       "l": "Бесконечность / восьмёрка"
     },
     "hand_point": {
@@ -840,7 +851,7 @@
       "l": "Бежит (действие)"
     },
     "obj_plate": {
-      "e": "🍽",
+      "e": "🍽️",
       "l": "Тарелка и приборы"
     },
     "ppl_girl": {
@@ -868,7 +879,7 @@
       "l": "Искры / наклейки"
     },
     "nat_sun": {
-      "e": "☀",
+      "e": "☀️",
       "l": "Солнышко"
     },
     "nat_sunflower": {
@@ -876,11 +887,11 @@
       "l": "Подсолнух"
     },
     "nat_rain": {
-      "e": "🌧",
+      "e": "🌧️",
       "l": "Дождик"
     },
     "obj_umbrella": {
-      "e": "☂",
+      "e": "☂️",
       "l": "Зонтик"
     },
     "obj_coat": {
@@ -892,7 +903,7 @@
       "l": "Капля воды"
     },
     "nat_mountain": {
-      "e": "⛰",
+      "e": "⛰️",
       "l": "Гора"
     },
     "nat_rose": {
@@ -900,7 +911,7 @@
       "l": "Роза"
     },
     "obj_road": {
-      "e": "🛣",
+      "e": "🛣️",
       "l": "Дорога"
     },
     "shp_circle_red": {
@@ -1003,6 +1014,22 @@
       "e": "🐥",
       "l": "Цыплёнок"
     },
+    "ui_num_1": {
+      "e": "1️⃣",
+      "l": "Цифра 1"
+    },
+    "ui_num_2": {
+      "e": "2️⃣",
+      "l": "Цифра 2"
+    },
+    "ui_num_3": {
+      "e": "3️⃣",
+      "l": "Цифра 3"
+    },
+    "ui_num_4": {
+      "e": "4️⃣",
+      "l": "Цифра 4"
+    },
     "nat_moon_new": {
       "e": "🌑",
       "l": "Тёмная луна (узоры)"
@@ -1024,7 +1051,7 @@
       "l": "Мастерская / палитра"
     },
     "ui_crayon": {
-      "e": "🖍",
+      "e": "🖍️",
       "l": "Раскраски / мелок"
     },
     "ui_bolt": {
@@ -1036,7 +1063,7 @@
       "l": "Корона"
     },
     "ui_map": {
-      "e": "🗺",
+      "e": "🗺️",
       "l": "Миссия дня / карта"
     },
     "ui_check": {
@@ -1044,11 +1071,11 @@
       "l": "Готово / галочка"
     },
     "ui_play": {
-      "e": "▶",
+      "e": "▶️",
       "l": "Старт / воспроизвести"
     },
     "ui_trash": {
-      "e": "🗑",
+      "e": "🗑️",
       "l": "Удалить / корзина"
     },
     "nat_daisy": {
@@ -1075,6 +1102,22 @@
       "e": "🎈",
       "l": "Воздушный шарик"
     },
+    "ui_music": {
+      "e": "🎵",
+      "l": "Музыка / нота"
+    },
+    "obj_drum": {
+      "e": "🥁",
+      "l": "Барабан"
+    },
+    "ui_world": {
+      "e": "🌍",
+      "l": "Окружающий мир"
+    },
+    "nat_flower_pink": {
+      "e": "🌸",
+      "l": "Розовый цветок"
+    },
     "ui_abc": {
       "e": "🔤",
       "l": "Буквы / алфавит"
@@ -1100,11 +1143,11 @@
       "l": "Ракушка"
     },
     "shp_heart_red": {
-      "e": "❤",
+      "e": "❤️",
       "l": "Красное сердечко"
     },
     "obj_pencil": {
-      "e": "✏",
+      "e": "✏️",
       "l": "Карандаш"
     },
     "ui_123": {
@@ -1119,24 +1162,20 @@
       "e": "😮",
       "l": "Ой! (гласная О)"
     },
-    "nat_flower_pink": {
-      "e": "🌸",
-      "l": "Розовый цветок"
-    },
     "ui_up": {
-      "e": "⬆",
+      "e": "⬆️",
       "l": "Стрелка вверх"
     },
     "ui_left": {
-      "e": "⬅",
+      "e": "⬅️",
       "l": "Стрелка влево"
     },
     "ui_down": {
-      "e": "⬇",
+      "e": "⬇️",
       "l": "Стрелка вниз / скачать"
     },
     "ui_right": {
-      "e": "➡",
+      "e": "➡️",
       "l": "Стрелка вправо"
     },
     "obj_train": {
@@ -1151,10 +1190,6 @@
       "e": "🎁",
       "l": "Подарок"
     },
-    "ui_music": {
-      "e": "🎵",
-      "l": "Музыка / нота"
-    },
     "ani_caterpillar": {
       "e": "🐛",
       "l": "Гусеница"
@@ -1164,11 +1199,11 @@
       "l": "Осенний лист"
     },
     "nat_cloud": {
-      "e": "☁",
+      "e": "☁️",
       "l": "Облако"
     },
     "food_pepper": {
-      "e": "🌶",
+      "e": "🌶️",
       "l": "Перец"
     },
     "nat_rock": {
@@ -1196,7 +1231,7 @@
       "l": "Мост"
     },
     "nat_snowflake": {
-      "e": "❄",
+      "e": "❄️",
       "l": "Снежинка"
     },
     "nat_rainbow": {
@@ -1251,6 +1286,10 @@
       "e": "🍦",
       "l": "Мороженое"
     },
+    "obj_paws": {
+      "e": "🐾",
+      "l": "Следы лапок"
+    },
     "ppl_zzz": {
       "e": "💤",
       "l": "Сон (Zzz)"
@@ -1280,7 +1319,7 @@
       "l": "Осьминог"
     },
     "ani_squirrel": {
-      "e": "🐿",
+      "e": "🐿️",
       "l": "Белка"
     },
     "ani_eagle": {
@@ -1296,7 +1335,7 @@
       "l": "Домик с садом / ферма"
     },
     "obj_plane": {
-      "e": "✈",
+      "e": "✈️",
       "l": "Самолёт"
     },
     "nat_galaxy": {
@@ -1304,7 +1343,7 @@
       "l": "Галактика"
     },
     "obj_satellite": {
-      "e": "🛰",
+      "e": "🛰️",
       "l": "Спутник"
     },
     "nat_saturn": {
@@ -1347,10 +1386,6 @@
       "e": "🎯",
       "l": "Мишень (нос ракеты / «Подтянем навык»)"
     },
-    "ui_world": {
-      "e": "🌍",
-      "l": "Окружающий мир"
-    },
     "emo_calm": {
       "e": "🙂",
       "l": "Спокойное лицо"
@@ -1376,7 +1411,7 @@
       "l": "Шапочка выпускника (наряд «Умник»)"
     },
     "ppl_detective": {
-      "e": "🕵",
+      "e": "🕵️",
       "l": "Сыщик (наряд)"
     },
     "ppl_astronaut": {
@@ -1384,7 +1419,7 @@
       "l": "Космонавт"
     },
     "obj_sunglasses": {
-      "e": "🕶",
+      "e": "🕶️",
       "l": "Тёмные очки (наряд «Кибер-очки»)"
     },
     "obj_headphones": {
@@ -1424,12 +1459,8 @@
       "l": "Импорт профиля"
     },
     "ui_wave_sound": {
-      "e": "〰",
+      "e": "〰️",
       "l": "Длинный звук"
-    },
-    "obj_drum": {
-      "e": "🥁",
-      "l": "Барабан"
     },
     "obj_ski": {
       "e": "🎿",
@@ -1444,7 +1475,7 @@
       "l": "Новогодняя ёлка"
     },
     "nat_snowcloud": {
-      "e": "🌨",
+      "e": "🌨️",
       "l": "Снегопад"
     },
     "obj_sled": {
@@ -1455,12 +1486,16 @@
       "e": "🧊",
       "l": "Льдинка"
     },
+    "obj_scarf": {
+      "e": "🧣",
+      "l": "Шарф"
+    },
     "nat_sprout": {
       "e": "🌱",
       "l": "Росток"
     },
     "obj_beach": {
-      "e": "🏖",
+      "e": "🏖️",
       "l": "Пляж (лето)"
     },
     "ppl_swim": {
@@ -1474,10 +1509,6 @@
     "nat_pumpkin": {
       "e": "🎃",
       "l": "Тыква"
-    },
-    "obj_scarf": {
-      "e": "🧣",
-      "l": "Шарф"
     },
     "obj_hammer": {
       "e": "🔨",
@@ -1507,6 +1538,10 @@
       "e": "🦀",
       "l": "Краб"
     },
+    "ani_seal": {
+      "e": "🦭",
+      "l": "Тюлень"
+    },
     "ani_cow_face": {
       "e": "🐮",
       "l": "Корова (мордочка)"
@@ -1524,12 +1559,8 @@
       "l": "Пингвин"
     },
     "ani_polar_bear": {
-      "e": "🐻‍❄",
+      "e": "🐻‍❄️",
       "l": "Белый медведь"
-    },
-    "ani_seal": {
-      "e": "🦭",
-      "l": "Тюлень"
     },
     "emo_yes": {
       "e": "👍",
@@ -1564,7 +1595,7 @@
       "l": "Удивление (сказки)"
     },
     "ui_tools": {
-      "e": "🛠",
+      "e": "🛠️",
       "l": "Инструменты"
     },
     "obj_flag": {
@@ -1579,10 +1610,6 @@
       "e": "❓",
       "l": "Вопрос"
     },
-    "obj_paws": {
-      "e": "🐾",
-      "l": "Следы лапок"
-    },
     "emo_oops": {
       "e": "😅",
       "l": "Смущение (сказки)"
@@ -1591,12 +1618,8 @@
       "e": "🧺",
       "l": "Корзинка"
     },
-    "obj_notebook": {
-      "e": "📝",
-      "l": "Записка / тетрадь"
-    },
     "nat_comet": {
-      "e": "☄",
+      "e": "☄️",
       "l": "Комета"
     },
     "ani_dino": {
@@ -1604,11 +1627,11 @@
       "l": "Динозавр (наклейка)"
     },
     "ui_gallery": {
-      "e": "🖼",
+      "e": "🖼️",
       "l": "Галерея"
     },
     "ui_brush": {
-      "e": "🖌",
+      "e": "🖌️",
       "l": "Кисть"
     },
     "ui_eraser": {
@@ -1616,7 +1639,7 @@
       "l": "Ластик"
     },
     "ui_undo": {
-      "e": "↩",
+      "e": "↩️",
       "l": "Отменить шаг"
     },
     "ui_bucket": {
@@ -1626,8 +1649,12 @@
     "shp_heart_yellow": {
       "e": "💛",
       "l": "Жёлтое сердечко"
+    },
+    "ui_family": {
+      "e": "👨‍👩‍👧‍👦",
+      "l": "Семья (профили)"
     }
-  };
+  });
 
   const escAttr = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -1636,7 +1663,14 @@
   }
 
   function idForEmoji(em) {
-    return EMOJI_TO_ID[normalizeEmoji(em)] || null;
+    const n = normalizeEmoji(em);
+    if (!n) return null;
+    if (EMOJI_TO_ID[n]) return EMOJI_TO_ID[n];
+    // Фолбэк для модификаторов оттенка кожи и гендерных ZWJ-суффиксов
+    const stripped = n
+      .replace(/[\u{1F3FB}-\u{1F3FF}]/gu, '')
+      .replace(/\u200D[\u2640\u2642]$/u, '');
+    return stripped && EMOJI_TO_ID[stripped] ? EMOJI_TO_ID[stripped] : null;
   }
 
   function isReady(id) {
@@ -1701,27 +1735,39 @@
    * Заменяет в HTML/строке явные токены {art:id} и зарегистрированные готовые эмодзи на SVG/WebP-арт.
    * Не трогает HTML-теги <...>, не меняет неготовые эмодзи и сохраняет составной 🐻‍❄️.
    */
+  const SORTED_KEYS = Object.keys(EMOJI_TO_ID).sort((a, b) => b.length - a.length);
+  const FALLBACK_RE = SORTED_KEYS.length
+    ? new RegExp(SORTED_KEYS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\uFE0F?').join('|'), 'g')
+    : null;
+
   function replaceInString(str) {
     if (str == null) return '';
-    let out = String(str).replace(/\{art:([a-z0-9_]+)\}/gi, (_, id) => pic(id));
+    const out = String(str);
     if (!Object.keys(READY).length && !Object.keys(INLINE_SVG).length) return out;
-    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
-      const seg = new Intl.Segmenter('ru', { granularity: 'grapheme' });
-      let res = '';
-      // Не заменяем внутри HTML-тегов <...>
-      const parts = out.split(/(<[^>]+>)/g);
-      for (let i = 0; i < parts.length; i++) {
-        const part = parts[i];
-        if (!part || part[0] === '<') { res += part; continue; }
-        for (const item of seg.segment(part)) {
+    let res = '';
+    // Не заменяем внутри HTML-тегов <tag ...> (но не ломаемся на тексте вида "3 < 5 🍎 > 2")
+    const parts = out.split(/(<\/?[a-zA-Z][^>]*>)/g);
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (!part) continue;
+      if (part[0] === '<' && /^<\/?[a-zA-Z]/.test(part)) { res += part; continue; }
+      const withTokens = part.replace(/\{art:([a-z0-9_]+)\}/gi, (_, id) => pic(id));
+      if (SEG) {
+        for (const item of SEG.segment(withTokens)) {
           const g = item.segment;
           const id = idForEmoji(g);
           res += (id && isReady(id)) ? pic(id, { fallback: g }) : g;
         }
+      } else if (FALLBACK_RE) {
+        res += withTokens.replace(FALLBACK_RE, g => {
+          const id = idForEmoji(g);
+          return (id && isReady(id)) ? pic(id, { fallback: g }) : g;
+        });
+      } else {
+        res += withTokens;
       }
-      return res;
     }
-    return out;
+    return res;
   }
 
   global.KBArt = {

@@ -443,13 +443,49 @@ const PACK = {
     `<ellipse cx="22" cy="16" rx="7" ry="2.8" fill="#fff" opacity=".42" transform="rotate(-26 22 16)"/>`
   ),
 
-  ui_plus: SVG(
-    `<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6BF2A6"/><stop offset="1" stop-color="#0FA958"/></linearGradient></defs>` +
-    `<circle cx="32" cy="34" r="23" fill="#065F46" opacity=".22"/>` +
-    `<circle cx="32" cy="31" r="23" fill="url(#g1)"/>` +
-    `<rect x="17" y="26.5" width="30" height="9" rx="4.5" fill="#fff"/>` +
-    `<rect x="27.5" y="16" width="9" height="30" rx="4.5" fill="#fff"/>` +
-    `<ellipse cx="22" cy="16" rx="7" ry="2.8" fill="#fff" opacity=".42" transform="rotate(-26 22 16)"/>`
+  ui_num_1: SVG(
+    `<defs><linearGradient id="g1" x1="0" y1="0" x2=".2" y2="1"><stop offset="0" stop-color="#6AC9FF"/><stop offset=".5" stop-color="#2596FF"/><stop offset="1" stop-color="#1458C8"/></linearGradient></defs>` +
+    `<rect x="8" y="12" width="48" height="46" rx="13" fill="#0F3D8A" opacity=".28"/>` +
+    `<rect x="8" y="8" width="48" height="46" rx="13" fill="url(#g1)"/>` +
+    `<rect x="13" y="12" width="38" height="7" rx="3.5" fill="#fff" opacity=".36"/>` +
+    `<text x="32" y="42" text-anchor="middle" font-family="Nunito,Arial,sans-serif" font-weight="900" font-size="31" fill="#fff">1</text>`
+  ),
+
+  ui_num_2: SVG(
+    `<defs><linearGradient id="g1" x1="0" y1="0" x2=".2" y2="1"><stop offset="0" stop-color="#5EEAD4"/><stop offset=".5" stop-color="#14C49B"/><stop offset="1" stop-color="#0D7A62"/></linearGradient></defs>` +
+    `<rect x="8" y="12" width="48" height="46" rx="13" fill="#065F46" opacity=".28"/>` +
+    `<rect x="8" y="8" width="48" height="46" rx="13" fill="url(#g1)"/>` +
+    `<rect x="13" y="12" width="38" height="7" rx="3.5" fill="#fff" opacity=".36"/>` +
+    `<text x="32" y="42" text-anchor="middle" font-family="Nunito,Arial,sans-serif" font-weight="900" font-size="31" fill="#fff">2</text>`
+  ),
+
+  ui_num_3: SVG(
+    `<defs><linearGradient id="g1" x1="0" y1="0" x2=".2" y2="1"><stop offset="0" stop-color="#C4B5FD"/><stop offset=".5" stop-color="#7D52FF"/><stop offset="1" stop-color="#4C1D95"/></linearGradient></defs>` +
+    `<rect x="8" y="12" width="48" height="46" rx="13" fill="#3B0764" opacity=".28"/>` +
+    `<rect x="8" y="8" width="48" height="46" rx="13" fill="url(#g1)"/>` +
+    `<rect x="13" y="12" width="38" height="7" rx="3.5" fill="#fff" opacity=".36"/>` +
+    `<text x="32" y="42" text-anchor="middle" font-family="Nunito,Arial,sans-serif" font-weight="900" font-size="31" fill="#fff">3</text>`
+  ),
+
+  ui_num_4: SVG(
+    `<defs><linearGradient id="g1" x1="0" y1="0" x2=".2" y2="1"><stop offset="0" stop-color="#FDBA74"/><stop offset=".5" stop-color="#FF7A2F"/><stop offset="1" stop-color="#C2410C"/></linearGradient></defs>` +
+    `<rect x="8" y="12" width="48" height="46" rx="13" fill="#7C2D12" opacity=".28"/>` +
+    `<rect x="8" y="8" width="48" height="46" rx="13" fill="url(#g1)"/>` +
+    `<rect x="13" y="12" width="38" height="7" rx="3.5" fill="#fff" opacity=".36"/>` +
+    `<text x="32" y="42" text-anchor="middle" font-family="Nunito,Arial,sans-serif" font-weight="900" font-size="31" fill="#fff">4</text>`
+  ),
+
+  ui_family: SVG(
+    `<defs>` +
+    `<linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6AC9FF"/><stop offset="1" stop-color="#1E6FD9"/></linearGradient>` +
+    `<linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF9EBB"/><stop offset="1" stop-color="#E11D48"/></linearGradient>` +
+    `<linearGradient id="g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7CF0A8"/><stop offset="1" stop-color="#0E8F4E"/></linearGradient>` +
+    `<linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE066"/><stop offset="1" stop-color="#F59E0B"/></linearGradient>` +
+    `</defs>` +
+    `<circle cx="20" cy="18" r="8" fill="#F7BA8A"/><path d="M9 46 C9 33 13 28 20 28 C27 28 31 33 31 46 Z" fill="url(#g1)"/>` +
+    `<circle cx="44" cy="18" r="8" fill="#F7BA8A"/><path d="M33 46 C33 33 37 28 44 28 C51 28 55 33 55 46 Z" fill="url(#g2)"/>` +
+    `<circle cx="24" cy="34" r="6" fill="#FFE0C2"/><path d="M16 54 C16 45 19 41 24 41 C29 41 32 45 32 54 Z" fill="url(#g3)"/>` +
+    `<circle cx="40" cy="34" r="6" fill="#FFE0C2"/><path d="M32 54 C32 45 35 41 40 41 C45 41 48 45 48 54 Z" fill="url(#g4)"/>`
   ),
 
   ui_export: SVG(

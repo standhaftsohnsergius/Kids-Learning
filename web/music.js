@@ -309,6 +309,13 @@
 
   function tick() {
     if (!playing || !enabled || !ctx || document.hidden || ctx.state !== 'running') return;
+    // Защита от «залпа» нот после троттлинга таймера во сне/перегрузке
+    const earliest = Math.min(melNextTime, bassNextTime);
+    if (earliest < ctx.currentTime - 0.5) {
+      const shift = (ctx.currentTime + 0.12) - earliest;
+      melNextTime += shift;
+      bassNextTime += shift;
+    }
     const p = PIECES[pieceIdx] || PIECES[0];
     const beatSec = 60 / p.bpm;
     const horizon = ctx.currentTime + 0.28;
@@ -349,6 +356,11 @@
     playing = false;
     if (timer) { clearInterval(timer); timer = null; }
     applyGain();
+    setTimeout(() => {
+      try {
+        if (!playing && ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+      } catch (e) {}
+    }, 220);
   }
 
   /* ---------- публичный API ---------- */
@@ -421,11 +433,19 @@
     document.addEventListener('visibilitychange', () => {
       if (!ctx) return;
       if (document.hidden) {
+        if (timer) { clearInterval(timer); timer = null; }
         try { if (ctx.state === 'running') ctx.suspend().catch(() => {}); } catch (e) {}
       } else if (enabled && unlocked) {
-        try { ctx.resume().catch(() => {}); } catch (e) {}
-        melNextTime = Math.max(melNextTime, ctx.currentTime + 0.15);
-        bassNextTime = Math.max(bassNextTime, ctx.currentTime + 0.15);
+        if (!playing) {
+          startLoop();
+        } else {
+          try { ctx.resume().catch(() => {}); } catch (e) {}
+          // Сдвигаем мелодию и бас на ОДИНАКОВУЮ дельту, чтобы голоса не расходились по фазе
+          const delta = Math.max(0, (ctx.currentTime + 0.15) - Math.min(melNextTime, bassNextTime));
+          melNextTime += delta;
+          bassNextTime += delta;
+          if (!timer) timer = setInterval(tick, 110);
+        }
       }
     });
   }
@@ -439,7 +459,7 @@
     setTrack,
     duck,
     unduck,
-    isPlaying: () => !!(playing && enabled && !document.hidden),
+    isPlaying: () => !!(playing && enabled && !document.hidden && ctx && ctx.state === 'running'),
     currentTrack: () => (PIECES[pieceIdx] ? PIECES[pieceIdx].id : PIECES[0].id)
   };
 })(window);
