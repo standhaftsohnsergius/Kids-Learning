@@ -764,14 +764,27 @@
     { before: 'ЦВЕТЫ ПОЛИВАЮТ ИЗ', ans: 'ЛЕЙКИ', after: '', bad: ['ЧАШКИ', 'КАСТРЮЛИ', 'ШАПКИ'], pic: '🚿' }
   ];
 
+  function traceFamily(p) {
+    const n = (p && p.n) || '';
+    if (['Улитка', 'Водоворот', 'Раскрутка', 'Волшебная спираль', 'Домик улитки'].includes(n)) return 'spiral';
+    if (['Восьмёрка', 'Восьмёрка стоит', 'Ленивая восьмёрка', 'Петли Лиссажу'].includes(n)) return 'eight';
+    if (['Лёгкая волна', 'Речка-волна', 'Змейка', 'Волна-змейка', 'Речка', 'Большие волны'].includes(n)) return 'wave';
+    if (['Прыг-скок', 'Высокие горки', 'Зубцы гор', 'Маленькие горки'].includes(n)) return 'zigzag';
+    if (['Лесенка', 'Лесенка-чудесенка'].includes(n)) return 'steps';
+    if (['Заборчик', 'Крепостная стена'].includes(n)) return 'castle';
+    if (['Облачко', 'Прыжки зайки'].includes(n)) return 'arch';
+    if (['Пружинка', 'Колечки'].includes(n)) return 'loops';
+    return n;
+  }
+
   /* ---------- процедурный генератор кривых для «Ловких пальчиков» ---------- */
-  function generateProceduralTrace(li, rng, cycle) {
+  function generateProceduralTrace(li, rng, cycle, forcedFam) {
     const families = li <= 1
       ? ['wave', 'zigzag', 'steps']
       : li <= 3
       ? ['wave', 'zigzag', 'steps', 'castle', 'arch']
-      : ['wave', 'zigzag', 'steps', 'castle', 'spiral', 'lissajous'];
-    const fam = families[rInt(rng, families.length)];
+      : ['wave', 'zigzag', 'steps', 'castle', 'arch', 'spiral', 'lissajous'];
+    const fam = forcedFam || families[rInt(rng, families.length)];
     const flip = rng() < 0.5;
     if (fam === 'wave') {
       const freq = 1.5 + Math.min(3, li * 0.5) + (cycle % 2) * 0.5;
@@ -985,11 +998,53 @@
       const fallbackBank = bankIdx === 2 ? TRACE_BANK[1] : bankIdx === 1 ? TRACE_BANK[2] : TRACE_BANK[1];
       const count = [2, 2, 3, 3, 4, 4][li];
       const procCount = (li >= 4 || cycle >= 2) ? 2 : 1;
-      const handPaths = pickFresh(bank, Math.max(1, count - procCount), 'motor_trace', x => x.n, fallbackBank);
+      const handTarget = Math.max(1, count - procCount);
+      const handCands = pickFresh(bank, bank.length, 'motor_trace', x => x.n, fallbackBank);
+      const usedFams = new Set();
+      const famTrailSet = (opts && opts.used) ? (opts.used.motor_trace_fam || (opts.used.motor_trace_fam = new Set())) : null;
+      const handPaths = [];
+      // Pass 1: prefer families not yet used in this trail or lesson
+      for (let hi = 0; hi < handCands.length && handPaths.length < handTarget; hi++) {
+        const f = traceFamily(handCands[hi]);
+        if (usedFams.has(f) || (famTrailSet && famTrailSet.has(f))) continue;
+        usedFams.add(f);
+        handPaths.push(handCands[hi]);
+      }
+      // Pass 2: allow trail-used families, still forbidding duplicates within this lesson
+      for (let hi = 0; hi < handCands.length && handPaths.length < handTarget; hi++) {
+        const f = traceFamily(handCands[hi]);
+        if (usedFams.has(f)) continue;
+        usedFams.add(f);
+        handPaths.push(handCands[hi]);
+      }
+      const procBaseFams = li <= 1
+        ? ['wave', 'zigzag', 'steps']
+        : li <= 3
+        ? ['wave', 'zigzag', 'steps', 'castle', 'arch']
+        : ['wave', 'zigzag', 'steps', 'castle', 'arch', 'spiral', 'lissajous'];
+      const availProcFams = procBaseFams.filter(f => {
+        const normF = f === 'lissajous' ? 'eight' : f;
+        return !usedFams.has(normF);
+      });
+      const chosenProcFams = pickFresh(
+        availProcFams.length ? availProcFams : procBaseFams,
+        count - handPaths.length,
+        'motor_proc_fam',
+        f => f,
+        procBaseFams
+      );
       const procPaths = [];
       for (let pi = 0; pi < count - handPaths.length; pi++) {
-        procPaths.push(generateProceduralTrace(li, mulberry32(seed + (pi + 1) * 3571 + cycle * 19), cycle + pi));
+        const pf = chosenProcFams[pi];
+        const normF = pf === 'lissajous' ? 'eight' : pf;
+        usedFams.add(normF);
+        procPaths.push(generateProceduralTrace(li, mulberry32(seed + (pi + 1) * 3571 + cycle * 19), cycle + pi, pf));
       }
+      if (!usedKeys.motor_trace_fam) usedKeys.motor_trace_fam = [];
+      usedFams.forEach(f => {
+        usedKeys.motor_trace_fam.push(f);
+        if (famTrailSet) famTrailSet.add(f);
+      });
       const paths = seededShuffle([...handPaths, ...procPaths], rng);
       const titlesByBand = [
         ['Прямые дорожки', 'Весёлые волны', 'Первые кружочки', 'Тропинка малыша', 'Дорожки для зайки', 'Мостик и радуга'],
@@ -1599,6 +1654,8 @@
 
     const out = [];
     const trailUsed = {};
+    const typeCounts = {};
+    const recentTypes = [];
     let prevType = null;
     for (let i = 0; i < count; i++) {
       const done = gp[sid + i] > 0;
@@ -1613,6 +1670,8 @@
         }
         L._idx = i;
         prevType = L.type;
+        typeCounts[L.type] = (typeCounts[L.type] || 0) + 1;
+        recentTypes.push(L.type);
         out.push(L);
         continue;
       }
@@ -1623,15 +1682,26 @@
       let chosenType;
       if (sid === 'motor') {
         const shift = baseSeed % 2;
-        chosenType = ((i + shift) % 3 === 2) ? 'finishdraw' : 'trace';
+        chosenType = ((i + shift) % 2 === 1) ? 'finishdraw' : 'trace';
+        if (prevType && chosenType === prevType) {
+          chosenType = prevType === 'trace' ? 'finishdraw' : 'trace';
+        }
       } else {
-        const cand = (pool.length > 1 && prevType) ? pool.filter(t => t !== prevType) : pool;
-        chosenType = cand[rInt(stepRng, cand.length)];
+        const win = Math.min(pool.length - 1, pool.length >= 4 ? 3 : 2);
+        const recentSlice = win > 0 ? recentTypes.slice(-win) : [];
+        let cand = pool.filter(t => !recentSlice.includes(t));
+        if (!cand.length) cand = (pool.length > 1 && prevType) ? pool.filter(t => t !== prevType) : pool;
+        if (!cand.length) cand = pool;
+        const minCount = Math.min(...cand.map(t => typeCounts[t] || 0));
+        const balanced = cand.filter(t => (typeCounts[t] || 0) === minCount);
+        chosenType = balanced[rInt(stepRng, balanced.length)];
       }
       const lessonSeed = baseSeed + (i + 1) * 7919 + Math.round(targetDiff * 10) * 31;
       const L = generateLesson(sid, targetDiff, lessonSeed, { type: chosenType, stepIdx: i, profile, used: trailUsed });
       L._idx = i;
       prevType = L.type;
+      typeCounts[L.type] = (typeCounts[L.type] || 0) + 1;
+      recentTypes.push(L.type);
       out.push(L);
     }
     return out;

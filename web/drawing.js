@@ -780,28 +780,28 @@
   function trainLayout(W, H, sc) {
     const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 131);
     const S = Math.min(W, H);
-    const cars = lvl <= 1 ? 1 : lvl <= 3 ? 2 : 3;
-    const marginX = W * 0.06;
-    const unitW = Math.min((W - marginX * 2) / (cars + 1.25), H * 0.42);
-    const gap = unitW * 0.16;
-    const totalW = unitW * 1.08 + cars * (unitW + gap);
+    const cars = 2;
+    const marginX = W * 0.045;
+    const engRatio = 0.84, gapRatio = 0.11;
+    const unitW = Math.min((W - marginX * 2) / (engRatio + cars + cars * gapRatio), H * 0.46);
+    const engW = unitW * engRatio;
+    const gap = unitW * gapRatio;
+    const totalW = engW + cars * (unitW + gap);
     const startX = (W - totalW) / 2;
-    const trackY = Math.min(H * 0.82, H * 0.55 + unitW * 0.68);
-    const carH = Math.min(H * 0.34, unitW * 0.68);
-    const wheelR = Math.min(unitW * 0.18, H * 0.085);
-    const carY = trackY - wheelR * 1.35 - carH;
+    const wheelR = Math.min(unitW * 0.225, H * 0.098);
+    const carH = Math.min(H * 0.36, unitW * 0.78);
+    const trackY = Math.min(H * 0.80, H * 0.56 + carH * 0.5 + wheelR * 1.5);
+    const carY = trackY - wheelR * 1.65 - carH;
     const targets = [];
     for (let i = 0; i < cars; i++) {
-      const cx = startX + unitW * 1.08 + gap + i * (unitW + gap);
+      const cx = startX + engW + gap + i * (unitW + gap);
       targets.push({ kind: 'rect', x: cx, y: carY, w: unitW, h: carH });
-      targets.push({ kind: 'circle', x: cx + unitW * 0.28, y: trackY - wheelR * 0.95, r: wheelR });
-      if (lvl >= 3 || i === cars - 1) {
-        targets.push({ kind: 'circle', x: cx + unitW * 0.72, y: trackY - wheelR * 0.95, r: wheelR });
-      }
+      targets.push({ kind: 'circle', x: cx + unitW * 0.26, y: trackY - wheelR * 0.92, r: wheelR });
+      targets.push({ kind: 'circle', x: cx + unitW * 0.74, y: trackY - wheelR * 0.92, r: wheelR });
     }
     const hues = [['#EF4444', '#991B1B'], ['#3B82F6', '#1E40AF'], ['#10B981', '#047857']];
     const pal = hues[Math.floor(rng() * hues.length)];
-    return { S, engX: startX, engW: unitW * 1.04, carY, carH, trackY, wheelR, pal, gap, cars, unitW, targets, lvl, minNeed: Math.max(2, targets.length - 2), fullNeed: targets.length };
+    return { S, engX: startX, engW, carY, carH, trackY, wheelR, pal, gap, cars, unitW, targets, lvl, minNeed: Math.max(4, targets.length - 1), fullNeed: targets.length };
   }
 
   function cakeLayout(W, H, sc) {
@@ -873,12 +873,12 @@
         targets.push({ kind: 'star', x: mx(x1), y: y1, r: sR, rIn: sR * 0.46, spikes: 5 });
       }
     } else if (theme === 'sym_robot') {
-      const u = Math.min(W * 0.11, H * 0.13);
+      const u = Math.min(W * 0.13, H * 0.14);
       leftDraws.push({ kind: 'rect', x: cx - u * 2.2, y: cy - u * 1.8, w: u * 2.0, h: u * 1.5, fill: '#60A5FA', stroke: '#1E40AF' });
-      leftDraws.push({ kind: 'circle', x: cx - u * 1.2, y: cy - u * 1.05, r: u * 0.36, fill: '#FEF08A', stroke: '#A16207' });
+      leftDraws.push({ kind: 'circle', x: cx - u * 1.2, y: cy - u * 1.05, r: u * 0.42, fill: '#FEF08A', stroke: '#A16207' });
       leftDraws.push({ kind: 'rect', x: cx - u * 2.4, y: cy + u * 0.1, w: u * 2.2, h: u * 1.7, fill: '#93C5FD', stroke: '#1D4ED8' });
       targets.push({ kind: 'rect', x: cx + u * 0.2, y: cy - u * 1.8, w: u * 2.0, h: u * 1.5 });
-      targets.push({ kind: 'circle', x: mx(cx - u * 1.2), y: cy - u * 1.05, r: u * 0.36 });
+      targets.push({ kind: 'circle', x: mx(cx - u * 1.2), y: cy - u * 1.05, r: u * 0.42 });
       if (lvl >= 5) targets.push({ kind: 'rect', x: cx + u * 0.2, y: cy + u * 0.1, w: u * 2.2, h: u * 1.7 });
     } else if (theme === 'sym_tree') {
       const r1 = Math.min(W * 0.12, H * 0.13);
@@ -901,23 +901,25 @@
   }
 
   const CONSTELLATIONS = [
-    { name: 'Ковш', pts: [[0.12, 0.30], [0.28, 0.25], [0.43, 0.38], [0.52, 0.64], [0.82, 0.64], [0.84, 0.38], [0.60, 0.38]] },
-    { name: 'Домик', pts: [[0.24, 0.80], [0.24, 0.42], [0.50, 0.16], [0.76, 0.42], [0.76, 0.80], [0.24, 0.80]] },
-    { name: 'Ракета', pts: [[0.38, 0.82], [0.38, 0.40], [0.50, 0.16], [0.62, 0.40], [0.62, 0.82], [0.38, 0.82]] },
-    { name: 'Корона', pts: [[0.16, 0.74], [0.16, 0.28], [0.36, 0.52], [0.50, 0.22], [0.64, 0.52], [0.84, 0.28], [0.84, 0.74]] },
-    { name: 'Рыбка', pts: [[0.16, 0.28], [0.34, 0.50], [0.60, 0.24], [0.84, 0.50], [0.60, 0.76], [0.34, 0.50], [0.16, 0.72]] },
-    { name: 'Лодочка', pts: [[0.16, 0.62], [0.30, 0.82], [0.70, 0.82], [0.84, 0.62], [0.50, 0.62], [0.50, 0.20], [0.76, 0.46]] }
+    { name: 'Ковш', closed: false, pts: [[0.12, 0.32], [0.28, 0.24], [0.43, 0.38], [0.50, 0.68], [0.82, 0.68], [0.85, 0.38], [0.62, 0.38]] },
+    { name: 'Домик', closed: true, pts: [[0.22, 0.82], [0.22, 0.46], [0.50, 0.22], [0.78, 0.46], [0.78, 0.82]] },
+    { name: 'Ракета', closed: false, pts: [[0.20, 0.82], [0.34, 0.60], [0.34, 0.38], [0.50, 0.22], [0.66, 0.38], [0.66, 0.60], [0.80, 0.82]] },
+    { name: 'Корона', closed: true, pts: [[0.14, 0.76], [0.14, 0.32], [0.34, 0.54], [0.50, 0.24], [0.66, 0.54], [0.86, 0.32], [0.86, 0.76]] },
+    { name: 'Рыбка', closed: false, pts: [[0.14, 0.26], [0.33, 0.40], [0.58, 0.24], [0.86, 0.50], [0.58, 0.76], [0.33, 0.60], [0.14, 0.74]] },
+    { name: 'Лодочка', closed: false, pts: [[0.14, 0.62], [0.28, 0.82], [0.72, 0.82], [0.86, 0.62], [0.50, 0.62], [0.50, 0.22], [0.78, 0.44]] }
   ];
 
   function constellationLayout(W, H, sc) {
     const lvl = fdLvl(sc);
     const cst = CONSTELLATIONS[fdSeed(sc) % CONSTELLATIONS.length];
     const S = Math.min(W, H);
-    const maxPts = lvl <= 2 ? 4 : lvl <= 4 ? 5 : cst.pts.length;
-    const pts = cst.pts.slice(0, maxPts).map(([nx, ny]) => [W * nx, H * ny]);
+    const pts = cst.pts.map(([nx, ny]) => [W * nx, H * ny]);
     const targets = [];
     for (let i = 0; i < pts.length - 1; i++) {
       targets.push({ kind: 'seg', x1: pts[i][0], y1: pts[i][1], x2: pts[i + 1][0], y2: pts[i + 1][1] });
+    }
+    if (cst.closed && pts.length > 2) {
+      targets.push({ kind: 'seg', x1: pts[pts.length - 1][0], y1: pts[pts.length - 1][1], x2: pts[0][0], y2: pts[0][1] });
     }
     return { S, name: cst.name, pts, targets, lvl, minNeed: Math.max(2, targets.length - 1), fullNeed: targets.length };
   }
@@ -1251,8 +1253,8 @@
         const win = pRoundRect(L.engX + L.engW * 0.52, L.carY + L.carH * 0.06, L.engW * 0.34, L.carH * 0.40, L.S * 0.012);
         c.fillStyle = '#BAE6FD'; c.fill(win); strokePath(c, win, Math.max(3, L.S * 0.008), '#0369A1');
         c.fillStyle = '#1E293B';
-        c.beginPath(); c.arc(L.engX + L.engW * 0.28, L.trackY - L.wheelR * 0.95, L.wheelR, 0, 7); c.fill();
-        c.beginPath(); c.arc(L.engX + L.engW * 0.74, L.trackY - L.wheelR * 0.95, L.wheelR, 0, 7); c.fill();
+        c.beginPath(); c.arc(L.engX + L.engW * 0.27, L.trackY - L.wheelR * 0.86, L.wheelR * 0.90, 0, 7); c.fill();
+        c.beginPath(); c.arc(L.engX + L.engW * 0.73, L.trackY - L.wheelR * 0.86, L.wheelR * 0.90, 0, 7); c.fill();
         // пунктирные вагоны и колёса
         c.save();
         c.strokeStyle = 'rgba(37,99,235,0.58)'; c.lineWidth = fdDashW(L.S, L.lvl);
@@ -1407,7 +1409,7 @@
         L.targets.forEach(t => { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); });
         c.restore();
         // пронумерованные звёздочки
-        const dotR = Math.max(17, L.S * 0.044);
+        const dotR = Math.max(15, Math.min(24, L.S * 0.042));
         L.pts.forEach(([x, y], i) => {
           c.fillStyle = i === 0 ? '#22C55E' : '#FDE047';
           c.strokeStyle = '#FFFFFF'; c.lineWidth = Math.max(3, dotR * 0.16);

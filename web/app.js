@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.17.1';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -1769,8 +1769,29 @@ RUN.trace = (stage, L, api) => {
   const ctx = cv.getContext('2d');
   let W, H, S, ox, oy, dpr, pi = Math.min(Math.max(0, L.paths.length - 1), Math.max(0, Number(api.resumeStep) || 0)), samples, covered, fading = [], cur = null, activeId = null, offCount = 0, onCount = 0, complete = false, nextIdx = 0;
   let lastPx = null, lastPy = null;
-  let isClosed = false, strictDir = false, dirLocked = false, candidates = null, baseVariants = null, ring = null;
+  let isClosed = false, strictDir = false, freeMode = false, dirLocked = false, candidates = null, baseVariants = null, ring = null, tangents = null;
   let warnBusy = false, lastWarnAt = 0, doodleCount = 0, guidePulseUntil = 0, animRaf = 0;
+  function segCross(a, b, c, d) {
+    const orient = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    const o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
+    return (o1 * o2 < -1e-6) && (o3 * o4 < -1e-6);
+  }
+  function isBranchingPath(rawPts) {
+    if (!Array.isArray(rawPts) || rawPts.length < 4 || rawPts.length > 40) return false;
+    for (let i = 0; i < rawPts.length; i++) {
+      for (let j = i + 2; j < rawPts.length; j++) {
+        if (i === 0 && j === rawPts.length - 1) continue;
+        if (Math.hypot(rawPts[i][0] - rawPts[j][0], rawPts[i][1] - rawPts[j][1]) < 0.025) return true;
+      }
+    }
+    for (let i = 0; i < rawPts.length - 1; i++) {
+      for (let j = i + 2; j < rawPts.length - 1; j++) {
+        if (i === 0 && j === rawPts.length - 2) continue;
+        if (segCross(rawPts[i], rawPts[i + 1], rawPts[j], rawPts[j + 1])) return true;
+      }
+    }
+    return false;
+  }
   const finishEmoji = ['🥕', '🍓', '🌼', '🍎', '⭐', '🥕', '🐚', '❤️', '✏️', '🏆', '✏️', '🔢'];
   function scheduleAnim() {
     if (animRaf || !alive) return;
@@ -1806,9 +1827,20 @@ RUN.trace = (stage, L, api) => {
     covered = new Array(samples.length).fill(false);
     isClosed = Math.hypot(samples[samples.length - 1][0] - samples[0][0], samples[samples.length - 1][1] - samples[0][1]) < .03;
     strictDir = !isClosed && /^(Буква |Цифра )/.test(P0.n || '');
+    freeMode = !strictDir && (isClosed || !!P0.free || (Array.isArray(P0.alts) && P0.alts.length > 0) || isBranchingPath(P0.p));
+    tangents = samples.map((pt, i) => {
+      const prev = i > 0 ? samples[i - 1] : (isClosed ? samples[samples.length - 2] : pt);
+      const next = i < samples.length - 1 ? samples[i + 1] : (isClosed ? samples[1] : pt);
+      const dx = next[0] - prev[0], dy = next[1] - prev[1];
+      const len = Math.hypot(dx, dy) || 1;
+      return [dx / len, dy / len];
+    });
     dirLocked = strictDir;
     candidates = null;
-    if (isClosed) {
+    if (freeMode) {
+      ring = null;
+      baseVariants = null;
+    } else if (isClosed) {
       ring = samples.slice(0, -1);
       baseVariants = null;
     } else if (!strictDir) {
@@ -1878,24 +1910,36 @@ RUN.trace = (stage, L, api) => {
     }
     // start / finish markers
     const [sx, sy] = X(dispPts[0]), last = dispPts[dispPts.length - 1], [ex, ey] = X(last);
-    if (!isClosed && dirLocked) {
-      const eIdx = (L._idx != null ? L._idx : Math.max(0, MOTOR.indexOf(L))) % finishEmoji.length;
-      ctx.font = `${lw * 1.1}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(finishEmoji[eIdx] || '🥕', ex, ey);
-    } else if (!isClosed && !dirLocked) {
-      // show subtle green start dots at both ends so child knows either end works
-      const endP = samples[samples.length - 1];
-      const [bx, by] = X(endP);
-      ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(bx, by, lw * .30, 0, 7); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, by, lw * .11, 0, 7); ctx.fill();
+    if (!freeMode) {
+      if (!isClosed && dirLocked) {
+        const eIdx = (L._idx != null ? L._idx : Math.max(0, MOTOR.indexOf(L))) % finishEmoji.length;
+        ctx.font = `${lw * 1.1}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(finishEmoji[eIdx] || '🥕', ex, ey);
+      } else if (!isClosed && !dirLocked) {
+        // show subtle green start dots at both ends so child knows either end works
+        const endP = samples[samples.length - 1];
+        const [bx, by] = X(endP);
+        ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(bx, by, lw * .30, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, by, lw * .11, 0, 7); ctx.fill();
+      }
+      ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(sx, sy, lw * .42, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, sy, lw * .16, 0, 7); ctx.fill();
     }
-    ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(sx, sy, lw * .42, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx, sy, lw * .16, 0, 7); ctx.fill();
 
     // next-point guide + directional chevron
     if (!complete) {
       const curNext = dispCand ? dispCand.nextIdx : nextIdx;
-      const guideIdx = (dirLocked || curNext > 0) ? Math.min(dispPts.length - 1, curNext + 3) : 0;
+      let guideIdx;
+      if (freeMode) {
+        let found = -1;
+        for (let i = 0; i < covered.length; i++) {
+          if (!covered[i] && (i === 0 || covered[i - 1])) { found = i; break; }
+        }
+        if (found < 0) found = covered.findIndex(v => !v);
+        guideIdx = found >= 0 ? found : 0;
+      } else {
+        guideIdx = (dirLocked || curNext > 0) ? Math.min(dispPts.length - 1, curNext + 3) : 0;
+      }
       const [gx, gy] = X(dispPts[guideIdx]);
       if (guidePulseUntil > now) {
         const t = (now % 900) / 900;
@@ -2053,8 +2097,43 @@ RUN.trace = (stage, L, api) => {
     }
     return false;
   }
-  function markPoint(px, py) {
+  function fillTinyGaps() {
+    const n = covered.length;
+    for (let i = 0; i < n; i++) {
+      if (covered[i]) continue;
+      const p1 = i > 0 ? covered[i - 1] : (isClosed ? covered[n - 2] : false);
+      const n1 = i < n - 1 ? covered[i + 1] : (isClosed ? covered[1] : false);
+      const n2 = i < n - 2 ? covered[i + 2] : (isClosed ? covered[(i + 2) % Math.max(1, n - 1)] : false);
+      if (p1 && (n1 || n2)) covered[i] = true;
+    }
+  }
+  function markPoint(px, py, mvx = 0, mvy = 0, mvLen = 0) {
     const tol = getTol();
+    if (freeMode) {
+      let bestDist = Infinity;
+      const hits = [];
+      for (let i = 0; i < samples.length; i++) {
+        const [x, y] = X(samples[i]);
+        const d = Math.hypot(x - px, y - py);
+        if (d < bestDist) bestDist = d;
+        if (d < tol) hits.push([i, d]);
+      }
+      const near = bestDist < tol * 1.5;
+      near ? onCount++ : offCount++;
+      // Anti-doodle: ignore coverage while stroke is mostly off-path
+      if (offCount > Math.max(8, onCount * 0.7)) return;
+      for (let hi = 0; hi < hits.length; hi++) {
+        const [i, d] = hits[hi];
+        if (mvLen >= 3 && tangents && tangents[i]) {
+          const align = Math.abs(mvx * tangents[i][0] + mvy * tangents[i][1]);
+          if (align >= 0.62 || d < tol * 0.48) covered[i] = true;
+        } else if (d < tol * 0.65) {
+          covered[i] = true;
+        }
+      }
+      fillTinyGaps();
+      return;
+    }
     let hit = false;
     if (!dirLocked) {
       if (candidates && candidates.length) {
@@ -2081,13 +2160,16 @@ RUN.trace = (stage, L, api) => {
     near ? onCount++ : offCount++;
   }
   function markSegment(x0, y0, x1, y1) {
-    if (x0 == null || y0 == null) { markPoint(x1, y1); return; }
-    const dist = Math.hypot(x1 - x0, y1 - y0);
+    if (x0 == null || y0 == null) { markPoint(x1, y1, 0, 0, 0); return; }
+    const dx = x1 - x0, dy = y1 - y0;
+    const dist = Math.hypot(dx, dy);
+    const mvx = dist > 0.001 ? dx / dist : 0;
+    const mvy = dist > 0.001 ? dy / dist : 0;
     const stepPx = Math.max(8, getTol() * .35);
     const steps = Math.max(1, Math.ceil(dist / stepPx));
     for (let k = 1; k <= steps; k++) {
       const t = k / steps;
-      markPoint(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+      markPoint(x0 + dx * t, y0 + dy * t, mvx, mvy, dist);
     }
   }
   let alive = true;
@@ -2118,8 +2200,8 @@ RUN.trace = (stage, L, api) => {
     cur = [toNorm(px, py)];
     offCount = 0; onCount = 0;
     lastPx = px; lastPy = py;
-    if (!dirLocked && (!candidates || !candidates.length || (bestCandidate() && bestCandidate().nextIdx < 5))) candidates = buildCandidates(px, py);
-    markPoint(px, py);
+    if (!freeMode && !dirLocked && (!candidates || !candidates.length || (bestCandidate() && bestCandidate().nextIdx < 5))) candidates = buildCandidates(px, py);
+    markPoint(px, py, 0, 0, 0);
     draw();
   });
   cv.addEventListener('pointermove', e => {
