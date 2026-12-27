@@ -715,7 +715,13 @@
         const r1 = Math.min(W * 0.145, H * 0.092);
         const r2 = Math.min(W * 0.155, H * 0.102);
         const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.18;
-        const s2x = Math.min(W - r2 * 1.12, W > H ? s1x + r1 + r2 * 0.90 : s1x + r1 * 0.72), s2y = Math.max(r2 * 1.18, s1y - r1 - r2 - S * 0.03);
+        let s2x = Math.min(W - r2 * 1.12, W > H ? s1x + r1 + r2 * 0.90 : s1x + r1 * 0.72);
+        const s2y = Math.max(r2 * 1.18, s1y - r1 - r2 - S * 0.03);
+        const minDist = r1 + r2 + S * 0.03;
+        if (Math.hypot(s2x - s1x, s2y - s1y) < minDist) {
+          const needDx = Math.sqrt(Math.max(0, minDist * minDist - (s1y - s2y) * (s1y - s2y)));
+          s2x = (s1x + needDx <= W - r2 * 1.12) ? (s1x + needDx) : Math.max(r2 * 1.12, s1x - needDx);
+        }
         const winX = cx + wW * 0.01, winY = wY + wH * 0.18, winW = wW * 0.42, winH = wH * 0.64;
 
         c.fillStyle = '#F0F9FF'; c.fillRect(0, 0, W, H);
@@ -747,7 +753,13 @@
         const r1 = Math.min(W * 0.145, H * 0.092);
         const r2 = Math.min(W * 0.155, H * 0.102);
         const s1x = chimX + chimW * 0.50, s1y = chimTop - r1 * 1.18;
-        const s2x = Math.min(W - r2 * 1.12, W > H ? s1x + r1 + r2 * 0.90 : s1x + r1 * 0.72), s2y = Math.max(r2 * 1.18, s1y - r1 - r2 - S * 0.03);
+        let s2x = Math.min(W - r2 * 1.12, W > H ? s1x + r1 + r2 * 0.90 : s1x + r1 * 0.72);
+        const s2y = Math.max(r2 * 1.18, s1y - r1 - r2 - S * 0.03);
+        const minDist = r1 + r2 + S * 0.03;
+        if (Math.hypot(s2x - s1x, s2y - s1y) < minDist) {
+          const needDx = Math.sqrt(Math.max(0, minDist * minDist - (s1y - s2y) * (s1y - s2y)));
+          s2x = (s1x + needDx <= W - r2 * 1.12) ? (s1x + needDx) : Math.max(r2 * 1.12, s1x - needDx);
+        }
         const winX = cx + wW * 0.01, winY = wY + wH * 0.18, winW = wW * 0.42, winH = wH * 0.64;
         const targets = [
           { kind: 'rect', x: winX, y: winY, w: winW, h: winH },
@@ -1086,14 +1098,18 @@
         <div class="draw-controls">
           <div class="draw-palette">${swatchesHtml}</div>
           <div class="draw-tools">
-            <button type="button" class="draw-tool-btn ${drawTool === 'brush' ? 'on' : ''}" data-t="brush">🖌️ Кисть</button>
-            <button type="button" class="draw-tool-btn ${drawTool === 'eraser' ? 'on' : ''}" data-t="eraser">🧽 Ластик</button>
-            <button type="button" class="draw-tool-btn ${drawTool === 'stamp' ? 'on' : ''}" data-t="stamp">✨ Штампы</button>
-            <div class="draw-sizes">${BRUSH_SIZES.map((sz, i) => `<button type="button" class="sz-btn ${brushIdx === i ? 'on' : ''}" data-sz="${i}" aria-label="Толщина"><i style="width:${Math.min(22, sz)}px;height:${Math.min(22, sz)}px"></i></button>`).join('')}</div>
-            <div class="draw-acts">
-              <button type="button" class="draw-act-btn" id="dUndo" aria-label="Назад">↩️</button>
-              <button type="button" class="draw-act-btn" id="dClear" aria-label="Очистить">🗑️</button>
-              <button type="button" class="draw-act-btn save" id="dSave" aria-label="Сохранить">💾</button>
+            <div class="draw-tool-row">
+              <button type="button" class="draw-tool-btn ${drawTool === 'brush' ? 'on' : ''}" data-t="brush">🖌️ Кисть</button>
+              <button type="button" class="draw-tool-btn ${drawTool === 'eraser' ? 'on' : ''}" data-t="eraser">🧽 Ластик</button>
+              <button type="button" class="draw-tool-btn ${drawTool === 'stamp' ? 'on' : ''}" data-t="stamp">✨ Штампы</button>
+            </div>
+            <div class="draw-sub-row">
+              <div class="draw-sizes">${BRUSH_SIZES.map((sz, i) => `<button type="button" class="sz-btn ${brushIdx === i ? 'on' : ''}" data-sz="${i}" aria-label="Толщина"><i style="width:${Math.min(26, sz + 2)}px;height:${Math.min(26, sz + 2)}px"></i></button>`).join('')}</div>
+              <div class="draw-acts">
+                <button type="button" class="draw-act-btn" id="dUndo" aria-label="Назад">↩️</button>
+                <button type="button" class="draw-act-btn" id="dClear" aria-label="Очистить">🗑️</button>
+                <button type="button" class="draw-act-btn save" id="dSave" aria-label="Сохранить">💾</button>
+              </div>
             </div>
           </div>
           <div class="draw-stamps ${drawTool === 'stamp' ? 'show' : ''}" id="stampRow">${stampsHtml}</div>
@@ -1523,13 +1539,17 @@
         <div class="draw-controls">
           <div class="draw-palette">${swatchesHtml}</div>
           <div class="draw-tools">
-            <button type="button" class="draw-tool-btn ${colorTool === 'fill' ? 'on' : ''}" data-ct="fill">🪣 Заливка</button>
-            <button type="button" class="draw-tool-btn ${colorTool === 'brush' ? 'on' : ''}" data-ct="brush">🖌️ Кисть</button>
-            <div class="draw-sizes">${BRUSH_SIZES.map((sz, i) => `<button type="button" class="sz-btn ${brushIdx === i ? 'on' : ''}" data-sz="${i}" aria-label="Толщина"><i style="width:${Math.min(22, sz)}px;height:${Math.min(22, sz)}px"></i></button>`).join('')}</div>
-            <div class="draw-acts">
-              <button type="button" class="draw-act-btn" id="cUndo" aria-label="Назад">↩️</button>
-              <button type="button" class="draw-act-btn" id="cClear" aria-label="Заново">🗑️</button>
-              <button type="button" class="draw-act-btn save" id="cSave" aria-label="Сохранить">💾</button>
+            <div class="draw-tool-row">
+              <button type="button" class="draw-tool-btn ${colorTool === 'fill' ? 'on' : ''}" data-ct="fill">🪣 Заливка</button>
+              <button type="button" class="draw-tool-btn ${colorTool === 'brush' ? 'on' : ''}" data-ct="brush">🖌️ Кисть</button>
+            </div>
+            <div class="draw-sub-row">
+              <div class="draw-sizes">${BRUSH_SIZES.map((sz, i) => `<button type="button" class="sz-btn ${brushIdx === i ? 'on' : ''}" data-sz="${i}" aria-label="Толщина"><i style="width:${Math.min(26, sz + 2)}px;height:${Math.min(26, sz + 2)}px"></i></button>`).join('')}</div>
+              <div class="draw-acts">
+                <button type="button" class="draw-act-btn" id="cUndo" aria-label="Назад">↩️</button>
+                <button type="button" class="draw-act-btn" id="cClear" aria-label="Заново">🗑️</button>
+                <button type="button" class="draw-act-btn save" id="cSave" aria-label="Сохранить">💾</button>
+              </div>
             </div>
           </div>
         </div>
