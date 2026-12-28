@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.10';
+const APP_VERSION = '1.17.11';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -2305,42 +2305,79 @@ RUN.trace = (stage, L, api) => {
 RUN.finishdraw = (stage, L, api) => window.KBDrawing ? KBDrawing.runFinishDraw(stage, L, api, drawingCtx()) : null;
 
 /* ---- generic choice tasks ---- */
+const WRONG_COOLDOWN_MS = 1000;
+function shuffleDifferent(arr, prev) {
+  if (!Array.isArray(arr) || arr.length < 2) return arr ? arr.slice() : [];
+  const prevRef = prev || arr;
+  let best = shuffle(arr);
+  for (let tries = 0; tries < 6; tries++) {
+    if (!(best.length === prevRef.length && best.every((x, i) => x === prevRef[i]))) return best;
+    best = shuffle(arr);
+  }
+  return prevRef.slice(1).concat(prevRef[0]);
+}
 function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
-  let k = Math.min(Math.max(0, tasks.length - 1), Math.max(0, Number(api.resumeStep) || 0)), busy = false, cur, alive = true;
+  const queue = tasks.map(t => Object.assign({}, t));
+  let k = Math.min(Math.max(0, queue.length - 1), Math.max(0, Number(api.resumeStep) || 0)), busy = false, cur, alive = true;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     if (typeof onStep === 'function') onStep();
-    const t = tasks[k]; cur = t; busy = false; api.dots(tasks.length, k);
-    const opts = shuffle(t.options);
-    wrap.innerHTML = `${t.top || ''}<div class="display ${t.small ? 'small' : ''}">${renderPic(t.display || '')}</div><div class="options">${opts.map((o, i) => `<button class="opt ${o.txt ? 'txt' : ''} ${o.cls || ''}" data-i="${i}" data-ok="${o.correct ? 1 : 0}">${renderPic(o.html)}</button>`).join('')}</div>`;
-    api.say(t.prompt, { speak: t.speak || t.prompt });
-    wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
-      if (busy) return; const o = opts[+b.dataset.i];
-      if (o.correct) {
-        busy = true; b.classList.add('right');
-        if (typeof t.onAnswer === 'function') t.onAnswer(true);
-        await api.good(t.praise || ['Верно!', 'Правильно!', 'Молодец!'][rnd(3)]);
-        if (!alive) return;
-        if (t.after) {
-          await sleep(180);
+    const t = queue[k]; cur = t; busy = false; api.dots(queue.length, k);
+    let opts = shuffle(t.options);
+    let wrongStreak = 0;
+    wrap.innerHTML = `${t.top || ''}<div class="display ${t.small ? 'small' : ''}">${renderPic(t.display || '')}</div><div class="options"></div>`;
+    const optBox = wrap.querySelector('.options');
+    function renderOpts(animate) {
+      if (!optBox) return;
+      optBox.innerHTML = opts.map((o, i) => `<button class="opt ${o.txt ? 'txt' : ''} ${o.cls || ''} ${animate ? 'reshuffled' : ''}" data-i="${i}" data-ok="${o.correct ? 1 : 0}">${renderPic(o.html)}</button>`).join('');
+      optBox.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
+        if (busy) return; const o = opts[+b.dataset.i];
+        if (o.correct) {
+          busy = true; b.classList.add('right');
+          if (typeof t.onAnswer === 'function') t.onAnswer(true);
+          await api.good(t.praise || ['Верно!', 'Правильно!', 'Молодец!'][rnd(3)]);
           if (!alive) return;
-          await api.say(t.after);
+          if (t.after) {
+            await sleep(180);
+            if (!alive) return;
+            await api.say(t.after);
+            if (!alive) return;
+          }
+          await sleep(settings.voice ? 320 : 750);
           if (!alive) return;
+          k++;
+          if (k < queue.length) show();
+          else { api.dots(queue.length, queue.length); onDone ? onDone() : api.done(tol); }
+        } else {
+          busy = true; wrongStreak++;
+          if (typeof t.onAnswer === 'function') t.onAnswer(false);
+          if (!t._requeued && k < queue.length - 1) {
+            t._requeued = true;
+            queue.push(Object.assign({}, t, { _requeued: true, _isRetry: true }));
+            api.dots(queue.length, k);
+          }
+          b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+          if (optBox) optBox.classList.add('cooling');
+          const badDone = api.bad(t.retry || 'Почти! Попробуй ещё.');
+          await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
+          if (!alive) return;
+          if (optBox) optBox.classList.remove('cooling');
+          if (wrongStreak >= 2 && opts.length >= 2) {
+            opts = shuffleDifferent(opts, opts);
+            renderOpts(true);
+          } else {
+            b.classList.remove('wrong');
+          }
+          busy = false;
+          api.say(t.prompt, { speak: t.speak || t.prompt });
         }
-        await sleep(settings.voice ? 320 : 750);
-        if (!alive) return;
-        k++;
-        if (k < tasks.length) show();
-        else { api.dots(tasks.length, tasks.length); onDone ? onDone() : api.done(tol); }
-      } else {
-        if (typeof t.onAnswer === 'function') t.onAnswer(false);
-        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-        api.bad(t.retry || 'Почти! Попробуй ещё.');
-      }
-    });
+      });
+    }
+    renderOpts(false);
+    api.say(t.prompt, { speak: t.speak || t.prompt });
     const ls = wrap.querySelector('.listen'); if (ls) ls.onclick = () => speak(t.listen || t.speak || t.prompt, RATE.listen);
   }
-  api.onHint(() => { const els = wrap.querySelectorAll('.opt'); els.forEach(x => x.classList.remove('pulse')); const right = [...els].find(x => x.dataset.ok === '1'); if (right) { void right.offsetWidth; right.classList.add('pulse'); } api.say(cur.hint || 'Посмотри внимательно, я подсвечу правильный ответ.', { rate: RATE.hint }); });
+  api.onHint(() => { if (busy || !cur) return; const els = wrap.querySelectorAll('.opt'); els.forEach(x => x.classList.remove('pulse')); const right = [...els].find(x => x.dataset.ok === '1'); if (right) { void right.offsetWidth; right.classList.add('pulse'); } api.say(cur.hint || 'Посмотри внимательно, я подсвечу правильный ответ.', { rate: RATE.hint }); });
   show();
   return () => { alive = false; };
 }
@@ -2404,17 +2441,20 @@ RUN.syll = (stage, L, api) => {
 };
 /* ---- READ: build word ---- */
 RUN.build = (stage, L, api) => {
-  let k = Math.max(0, Math.min(Number(api.resumeStep) || 0, L.words.length - 1)), alive = true, busy = false;
+  const queue = L.words.map(w => ({ w }));
+  let k = Math.max(0, Math.min(Number(api.resumeStep) || 0, queue.length - 1)), alive = true, busy = false;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     busy = false;
-    const w = L.words[k], syl = w.slice(0, -1), pic = w[w.length - 1], word = syl.join('');
+    const item = queue[k];
+    const w = item.w, syl = w.slice(0, -1), pic = w[w.length - 1], word = syl.join('');
     const sylChain = syl.map(sylSpeak).join(' - ');
-    let pos = 0; api.dots(L.words.length, k);
+    let pos = 0; api.dots(queue.length, k);
     const opts = shuffle([...syl.map((s, i) => ({ s, i })), ...shuffle(L.decoys.filter(d => !syl.includes(d))).slice(0, 2).map(s => ({ s, i: -1 }))]);
     wrap.innerHTML = `<div class="display">${renderPic(pic)}</div><div class="slots">${syl.map(() => '<div class="slot"></div>').join('')}</div><div class="options" style="${opts.length === 4 ? 'display:grid;grid-template-columns:repeat(2,minmax(106px,1fr));width:min(260px,100%)' : ''}">${opts.map((o, i) => `<button class="opt txt" data-i="${i}">${o.s}</button>`).join('')}</div>`;
     api.say(`Собери слово: ${syl.join('-')}`, { speak: `Собери слово: ${sylChain}. ${word.toLowerCase()}` });
     const slots = wrap.querySelectorAll('.slot');
+    const optBox = wrap.querySelector('.options');
     wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
       if (busy) return;
       const o = opts[+b.dataset.i];
@@ -2429,13 +2469,29 @@ RUN.build = (stage, L, api) => {
           await sleep(settings.voice ? 320 : 850);
           if (!alive) return;
           k++;
-          if (k < L.words.length) show();
-          else { api.dots(L.words.length, L.words.length); api.done(0); }
+          if (k < queue.length) show();
+          else { api.dots(queue.length, queue.length); api.done(0); }
         }
-      } else { b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong'); api.bad(`Нужен слог ${syl[pos]}`); }
+      } else {
+        busy = true;
+        if (!item._requeued && k < queue.length - 1) {
+          item._requeued = true;
+          queue.push({ w: item.w, _requeued: true, _isRetry: true });
+          api.dots(queue.length, k);
+        }
+        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+        if (optBox) optBox.classList.add('cooling');
+        const badDone = api.bad(`Нужен слог ${syl[pos]}`);
+        await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
+        if (!alive) return;
+        if (optBox) optBox.classList.remove('cooling');
+        b.classList.remove('wrong');
+        busy = false;
+        api.say(`Собери слово: ${syl.join('-')}`, { speak: `Собери слово: ${sylChain}. ${word.toLowerCase()}` });
+      }
     });
   }
-  api.onHint(() => { if (k >= L.words.length) return; const w = L.words[k]; const s = w.slice(0, -1); speak(s.map(sylSpeak).join(' - '), RATE.syl); api.say('Слушай: ' + s.join(' - '), { silent: true }); });
+  api.onHint(() => { if (busy || k >= queue.length) return; const w = queue[k].w; const s = w.slice(0, -1); speak(s.map(sylSpeak).join(' - '), RATE.syl); api.say('Слушай: ' + s.join(' - '), { silent: true }); });
   show();
   return () => { alive = false; };
 };
@@ -3324,53 +3380,79 @@ RUN.mathops = (stage, L, api) => {
   return choiceTasks(stage, api, tasks);
 };
 RUN.compose = (stage, L, api) => {
-  let k = Math.max(0, Math.min(Number(api.resumeStep) || 0, L.targets.length - 1)), busy = false, alive = true;
+  const queue = L.targets.map((target, idx) => {
+    const noFrame = !!(L.noFrame || target > 10);
+    const have = target >= 5 ? 2 + rnd(target - 3) : 1 + rnd(target - 1);
+    return { target, noFrame, have, need: target - have, em: MATH_EMOJI[idx % MATH_EMOJI.length] };
+  });
+  let k = Math.max(0, Math.min(Number(api.resumeStep) || 0, queue.length - 1)), busy = false, alive = true;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function show() {
     busy = false;
-    const target = L.targets[k];
-    const noFrame = !!(L.noFrame || target > 10);
-    const have = target >= 5 ? 2 + rnd(target - 3) : 1 + rnd(target - 1);
-    const need = target - have;
-    const em = MATH_EMOJI[k % MATH_EMOJI.length];
-    const opts = shuffle(mathChoices(need, 1, Math.min(target - 1, Math.max(need + 3, target))));
-    api.dots(L.targets.length, k);
+    const item = queue[k];
+    const { target, noFrame, have, need, em } = item;
+    let opts = shuffle(mathChoices(need, 1, Math.min(target - 1, Math.max(need + 3, target))));
+    let wrongStreak = 0;
+    api.dots(queue.length, k);
     if (noFrame) {
-      wrap.innerHTML = `<div class="math-ops-row"><div class="math-num-box">${have}</div><span class="math-plus">+</span><div class="math-num-box q" id="cq">?</div><span class="math-plus">=</span><div class="math-num-box">${target}</div></div><div class="options">${opts.map(v => `<button class="opt txt" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('')}</div>`;
+      wrap.innerHTML = `<div class="math-ops-row"><div class="math-num-box">${have}</div><span class="math-plus">+</span><div class="math-num-box q" id="cq">?</div><span class="math-plus">=</span><div class="math-num-box">${target}</div></div><div class="options"></div>`;
     } else {
-      wrap.innerHTML = `<div class="ten-frame" style="grid-template-columns:repeat(${Math.min(5, target)},minmax(42px,54px))">${Array.from({ length: target }, (_, i) => `<div class="tf-cell ${i < have ? 'filled' : ''}">${i < have ? renderPic(em) : ''}</div>`).join('')}</div><div class="math-eq">${have} + <span class="q" id="cq">?</span> = ${target}</div><div class="options">${opts.map(v => `<button class="opt txt" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('')}</div>`;
+      wrap.innerHTML = `<div class="ten-frame" style="grid-template-columns:repeat(${Math.min(5, target)},minmax(42px,54px))">${Array.from({ length: target }, (_, i) => `<div class="tf-cell ${i < have ? 'filled' : ''}">${i < have ? renderPic(em) : ''}</div>`).join('')}</div><div class="math-eq">${have} + <span class="q" id="cq">?</span> = ${target}</div><div class="options"></div>`;
     }
+    const optBox = wrap.querySelector('.options');
+    function renderOpts(animate) {
+      if (!optBox) return;
+      optBox.innerHTML = opts.map(v => `<button class="opt txt ${animate ? 'reshuffled' : ''}" data-v="${v}" data-ok="${v === need ? 1 : 0}">${v}</button>`).join('');
+      optBox.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
+        if (busy) return;
+        const v = +b.dataset.v;
+        if (v === need) {
+          busy = true;
+          b.classList.add('right');
+          const q = $('#cq', wrap); if (q) { q.textContent = need; q.style.borderStyle = 'solid'; }
+          if (!noFrame) wrap.querySelectorAll('.tf-cell:not(.filled)').forEach(cell => { cell.classList.add('added'); cell.innerHTML = renderPic(em); });
+          await api.good(`Умница! ${have} и ${need} — это ${target}!`);
+          if (!alive) return;
+          await sleep(settings.voice ? 320 : 800);
+          if (!alive) return;
+          k++;
+          if (k < queue.length) show();
+          else { api.dots(queue.length, queue.length); api.done(0); }
+        } else {
+          busy = true; wrongStreak++;
+          if (!item._requeued && k < queue.length - 1) {
+            item._requeued = true;
+            queue.push(Object.assign({}, item, { _requeued: true, _isRetry: true }));
+            api.dots(queue.length, k);
+          }
+          b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+          if (optBox) optBox.classList.add('cooling');
+          const badDone = api.bad(
+            noFrame ? `Отсчитай от ${have} до ${target} — сколько шагов получилось?` : 'Посчитай пустые клеточки — их как раз столько, сколько нужно!',
+            noFrame ? { speak: 'Отсчитай по порядку — сколько шагов получилось?' } : {}
+          );
+          await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
+          if (!alive) return;
+          if (optBox) optBox.classList.remove('cooling');
+          if (wrongStreak >= 2 && opts.length >= 2) {
+            opts = shuffleDifferent(opts, opts);
+            renderOpts(true);
+          } else {
+            b.classList.remove('wrong');
+          }
+          busy = false;
+          api.say(`Сколько не хватает до ${target}?`, { speak: `У нас есть ${have}. Сколько не хватает, чтобы стало ${target}?` });
+        }
+      });
+    }
+    renderOpts(false);
     api.say(`Сколько не хватает до ${target}?`, { speak: `У нас есть ${have}. Сколько не хватает, чтобы стало ${target}?` });
-    wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
-      if (busy) return;
-      const v = +b.dataset.v;
-      if (v === need) {
-        busy = true;
-        b.classList.add('right');
-        const q = $('#cq', wrap); if (q) { q.textContent = need; q.style.borderStyle = 'solid'; }
-        if (!noFrame) wrap.querySelectorAll('.tf-cell:not(.filled)').forEach(cell => { cell.classList.add('added'); cell.innerHTML = renderPic(em); });
-        await api.good(`Умница! ${have} и ${need} — это ${target}!`);
-        if (!alive) return;
-        await sleep(settings.voice ? 320 : 800);
-        if (!alive) return;
-        k++;
-        if (k < L.targets.length) show();
-        else { api.dots(L.targets.length, L.targets.length); api.done(0); }
-      } else {
-        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-        api.bad(
-          noFrame ? `Отсчитай от ${have} до ${target} — сколько шагов получилось?` : 'Посчитай пустые клеточки — их как раз столько, сколько нужно!',
-          noFrame ? { speak: 'Отсчитай по порядку — сколько шагов получилось?' } : {}
-        );
-      }
-    });
   }
   api.onHint(() => {
-    if (k >= L.targets.length) return;
+    if (busy || k >= queue.length) return;
     const right = wrap.querySelector('.opt[data-ok="1"]');
     if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
-    const target = L.targets[k];
-    const noFrame = !!(L.noFrame || target > 10);
+    const { target, noFrame } = queue[k];
     if (noFrame) {
       const needVal = +(right && right.dataset.v) || 0;
       const haveVal = Math.max(0, target - needVal);
@@ -3384,7 +3466,7 @@ RUN.compose = (stage, L, api) => {
   return () => { alive = false; };
 };
 if (window.KBReading && typeof KBReading.registerRunners === 'function') {
-  KBReading.registerRunners(RUN, { h, $, shuffle, rnd, sleep, speak, sfx, RATE, settings, curProfile, saveProfiles, choiceTasks, listenBtn, sylSpeak, renderPic });
+  KBReading.registerRunners(RUN, { h, $, shuffle, rnd, sleep, speak, sfx, RATE, settings, curProfile, saveProfiles, choiceTasks, listenBtn, sylSpeak, renderPic, WRONG_COOLDOWN_MS, shuffleDifferent });
 }
 
 /* ---------- PARENTS ---------- */
@@ -3722,7 +3804,7 @@ if (window.KBModules && typeof KBModules.init === 'function') {
   KBModules.init({
     go, home, parents, lesson, curProfile, saveProfiles, totalStars, settings, saveSettings,
     sfx, speak, setHero, chEl, renderPic, CH, IC, esc, h, rnd, shuffle, verFoot, SECTIONS, ALL_SECTIONS,
-    activeSections, secById, choiceTasks, RATE, sleep, KBEngine, RUN,
+    activeSections, secById, choiceTasks, RATE, sleep, KBEngine, RUN, WRONG_COOLDOWN_MS, shuffleDifferent,
     getProfiles: () => profiles,
     replaceProfiles: arr => {
       if (!Array.isArray(arr) || !arr.length) return;

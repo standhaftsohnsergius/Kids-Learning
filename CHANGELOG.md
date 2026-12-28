@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта **Kids-Learning («Школа Колобка»)** фиксируются в этом файле в соответствии с принципами [Semantic Versioning (SemVer)](https://semver.org/lang/ru/).
 
+## [1.17.11] — 2026-12-28
+### Улучшено
+- **Защита от протыкивания ответов наугад (`web/app.js`, `web/reading.js`, `web/modules.js`, `web/styles.css`):**
+  - **Пауза ~1 с после ошибки + повтор вопроса:** добавлены `WRONG_COOLDOWN_MS = 1000` и визуальная блокировка `.cooling` (`pointer-events: none`, мягкое приглушение соседних кнопок), ожидание `Promise.all([sleep(WRONG_COOLDOWN_MS), badDone])` и повтор вопроса после паузы.
+  - **Возврат ошибочного вопроса в конец урока (один раз):** во всех раннерах с выбором ответа (`choiceTasks`, `RUN.compose`, `RUN.build`, `RUN.missing`, `RUN.clapsyll`, `RUN.lookalike`, `RUN.truefalse`, `RUN.fillphrase`, `RUN.pitchcmp`, `RUN.soundlen`) клонируется очередь, и вопрос с ошибкой переносится в конец урока (без мутации `L.*`, без повторения подряд, если он уже последний, и без бесконечных циклов).
+  - **Перемешивание вариантов на месте при 2-й ошибке подряд:** для раннеров со случайным порядком кнопок (`choiceTasks`, `RUN.compose`, `RUN.missing` `gap`, `RUN.lookalike`, `RUN.fillphrase`) срабатывает `shuffleDifferent(...)` с лёгкой анимацией `.reshuffled`; в заданиях с фиксированным смысловым порядком (`1/2/3`, `Правда/Небылица`, `Выше/Ниже`, `Короткий/Длинный`) порядок сохраняется.
+  - **QA:** `node --check web/*.js` и Playwright (`390×844` и `800×360` — `choiceTasks`, `compose`, `lookalike`, `clapsyll`, `pitchcmp`) — `0` ошибок, `0` системного TTS.
+
 ## [1.17.10] — 2026-12-28
 ### Исправлено
 - **Студийная озвучка Космодрома и недостающих подсказок (`web/modules.js`, `web/app.js`, `web/voices.js`, `web/audio/cast.mp3`, `web/voices-data.js`):**

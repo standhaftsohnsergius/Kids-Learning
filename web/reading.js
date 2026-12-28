@@ -231,6 +231,8 @@
   /* ---------- Регистрация игровых раннеров Этапа 1 ---------- */
   function registerRunners(RUN, deps) {
     const { h, shuffle, sleep, speak, sfx, RATE, settings, curProfile, saveProfiles, choiceTasks, listenBtn, sylSpeak } = deps;
+    const WRONG_COOLDOWN_MS = deps.WRONG_COOLDOWN_MS || 1000;
+    const shuffleDifferent = deps.shuffleDifferent || (a => shuffle(a));
     const renderPic = deps.renderPic || global.renderPic || (s => String(s == null ? '' : s));
 
     /* ---- 1. ПОЕЗД СЛИЯНИЯ (методика Н. С. Жуковой) ---- */
@@ -376,66 +378,89 @@
 
     /* ---- 2. ПРОПАВШАЯ БУКВА (tiers 0-1) / СЛОВО ПО БУКВАМ (tier 2) ---- */
     RUN.missing = (stage, L, api) => {
-      const items = L.items || [];
+      const queue = (L.items || []).map(x => Object.assign({}, x));
       const mode = L.mode || 'gap';
-      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, queue.length - 1));
       let alive = true, busy = false, spellPos = 0;
       const wrap = h('<div class="center miss-wrap"></div>');
       stage.appendChild(wrap);
 
       function renderGap() {
         busy = false;
-        const it = items[k]; // { word, pic, idx, bad }
+        const it = queue[k]; // { word, pic, idx, bad }
         const word = it.word;
         const ans = word[it.idx];
         const lettersHtml = [...word].map((ch, i) => {
           if (i === it.idx) return '<span class="miss-slot" id="mSlot">?</span>';
           return `<span class="miss-ch ${letterKind(ch, word[i + 1])}">${ch}</span>`;
         }).join('');
-        const opts = shuffle([ans, ...(it.bad || [])]);
-        api.dots(items.length, k);
+        let opts = shuffle([ans, ...(it.bad || [])]);
+        let wrongStreak = 0;
+        api.dots(queue.length, k);
         wrap.innerHTML = `
           <div class="display">${renderPic(it.pic)}</div>
           <div class="miss-word">${lettersHtml}</div>
-          <div class="miss-opts">
-            ${opts.map((ch, i) => `<button type="button" class="opt miss-opt ${letterKind(ch)}" data-i="${i}" data-ch="${ch}">${ch}</button>`).join('')}
-          </div>
+          <div class="miss-opts"></div>
           ${listenBtn('Слово')}
         `;
+        const optBox = wrap.querySelector('.miss-opts');
+        const slot = wrap.querySelector('#mSlot');
+        function renderOpts(animate) {
+          if (!optBox) return;
+          optBox.innerHTML = opts.map((ch, i) => `<button type="button" class="opt miss-opt ${letterKind(ch)} ${animate ? 'reshuffled' : ''}" data-i="${i}" data-ch="${ch}">${ch}</button>`).join('');
+          optBox.querySelectorAll('.miss-opt').forEach(b => b.onclick = async () => {
+            if (busy) return;
+            const ch = b.dataset.ch;
+            const p = curProfile();
+            if (ch === ans) {
+              busy = true;
+              b.classList.add('right');
+              slot.textContent = ans;
+              slot.className = `miss-slot filled ${letterKind(ans, word[it.idx + 1])}`;
+              recordLetter(p, ans, true);
+              saveProfiles();
+              await api.good(`${word}! Молодец!`, { speak: `${word.toLowerCase()}! Молодец!`, rate: RATE.talk });
+              if (!alive) return;
+              await sleep(settings.voice ? 340 : 800);
+              if (!alive) return;
+              k++;
+              if (k < queue.length) renderGap();
+              else { api.dots(queue.length, queue.length); api.done(0); }
+            } else {
+              busy = true; wrongStreak++;
+              recordLetter(p, ans, false);
+              saveProfiles();
+              if (!it._requeued && k < queue.length - 1) {
+                it._requeued = true;
+                queue.push(Object.assign({}, it, { _requeued: true }));
+                api.dots(queue.length, k);
+              }
+              b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+              if (optBox) optBox.classList.add('cooling');
+              const badDone = api.bad(`Послушай ещё раз: ${word.toLowerCase()}`, { speak: `Почти! Попробуй ещё. ${word.toLowerCase()}` });
+              await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
+              if (!alive) return;
+              if (optBox) optBox.classList.remove('cooling');
+              if (wrongStreak >= 2 && opts.length >= 2) {
+                opts = shuffleDifferent(opts, opts);
+                renderOpts(true);
+              } else {
+                b.classList.remove('wrong');
+              }
+              busy = false;
+              api.say(`Какая буква пропала в слове «${word.toLowerCase()}»?`, { silent: true });
+            }
+          });
+        }
+        renderOpts(false);
         api.say(`Какая буква пропала в слове «${word.toLowerCase()}»?`, { speak: word.toLowerCase() });
         const ls = wrap.querySelector('.listen');
         if (ls) ls.onclick = () => speak(word.toLowerCase(), RATE.listen);
-        const slot = wrap.querySelector('#mSlot');
-        wrap.querySelectorAll('.miss-opt').forEach(b => b.onclick = async () => {
-          if (busy) return;
-          const ch = b.dataset.ch;
-          const p = curProfile();
-          if (ch === ans) {
-            busy = true;
-            b.classList.add('right');
-            slot.textContent = ans;
-            slot.className = `miss-slot filled ${letterKind(ans, word[it.idx + 1])}`;
-            recordLetter(p, ans, true);
-            saveProfiles();
-            await api.good(`${word}! Молодец!`, { speak: `${word.toLowerCase()}! Молодец!`, rate: RATE.talk });
-            if (!alive) return;
-            await sleep(settings.voice ? 340 : 800);
-            if (!alive) return;
-            k++;
-            if (k < items.length) renderGap();
-            else { api.dots(items.length, items.length); api.done(0); }
-          } else {
-            recordLetter(p, ans, false);
-            saveProfiles();
-            b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-            api.bad(`Послушай ещё раз: ${word.toLowerCase()}`, { speak: `Почти! Попробуй ещё. ${word.toLowerCase()}` });
-          }
-        });
       }
 
       function renderSpell() {
         busy = false;
-        const it = items[k]; // { word, pic, decoys }
+        const it = queue[k]; // { word, pic, decoys }
         const word = it.word;
         const chars = [...word];
         let pos = 0;
@@ -444,7 +469,7 @@
           ...chars.map((ch, idx) => ({ ch, id: idx })),
           ...(it.decoys || []).map((ch, idx) => ({ ch, id: -1 - idx }))
         ]);
-        api.dots(items.length, k);
+        api.dots(queue.length, k);
         wrap.innerHTML = `
           <div class="display">${renderPic(it.pic)}</div>
           <div class="miss-word spell">
@@ -459,6 +484,7 @@
         const ls = wrap.querySelector('.listen');
         if (ls) ls.onclick = () => speak(word.toLowerCase(), RATE.listen);
         const slots = wrap.querySelectorAll('.miss-slot');
+        const optBox = wrap.querySelector('.miss-opts');
         wrap.querySelectorAll('.miss-opt').forEach(b => b.onclick = async () => {
           if (busy || b.disabled) return;
           const tile = tiles[+b.dataset.i];
@@ -483,20 +509,34 @@
               await sleep(settings.voice ? 340 : 820);
               if (!alive) return;
               k++;
-              if (k < items.length) renderSpell();
-              else { api.dots(items.length, items.length); api.done(0); }
+              if (k < queue.length) renderSpell();
+              else { api.dots(queue.length, queue.length); api.done(0); }
             }
           } else {
+            busy = true;
             recordLetter(p, expected, false);
             saveProfiles();
+            if (!it._requeued && k < queue.length - 1) {
+              it._requeued = true;
+              queue.push(Object.assign({}, it, { _requeued: true }));
+              api.dots(queue.length, k);
+            }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-            api.bad(`Нужна буква ${expected}`, { speak: `Почти! Попробуй ещё.` });
+            if (optBox) optBox.classList.add('cooling');
+            const badDone = api.bad(`Нужна буква ${expected}`, { speak: `Почти! Попробуй ещё.` });
+            await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
+            if (!alive) return;
+            if (optBox) optBox.classList.remove('cooling');
+            b.classList.remove('wrong');
+            busy = false;
+            api.say(`Собери слово по буквам: ${word.toLowerCase()}`, { speak: word.toLowerCase() });
           }
         });
       }
 
       api.onHint(() => {
-        const it = items[k];
+        if (busy) return;
+        const it = queue[k];
         if (!it) return;
         if (mode === 'gap') {
           const ans = it.word[it.idx];
@@ -518,17 +558,17 @@
 
     /* ---- 3. ХЛОПНИ СЛОГИ ---- */
     RUN.clapsyll = (stage, L, api) => {
-      const items = L.items || [];
-      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      const queue = (L.items || []).map(x => Object.assign({}, x));
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, queue.length - 1));
       let alive = true, busy = false;
       const wrap = h('<div class="center clap-wrap"></div>');
       stage.appendChild(wrap);
 
       function render() {
         busy = false;
-        const it = items[k]; // { word, syls, pic }
+        const it = queue[k]; // { word, syls, pic }
         const count = it.syls.length;
-        api.dots(items.length, k);
+        api.dots(queue.length, k);
         wrap.innerHTML = `
           <div class="display">${renderPic(it.pic)}</div>
           <div class="clap-word" id="cWord">${escHtml(it.word)}</div>
@@ -542,6 +582,7 @@
         api.say(`Сколько слогов в слове «${it.word.toLowerCase()}»?`, { speak: it.word.toLowerCase() });
         const ls = wrap.querySelector('.listen');
         if (ls) ls.onclick = () => speak(it.word.toLowerCase(), RATE.listen);
+        const optBox = wrap.querySelector('.clap-opts');
         wrap.querySelectorAll('.clap-opt').forEach(b => b.onclick = async () => {
           if (busy) return;
           const n = +b.dataset.n;
@@ -557,17 +598,31 @@
             await sleep(settings.voice ? 400 : 950);
             if (!alive) return;
             k++;
-            if (k < items.length) render();
-            else { api.dots(items.length, items.length); api.done(0); }
+            if (k < queue.length) render();
+            else { api.dots(queue.length, queue.length); api.done(0); }
           } else {
+            busy = true;
+            if (!it._requeued && k < queue.length - 1) {
+              it._requeued = true;
+              queue.push(Object.assign({}, it, { _requeued: true }));
+              api.dots(queue.length, k);
+            }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-            api.bad(`Послушай по слогам: ${it.syls.join('-')}`, { speak: it.syls.map(sylSpeak).join(' - '), rate: RATE.syl });
+            if (optBox) optBox.classList.add('cooling');
+            const badDone = api.bad(`Послушай по слогам: ${it.syls.join('-')}`, { speak: it.syls.map(sylSpeak).join(' - '), rate: RATE.syl });
+            await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
+            if (!alive) return;
+            if (optBox) optBox.classList.remove('cooling');
+            b.classList.remove('wrong');
+            busy = false;
+            api.say(`Сколько слогов в слове «${it.word.toLowerCase()}»?`, { speak: it.word.toLowerCase() });
           }
         });
       }
 
       api.onHint(() => {
-        const it = items[k];
+        if (busy) return;
+        const it = queue[k];
         if (!it) return;
         const target = wrap.querySelector(`.clap-opt[data-n="${it.syls.length}"]`);
         if (target) { target.classList.remove('pulse'); void target.offsetWidth; target.classList.add('pulse'); }
@@ -580,8 +635,8 @@
 
     /* ---- 4. ЛОВУШКА ДЛЯ ГЛАЗ (похожие слова, Этап 2) ---- */
     RUN.lookalike = (stage, L, api) => {
-      const items = L.items || [];
-      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      const queue = (L.items || []).map(x => Object.assign({}, x));
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, queue.length - 1));
       let alive = true, busy = false;
       const wrap = h('<div class="center la-wrap"></div>');
       stage.appendChild(wrap);
@@ -589,40 +644,64 @@
       function render() {
         busy = false;
         const p = curProfile();
-        const it = items[k]; // { word, pic, bad }
-        const opts = shuffle([it.word, ...(it.bad || [])]);
-        api.dots(items.length, k);
+        const it = queue[k]; // { word, pic, bad }
+        let opts = shuffle([it.word, ...(it.bad || [])]);
+        let wrongStreak = 0;
+        api.dots(queue.length, k);
         wrap.innerHTML = `
           <div class="display">${renderPic(it.pic)}</div>
           <div class="la-sub">Дочитай каждое слово до конца!</div>
-          <div class="la-opts ${opts.length >= 4 ? 'four' : ''}">
-            ${opts.map((w, i) => `<button type="button" class="opt la-opt" data-i="${i}" data-w="${escHtml(w)}">${formatWordHtml(w, p, settings)}</button>`).join('')}
-          </div>
+          <div class="la-opts ${opts.length >= 4 ? 'four' : ''}"></div>
         `;
+        const optBox = wrap.querySelector('.la-opts');
+        function renderOpts(animate) {
+          if (!optBox) return;
+          optBox.innerHTML = opts.map((w, i) => `<button type="button" class="opt la-opt ${animate ? 'reshuffled' : ''}" data-i="${i}" data-w="${escHtml(w)}">${formatWordHtml(w, p, settings)}</button>`).join('');
+          optBox.querySelectorAll('.la-opt').forEach(b => b.onclick = async () => {
+            if (busy) return;
+            const w = b.dataset.w;
+            if (w === it.word) {
+              busy = true;
+              b.classList.add('right');
+              await api.good(`Точно! Это «${it.word}»!`, { speak: `${it.word.toLowerCase()}! Молодец!`, rate: RATE.talk });
+              if (!alive) return;
+              await sleep(settings.voice ? 340 : 800);
+              if (!alive) return;
+              k++;
+              if (k < queue.length) render();
+              else { api.dots(queue.length, queue.length); api.done(0); }
+            } else {
+              busy = true; wrongStreak++;
+              if (!it._requeued && k < queue.length - 1) {
+                it._requeued = true;
+                queue.push(Object.assign({}, it, { _requeued: true }));
+                api.dots(queue.length, k);
+              }
+              b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+              if (optBox) optBox.classList.add('cooling');
+              const badDone = api.bad(`Это «${w.toLowerCase()}», посмотри на все буквы!`, { speak: w.toLowerCase(), rate: RATE.listen });
+              await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
+              if (!alive) return;
+              if (optBox) optBox.classList.remove('cooling');
+              if (wrongStreak >= 2 && opts.length >= 2) {
+                opts = shuffleDifferent(opts, opts);
+                renderOpts(true);
+              } else {
+                b.classList.remove('wrong');
+              }
+              busy = false;
+              api.say('Найди слово, которое подходит к картинке!', { speak: 'Найди слово, которое подходит к картинке!' });
+            }
+          });
+        }
+        renderOpts(false);
         // НЕ озвучиваем правильное слово заранее — ребёнок читает глазами сам!
         api.say('Найди слово, которое подходит к картинке!', { speak: 'Найди слово, которое подходит к картинке!' });
-        wrap.querySelectorAll('.la-opt').forEach(b => b.onclick = async () => {
-          if (busy) return;
-          const w = b.dataset.w;
-          if (w === it.word) {
-            busy = true;
-            b.classList.add('right');
-            await api.good(`Точно! Это «${it.word}»!`, { speak: `${it.word.toLowerCase()}! Молодец!`, rate: RATE.talk });
-            if (!alive) return;
-            await sleep(settings.voice ? 340 : 800);
-            if (!alive) return;
-            k++;
-            if (k < items.length) render();
-            else { api.dots(items.length, items.length); api.done(0); }
-          } else {
-            b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-            api.bad(`Это «${w.toLowerCase()}», посмотри на все буквы!`, { speak: w.toLowerCase(), rate: RATE.listen });
-          }
-        });
       }
 
       api.onHint(() => {
-        const it = items[k];
+        if (busy) return;
+        const it = queue[k];
         if (!it) return;
         const right = [...wrap.querySelectorAll('.la-opt')].find(x => x.dataset.w === it.word);
         if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
@@ -635,8 +714,8 @@
 
     /* ---- 5. ПРАВДА ИЛИ НЕБЫЛИЦА? (Этап 2) ---- */
     RUN.truefalse = (stage, L, api) => {
-      const items = L.items || [];
-      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      const queue = (L.items || []).map(x => Object.assign({}, x));
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, queue.length - 1));
       let alive = true, busy = false;
       const wrap = h('<div class="center tf-wrap"></div>');
       stage.appendChild(wrap);
@@ -653,8 +732,8 @@
 
       function render() {
         busy = false;
-        const it = items[k]; // { text, isTrue, pic }
-        api.dots(items.length, k);
+        const it = queue[k]; // { text, isTrue, pic }
+        api.dots(queue.length, k);
         wrap.innerHTML = `
           <div class="tf-card">
             <div class="tf-tip">Нажми на трудное слово — Совушка подскажет</div>
@@ -670,6 +749,7 @@
           sp.classList.remove('ping'); void sp.offsetWidth; sp.classList.add('ping');
           speak(sp.dataset.w.toLowerCase(), RATE.listen);
         });
+        const optBox = wrap.querySelector('.tf-btns');
         wrap.querySelectorAll('.tf-btn').forEach(b => b.onclick = async () => {
           if (busy) return;
           const pickedTrue = b.dataset.v === '1';
@@ -682,17 +762,31 @@
             await sleep(settings.voice ? 360 : 880);
             if (!alive) return;
             k++;
-            if (k < items.length) render();
-            else { api.dots(items.length, items.length); api.done(0); }
+            if (k < queue.length) render();
+            else { api.dots(queue.length, queue.length); api.done(0); }
           } else {
+            busy = true;
+            if (!it._requeued && k < queue.length - 1) {
+              it._requeued = true;
+              queue.push(Object.assign({}, it, { _requeued: true }));
+              api.dots(queue.length, k);
+            }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-            api.bad('Перечитай предложение — так бывает на самом деле?', { speak: 'Почти! Попробуй ещё.' });
+            if (optBox) optBox.classList.add('cooling');
+            const badDone = api.bad('Перечитай предложение — так бывает на самом деле?', { speak: 'Почти! Попробуй ещё.' });
+            await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
+            if (!alive) return;
+            if (optBox) optBox.classList.remove('cooling');
+            b.classList.remove('wrong');
+            busy = false;
+            api.say('Прочитай сам: это правда или шутка?', { silent: true });
           }
         });
       }
 
       api.onHint(() => {
-        const it = items[k];
+        if (busy) return;
+        const it = queue[k];
         if (!it) return;
         api.say(it.text, { speak: it.text.toLowerCase(), rate: RATE.hint });
       });
@@ -703,8 +797,8 @@
 
     /* ---- 6. ДОПИШИ ФРАЗУ (Этап 2) ---- */
     RUN.fillphrase = (stage, L, api) => {
-      const items = L.items || [];
-      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
+      const queue = (L.items || []).map(x => Object.assign({}, x));
+      let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, queue.length - 1));
       let alive = true, busy = false;
       const wrap = h('<div class="center fp-wrap"></div>');
       stage.appendChild(wrap);
@@ -712,45 +806,69 @@
       function render() {
         busy = false;
         const p = curProfile();
-        const it = items[k]; // { before, ans, after, bad, pic }
-        const opts = shuffle([it.ans, ...(it.bad || [])]);
-        api.dots(items.length, k);
+        const it = queue[k]; // { before, ans, after, bad, pic }
+        let opts = shuffle([it.ans, ...(it.bad || [])]);
+        let wrongStreak = 0;
+        api.dots(queue.length, k);
         wrap.innerHTML = `
           <div class="display">${renderPic(it.pic || '💬')}</div>
           <div class="fp-card">
             ${it.before ? formatWordHtml(it.before, p, settings) + ' ' : ''}<span class="fp-blank" id="fpBlank">___</span>${it.after ? ' ' + formatWordHtml(it.after, p, settings) : ''}
           </div>
-          <div class="la-opts ${opts.length >= 4 ? 'four' : ''}">
-            ${opts.map((w, i) => `<button type="button" class="opt la-opt" data-i="${i}" data-w="${escHtml(w)}">${formatWordHtml(w, p, settings)}</button>`).join('')}
-          </div>
+          <div class="la-opts ${opts.length >= 4 ? 'four' : ''}"></div>
         `;
+        const optBox = wrap.querySelector('.la-opts');
+        function renderOpts(animate) {
+          if (!optBox) return;
+          optBox.innerHTML = opts.map((w, i) => `<button type="button" class="opt la-opt ${animate ? 'reshuffled' : ''}" data-i="${i}" data-w="${escHtml(w)}">${formatWordHtml(w, p, settings)}</button>`).join('');
+          optBox.querySelectorAll('.la-opt').forEach(b => b.onclick = async () => {
+            if (busy) return;
+            const w = b.dataset.w;
+            if (w === it.ans) {
+              busy = true;
+              b.classList.add('right');
+              const blank = wrap.querySelector('#fpBlank');
+              blank.innerHTML = formatWordHtml(it.ans, p, settings);
+              blank.classList.add('filled');
+              const full = [it.before, it.ans, it.after].filter(Boolean).join(' ');
+              await api.good(full, { speak: full, rate: RATE.talk });
+              if (!alive) return;
+              await sleep(settings.voice ? 360 : 900);
+              if (!alive) return;
+              k++;
+              if (k < queue.length) render();
+              else { api.dots(queue.length, queue.length); api.done(0); }
+            } else {
+              busy = true; wrongStreak++;
+              if (!it._requeued && k < queue.length - 1) {
+                it._requeued = true;
+                queue.push(Object.assign({}, it, { _requeued: true }));
+                api.dots(queue.length, k);
+              }
+              b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+              if (optBox) optBox.classList.add('cooling');
+              const badDone = api.bad('Не подходит по смыслу. Попробуй другое слово!', { speak: 'Почти! Попробуй ещё.' });
+              await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
+              if (!alive) return;
+              if (optBox) optBox.classList.remove('cooling');
+              if (wrongStreak >= 2 && opts.length >= 2) {
+                opts = shuffleDifferent(opts, opts);
+                renderOpts(true);
+              } else {
+                b.classList.remove('wrong');
+              }
+              busy = false;
+              api.say('Выбери слово, которое подходит по смыслу!', { silent: true });
+            }
+          });
+        }
+        renderOpts(false);
         api.say('Выбери слово, которое подходит по смыслу!', { silent: true });
-        wrap.querySelectorAll('.la-opt').forEach(b => b.onclick = async () => {
-          if (busy) return;
-          const w = b.dataset.w;
-          if (w === it.ans) {
-            busy = true;
-            b.classList.add('right');
-            const blank = wrap.querySelector('#fpBlank');
-            blank.innerHTML = formatWordHtml(it.ans, p, settings);
-            blank.classList.add('filled');
-            const full = [it.before, it.ans, it.after].filter(Boolean).join(' ');
-            await api.good(full, { speak: full, rate: RATE.talk });
-            if (!alive) return;
-            await sleep(settings.voice ? 360 : 900);
-            if (!alive) return;
-            k++;
-            if (k < items.length) render();
-            else { api.dots(items.length, items.length); api.done(0); }
-          } else {
-            b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-            api.bad('Не подходит по смыслу. Попробуй другое слово!', { speak: 'Почти! Попробуй ещё.' });
-          }
-        });
       }
 
       api.onHint(() => {
-        const it = items[k];
+        if (busy) return;
+        const it = queue[k];
         if (!it) return;
         const right = [...wrap.querySelectorAll('.la-opt')].find(x => x.dataset.w === it.ans);
         if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }

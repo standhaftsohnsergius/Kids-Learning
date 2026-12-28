@@ -3424,6 +3424,7 @@
           onShow: playPair
         };
       });
+      const queue = tasks.map(t => Object.assign({}, t));
       let alive = true, ts = [];
       const later = (fn, ms) => { const id = setTimeout(() => { if (alive) fn(); }, ms); ts.push(id); };
       const startFirst = async fn => {
@@ -3434,8 +3435,9 @@
       const wrap = C.h('<div class="center"></div>'); stage.appendChild(wrap);
       let k = 0, busy = false;
       function show() {
-        const t = tasks[k]; busy = false; api.dots(tasks.length, k);
+        const t = queue[k]; busy = false; api.dots(queue.length, k);
         wrap.innerHTML = `<div class="display">${t.display}</div><div class="options">${t.options.map((o, i) => `<button type="button" class="opt txt" data-i="${i}">${o.html}</button>`).join('')}</div>`;
+        const optBox = wrap.querySelector('.options');
         if (k > 0) api.say(t.prompt, { silent: true });
         wrap.querySelector('[data-pp]').onclick = () => { stopVoiceNow(); t.onShow(); };
         if (k === 0) startFirst(() => t.onShow());
@@ -3446,18 +3448,32 @@
           if (o.correct) {
             busy = true; b.classList.add('right');
             await api.good('Верно!', { silent: true });
-            later(() => { k++; if (k < tasks.length) show(); else { api.dots(tasks.length, tasks.length); api.done(0); } }, 550);
+            later(() => { k++; if (k < queue.length) show(); else { api.dots(queue.length, queue.length); api.done(0); } }, 550);
           } else {
+            busy = true;
+            if (!t._requeued && k < queue.length - 1) {
+              t._requeued = true;
+              queue.push(Object.assign({}, t, { _requeued: true }));
+              api.dots(queue.length, k);
+            }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+            if (optBox) optBox.classList.add('cooling');
             api.bad('Послушай ещё раз!', { silent: true });
-            later(() => t.onShow(), 550);
+            later(() => t.onShow(), 350);
+            later(() => {
+              if (optBox) optBox.classList.remove('cooling');
+              b.classList.remove('wrong');
+              busy = false;
+              api.say(t.prompt, { silent: true });
+            }, C.WRONG_COOLDOWN_MS || 1000);
           }
         });
       }
       api.onHint(async () => {
+        if (busy || k >= queue.length) return;
         await api.say(L.hint || 'Послушай два звука и выбери: второй выше или ниже?', { rate: C.RATE ? C.RATE.hint : 0.78 });
         if (!alive) return;
-        later(() => tasks[k].onShow(), 180);
+        later(() => queue[k].onShow(), 180);
       });
       show();
       return () => { alive = false; ts.forEach(clearTimeout); };
@@ -3474,19 +3490,20 @@
         later(fn, 220);
       };
       const isLongFlags = C.shuffle(Array.from({ length: rounds }, (_, i) => i % 2 === 0));
-      const tasks = isLongFlags.map(isLong => {
+      const queue = isLongFlags.map(isLong => {
         const freq = [329.63, 392.00, 440.00][C.rnd(3)];
         const play = () => playNote(freq, isLong ? 1.05 : 0.18, 'triangle', 0.68, 0);
         return { isLong, play };
       });
       const wrap = C.h('<div class="center"></div>'); stage.appendChild(wrap);
       function show() {
-        const t = tasks[k]; busy = false; api.dots(tasks.length, k);
+        const t = queue[k]; busy = false; api.dots(queue.length, k);
         wrap.innerHTML = `<div class="display"><button type="button" class="listen big-listen" id="slBtn">${C.IC.sound}Послушать звук</button></div>
           <div class="options">
             <button type="button" class="opt txt" data-l="0">${rp('⚡')} Короткий</button>
             <button type="button" class="opt txt" data-l="1">${rp('〰️')} Длинный</button>
           </div>`;
+        const optBox = wrap.querySelector('.options');
         if (k > 0) api.say('Звук короткий или длинный?', { silent: true });
         wrap.querySelector('#slBtn').onclick = () => { stopVoiceNow(); t.play(); };
         if (k === 0) startFirst(() => t.play());
@@ -3496,18 +3513,32 @@
           if ((+b.dataset.l === 1) === t.isLong) {
             busy = true; b.classList.add('right');
             api.good('Правильно!', { silent: true });
-            later(() => { k++; if (k < tasks.length) show(); else { api.dots(tasks.length, tasks.length); api.done(0); } }, 550);
+            later(() => { k++; if (k < queue.length) show(); else { api.dots(queue.length, queue.length); api.done(0); } }, 550);
           } else {
+            busy = true;
+            if (!t._requeued && k < queue.length - 1) {
+              t._requeued = true;
+              queue.push(Object.assign({}, t, { _requeued: true }));
+              api.dots(queue.length, k);
+            }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+            if (optBox) optBox.classList.add('cooling');
             api.bad('Попробуй послушать ещё раз!', { silent: true });
-            later(() => t.play(), 550);
+            later(() => t.play(), 350);
+            later(() => {
+              if (optBox) optBox.classList.remove('cooling');
+              b.classList.remove('wrong');
+              busy = false;
+              api.say('Звук короткий или длинный?', { silent: true });
+            }, C.WRONG_COOLDOWN_MS || 1000);
           }
         });
       }
       api.onHint(async () => {
+        if (busy || k >= queue.length) return;
         await api.say(L.hint || 'Послушай звук: он короткий или длинный?', { rate: C.RATE ? C.RATE.hint : 0.78 });
         if (!alive) return;
-        later(() => tasks[k].play(), 180);
+        later(() => queue[k].play(), 180);
       });
       show();
       return () => { alive = false; ts.forEach(clearTimeout); };
