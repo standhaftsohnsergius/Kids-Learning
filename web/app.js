@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.3';
+const APP_VERSION = '1.17.4';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -649,21 +649,35 @@ const sceneURL = k => 'url(data:image/svg+xml;base64,' + btoa(unescape(encodeURI
 /* ---------- sections & lessons ---------- */
 const SECTIONS = [
   { id: 'motor', name: 'Ловкие пальчики', guide: 'bunny', color: 'var(--motor)', dark: 'var(--motor-d)', light: 'var(--motor-l)', fg: '#fff', hex: '#FF6B35',
-    desc: 'Зайка научит вести пальчик по дорожкам — так готовится рука к письму.', skills: ['мелкая моторика', 'зрительно-моторная координация', 'подготовка к письму'] },
+    desc: 'Зайка научит вести пальчик по дорожкам — так готовится рука к письму.',
+    donePhrase: 'Ура! Все задания пройдены! Твои пальчики стали ещё ловчее. Нажимай «Новые задания» или загляни на Космодром!',
+    skills: ['мелкая моторика', 'зрительно-моторная координация', 'подготовка к письму'] },
   { id: 'neuro', name: 'Умная зарядка', guide: 'bear', color: 'var(--neuro)', dark: 'var(--neuro-d)', light: 'var(--neuro-l)', fg: '#fff', hex: '#14C49B',
-    desc: 'Мишутка покажет игры для двух рук и памяти — мозг становится гибче.', skills: ['межполушарное взаимодействие', 'память', 'внимание и самоконтроль'] },
+    desc: 'Мишутка покажет игры для двух рук и памяти — мозг становится гибче.',
+    donePhrase: 'Отлично! Весь маршрут пройден! Умная зарядка удалась на славу. Нажимай «Новые задания» или проверь награды!',
+    skills: ['межполушарное взаимодействие', 'память', 'внимание и самоконтроль'] },
   { id: 'read', name: 'Читаем по слогам', guide: 'owl', color: 'var(--read)', dark: 'var(--read-d)', light: 'var(--read-l)', fg: '#fff', hex: '#7D52FF',
-    desc: 'Совушка шаг за шагом проведёт от звуков к слогам, словам и фразам.', skills: ['звуки и буквы', 'слияние слогов', 'чтение слов'] },
+    desc: 'Совушка шаг за шагом проведёт от звуков к слогам, словам и фразам.',
+    donePhrase: 'Молодец! Все задания по чтению пройдены! Ты читаешь всё лучше. Нажимай «Новые задания» или загляни за наградой!',
+    skills: ['звуки и буквы', 'слияние слогов', 'чтение слов'] },
   { id: 'puzzle', name: 'Пазлы и логика', guide: 'fox', color: 'var(--puzzle)', dark: 'var(--puzzle-d)', light: 'var(--puzzle-l)', fg: '#3D2800', hex: '#FFC107',
-    desc: 'Лисичка приготовила пазлы, лабиринты и загадки на смекалку.', skills: ['пространственное мышление', 'закономерности', 'классификация'] },
+    desc: 'Лисичка приготовила пазлы, лабиринты и загадки на смекалку.',
+    donePhrase: 'Браво! Все загадки и пазлы разгаданы! Нажимай «Новые задания» или проверь Космодром!',
+    skills: ['пространственное мышление', 'закономерности', 'классификация'] },
   { id: 'math', name: 'Счёт и математика', guide: 'hedgehog', color: 'var(--math)', dark: 'var(--math-d)', light: 'var(--math-l)', fg: '#fff', hex: '#2596FF',
-    desc: 'Ёжик научит считать до 10, сравнивать числа и решать весёлые задачки.', skills: ['цифры и счёт', 'больше и меньше', 'сложение и вычитание'] }
+    desc: 'Ёжик научит считать до 10, сравнивать числа и решать весёлые задачки.',
+    donePhrase: 'Здорово! Все задачки решены! Ты настоящий мастер счёта. Нажимай «Новые задания» или посмотри награды!',
+    skills: ['цифры и счёт', 'больше и меньше', 'сложение и вычитание'] }
 ];
 const EXTRA_SECTIONS = [
   { id: 'musiclab', name: 'Музыка и ритм', guide: 'bunny', color: '#EC4899', dark: '#BE185D', light: '#FCE7F3', fg: '#fff', hex: '#EC4899',
-    desc: 'Ксилофон, весёлый барабан и игры на слух и чувство ритма.', skills: ['музыкальный слух', 'чувство ритма', 'слуховая память'] },
+    desc: 'Ксилофон, весёлый барабан и игры на слух и чувство ритма.',
+    donePhrase: 'Супер! Все музыкальные задания пройдены! Отличный слух и ритм. Нажимай «Новые задания» или загляни на Космодром!',
+    skills: ['музыкальный слух', 'чувство ритма', 'слуховая память'] },
   { id: 'world', name: 'Окружающий мир', guide: 'fox', color: '#10B981', dark: '#047857', light: '#D1FAE5', fg: '#fff', hex: '#10B981',
-    desc: 'Цвета, фигуры, времена года, съедобное и кто где живёт.', skills: ['кругозор', 'классификация', 'природа и формы'] }
+    desc: 'Цвета, фигуры, времена года, съедобное и кто где живёт.',
+    donePhrase: 'Великолепно! Весь маршрут по окружающему миру пройден! Нажимай «Новые задания» или проверь свои награды!',
+    skills: ['кругозор', 'классификация', 'природа и формы'] }
 ];
 const ALL_SECTIONS = [...SECTIONS, ...EXTRA_SECTIONS];
 const activeSections = () => settings.featExtraSections ? ALL_SECTIONS : SECTIONS;
@@ -1244,7 +1258,7 @@ const TRAIL_DECOS = {
   musiclab: ['🎵', '🥁', '⭐', '✨'],
   world: ['🌍', '🌸', '🦋', '☀️']
 };
-function sectionScreen(sid) {
+function sectionScreen(sid, opts = {}) {
   const p = curProfile();
   if (!p) return go(profileEditorScreen, { firstRun: true });
   setHero(secById(sid).guide);
@@ -1399,7 +1413,13 @@ function sectionScreen(sid) {
   if (ro) ro.observe(trail);
   window.addEventListener('resize', drawTrail);
   let scrollT = null;
-  if (next >= 3) {
+  if (allDone) {
+    scrollT = setTimeout(() => {
+      if (!alive) return;
+      const fin = $('.t-finish', trail);
+      if (fin && fin.scrollIntoView) fin.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 120);
+  } else if (next >= 3) {
     scrollT = setTimeout(() => {
       if (!alive) return;
       const cur = $('.t-row.next', trail);
@@ -1441,7 +1461,7 @@ function sectionScreen(sid) {
     if (p.genTrailSkill && typeof p.genTrailSkill === 'object') delete p.genTrailSkill[sid];
     saveProfiles();
     sfx.ok();
-    go(sectionScreen, sid);
+    go(sectionScreen, sid, { freshRoute: true });
   };
   if ($('#newRouteBtn', el)) $('#newRouteBtn', el).onclick = regen;
   el.querySelectorAll('.t-hit').forEach(b => b.onclick = () => {
@@ -1455,7 +1475,12 @@ function sectionScreen(sid) {
     }
     go(lesson, sid, +b.dataset.i, { mode, customList: genList });
   });
-  greetT = setTimeout(() => speak(CH[s.guide].name + ' приветствует тебя! ' + s.desc), 300);
+  const secSpeech = allDone
+    ? (s.donePhrase || 'Молодец! Маршрут пройден!')
+    : (opts && opts.freshRoute)
+      ? 'Супер!'
+      : (CH[s.guide].name + ' приветствует тебя! ' + s.desc);
+  greetT = setTimeout(() => speak(secSpeech), 300);
 }
 
 /* ---------- REST (screen-time limit) ---------- */
