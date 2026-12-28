@@ -235,14 +235,29 @@
     const shuffleDifferent = deps.shuffleDifferent || (a => shuffle(a));
     const renderPic = deps.renderPic || global.renderPic || (s => String(s == null ? '' : s));
 
+    async function speakIntroThen(api, introText, followFn, ctx) {
+      if (introText) {
+        const p = api.say(introText, { rate: RATE.hint });
+        if (p && typeof p.then === 'function') await p;
+        if (!ctx.isAlive() || ctx.getGen() !== ctx.gen || (ctx.isBusy && ctx.isBusy())) return;
+        if (typeof followFn === 'function') {
+          await sleep(settings.voice ? 250 : 0);
+          if (!ctx.isAlive() || ctx.getGen() !== ctx.gen || (ctx.isBusy && ctx.isBusy())) return;
+        }
+      }
+      if (typeof followFn === 'function') followFn();
+    }
+
     /* ---- 1. ПОЕЗД СЛИЯНИЯ (методика Н. С. Жуковой) ---- */
     RUN.fusion = (stage, L, api) => {
       const pairs = (L.pairs && L.pairs.length) ? L.pairs : [['М', 'А'], ['Л', 'У'], ['С', 'О'], ['Н', 'А']];
       let k = 0, alive = true, merged = false, dragging = false, startX = 0, curPct = 0, innerStop = null;
+      let introSpoken = false, stepGen = 0;
       const wrap = h('<div class="center fusion-wrap"></div>');
       stage.appendChild(wrap);
 
       function renderPair() {
+        const gen = ++stepGen;
         merged = false; dragging = false; curPct = 0;
         const [c, v] = pairs[k];
         const syl = c + v;
@@ -268,7 +283,17 @@
             <button type="button" class="big-btn" id="fJoin">Соединить ${renderPic('🚂')}</button>
           </div>
         `;
-        api.say(`Подвези букву ${c} к букве ${v} — получится слог!`, { speak: `${sylSpeak(syl)}` });
+        if (!introSpoken) {
+          introSpoken = true;
+          speakIntroThen(
+            api,
+            L.hint || 'Подвези согласный вагончик к гласной станции — получится слог!',
+            () => api.say(`Подвези букву ${c} к букве ${v} — получится слог!`, { speak: `${sylSpeak(syl)}` }),
+            { isAlive: () => alive, gen, getGen: () => stepGen, isBusy: () => merged }
+          );
+        } else {
+          api.say(`Подвези букву ${c} к букве ${v} — получится слог!`, { speak: `${sylSpeak(syl)}` });
+        }
 
         const track = wrap.querySelector('#fTrack');
         const car = wrap.querySelector('#fCar');
@@ -277,7 +302,7 @@
         const res = wrap.querySelector('#fRes');
         const joinBtn = wrap.querySelector('#fJoin');
         const ls = wrap.querySelector('.listen');
-        if (ls) ls.onclick = () => speak(sylSpeak(syl), RATE.syl);
+        if (ls) ls.onclick = () => { stepGen++; speak(sylSpeak(syl), RATE.syl); };
 
         function maxShift() {
           const tr = track.getBoundingClientRect();
@@ -296,6 +321,7 @@
 
         async function completeMerge() {
           if (merged || !alive) return;
+          stepGen++;
           merged = true;
           dragging = false;
           car.style.transition = 'transform .22s cubic-bezier(.22,1,.36,1)';
@@ -365,6 +391,7 @@
       }
 
       api.onHint(() => {
+        stepGen++;
         const [c, v] = pairs[k] || pairs[0];
         api.say(`Нажми кнопку «Соединить» или перетащи ${c} к ${v}.`, { speak: `${sylSpeak(c + v)}`, rate: RATE.hint });
       });
@@ -381,11 +408,12 @@
       const queue = (L.items || []).map(x => Object.assign({}, x));
       const mode = L.mode || 'gap';
       let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, queue.length - 1));
-      let alive = true, busy = false, spellPos = 0;
+      let alive = true, busy = false, spellPos = 0, introSpoken = false, stepGen = 0;
       const wrap = h('<div class="center miss-wrap"></div>');
       stage.appendChild(wrap);
 
       function renderGap() {
+        const gen = ++stepGen;
         busy = false;
         const it = queue[k]; // { word, pic, idx, bad }
         const word = it.word;
@@ -410,6 +438,7 @@
           optBox.innerHTML = opts.map((ch, i) => `<button type="button" class="opt miss-opt ${letterKind(ch)} ${animate ? 'reshuffled' : ''}" data-i="${i}" data-ch="${ch}">${ch}</button>`).join('');
           optBox.querySelectorAll('.miss-opt').forEach(b => b.onclick = async () => {
             if (busy) return;
+            stepGen++;
             const ch = b.dataset.ch;
             const p = curProfile();
             if (ch === ans) {
@@ -453,12 +482,23 @@
           });
         }
         renderOpts(false);
-        api.say(`Какая буква пропала в слове «${word.toLowerCase()}»?`, { speak: word.toLowerCase() });
+        if (!introSpoken) {
+          introSpoken = true;
+          speakIntroThen(
+            api,
+            L.hint || 'Какая буква спряталась в слове?',
+            () => api.say(`Какая буква пропала в слове «${word.toLowerCase()}»?`, { speak: word.toLowerCase() }),
+            { isAlive: () => alive, gen, getGen: () => stepGen, isBusy: () => busy }
+          );
+        } else {
+          api.say(`Какая буква пропала в слове «${word.toLowerCase()}»?`, { speak: word.toLowerCase() });
+        }
         const ls = wrap.querySelector('.listen');
-        if (ls) ls.onclick = () => speak(word.toLowerCase(), RATE.listen);
+        if (ls) ls.onclick = () => { stepGen++; speak(word.toLowerCase(), RATE.listen); };
       }
 
       function renderSpell() {
+        const gen = ++stepGen;
         busy = false;
         const it = queue[k]; // { word, pic, decoys }
         const word = it.word;
@@ -480,13 +520,24 @@
           </div>
           ${listenBtn('Слово')}
         `;
-        api.say(`Собери слово по буквам: ${word.toLowerCase()}`, { speak: word.toLowerCase() });
+        if (!introSpoken) {
+          introSpoken = true;
+          speakIntroThen(
+            api,
+            L.hint || 'Нажимай буквы по порядку, чтобы собрать слово!',
+            () => api.say(`Собери слово по буквам: ${word.toLowerCase()}`, { speak: word.toLowerCase() }),
+            { isAlive: () => alive, gen, getGen: () => stepGen, isBusy: () => busy }
+          );
+        } else {
+          api.say(`Собери слово по буквам: ${word.toLowerCase()}`, { speak: word.toLowerCase() });
+        }
         const ls = wrap.querySelector('.listen');
-        if (ls) ls.onclick = () => speak(word.toLowerCase(), RATE.listen);
+        if (ls) ls.onclick = () => { stepGen++; speak(word.toLowerCase(), RATE.listen); };
         const slots = wrap.querySelectorAll('.miss-slot');
         const optBox = wrap.querySelector('.miss-opts');
         wrap.querySelectorAll('.miss-opt').forEach(b => b.onclick = async () => {
           if (busy || b.disabled) return;
+          stepGen++;
           const tile = tiles[+b.dataset.i];
           const expected = chars[pos];
           const p = curProfile();
@@ -536,6 +587,7 @@
 
       api.onHint(() => {
         if (busy) return;
+        stepGen++;
         const it = queue[k];
         if (!it) return;
         if (mode === 'gap') {
@@ -560,11 +612,12 @@
     RUN.clapsyll = (stage, L, api) => {
       const queue = (L.items || []).map(x => Object.assign({}, x));
       let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, queue.length - 1));
-      let alive = true, busy = false;
+      let alive = true, busy = false, introSpoken = false, stepGen = 0;
       const wrap = h('<div class="center clap-wrap"></div>');
       stage.appendChild(wrap);
 
       function render() {
+        const gen = ++stepGen;
         busy = false;
         const it = queue[k]; // { word, syls, pic }
         const count = it.syls.length;
@@ -579,12 +632,23 @@
           </div>
           ${listenBtn('Слово')}
         `;
-        api.say(`Сколько слогов в слове «${it.word.toLowerCase()}»?`, { speak: it.word.toLowerCase() });
+        if (!introSpoken) {
+          introSpoken = true;
+          speakIntroThen(
+            api,
+            L.hint || 'Посчитай, сколько слогов в слове, и выбери число!',
+            () => api.say(`Сколько слогов в слове «${it.word.toLowerCase()}»?`, { speak: it.word.toLowerCase() }),
+            { isAlive: () => alive, gen, getGen: () => stepGen, isBusy: () => busy }
+          );
+        } else {
+          api.say(`Сколько слогов в слове «${it.word.toLowerCase()}»?`, { speak: it.word.toLowerCase() });
+        }
         const ls = wrap.querySelector('.listen');
-        if (ls) ls.onclick = () => speak(it.word.toLowerCase(), RATE.listen);
+        if (ls) ls.onclick = () => { stepGen++; speak(it.word.toLowerCase(), RATE.listen); };
         const optBox = wrap.querySelector('.clap-opts');
         wrap.querySelectorAll('.clap-opt').forEach(b => b.onclick = async () => {
           if (busy) return;
+          stepGen++;
           const n = +b.dataset.n;
           if (n === count) {
             busy = true;
@@ -622,6 +686,7 @@
 
       api.onHint(() => {
         if (busy) return;
+        stepGen++;
         const it = queue[k];
         if (!it) return;
         const target = wrap.querySelector(`.clap-opt[data-n="${it.syls.length}"]`);
@@ -716,7 +781,7 @@
     RUN.truefalse = (stage, L, api) => {
       const queue = (L.items || []).map(x => Object.assign({}, x));
       let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, queue.length - 1));
-      let alive = true, busy = false;
+      let alive = true, busy = false, introSpoken = false;
       const wrap = h('<div class="center tf-wrap"></div>');
       stage.appendChild(wrap);
 
@@ -744,7 +809,12 @@
             <button type="button" class="tf-btn no" data-v="0"><span>${renderPic('😂')}</span><b>Небылица!</b></button>
           </div>
         `;
-        api.say('Прочитай сам: это правда или шутка?', { silent: true });
+        if (!introSpoken) {
+          introSpoken = true;
+          api.say(L.hint || 'Прочитай сам: это правда или шутка?', { rate: RATE.hint });
+        } else {
+          api.say('Прочитай сам: это правда или шутка?', { silent: true });
+        }
         wrap.querySelectorAll('.rd-w').forEach(sp => sp.onclick = () => {
           sp.classList.remove('ping'); void sp.offsetWidth; sp.classList.add('ping');
           speak(sp.dataset.w.toLowerCase(), RATE.listen);
@@ -799,7 +869,7 @@
     RUN.fillphrase = (stage, L, api) => {
       const queue = (L.items || []).map(x => Object.assign({}, x));
       let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, queue.length - 1));
-      let alive = true, busy = false;
+      let alive = true, busy = false, introSpoken = false;
       const wrap = h('<div class="center fp-wrap"></div>');
       stage.appendChild(wrap);
 
@@ -863,7 +933,12 @@
           });
         }
         renderOpts(false);
-        api.say('Выбери слово, которое подходит по смыслу!', { silent: true });
+        if (!introSpoken) {
+          introSpoken = true;
+          api.say(L.hint || 'Выбери слово, которое подходит по смыслу!', { rate: RATE.hint });
+        } else {
+          api.say('Выбери слово, которое подходит по смыслу!', { silent: true });
+        }
       }
 
       api.onHint(() => {
