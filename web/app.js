@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.9';
+const APP_VERSION = '1.17.10';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -3358,7 +3358,10 @@ RUN.compose = (stage, L, api) => {
         else { api.dots(L.targets.length, L.targets.length); api.done(0); }
       } else {
         b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-        api.bad(noFrame ? `Отсчитай от ${have} до ${target} — сколько шагов получилось?` : 'Посчитай пустые клеточки — их как раз столько, сколько нужно!');
+        api.bad(
+          noFrame ? `Отсчитай от ${have} до ${target} — сколько шагов получилось?` : 'Посчитай пустые клеточки — их как раз столько, сколько нужно!',
+          noFrame ? { speak: 'Отсчитай по порядку — сколько шагов получилось?' } : {}
+        );
       }
     });
   }
@@ -3370,7 +3373,8 @@ RUN.compose = (stage, L, api) => {
     const noFrame = !!(L.noFrame || target > 10);
     if (noFrame) {
       const needVal = +(right && right.dataset.v) || 0;
-      api.say(`Подсказка: прибавь ${needVal}, чтобы получилось ${target}.`, { rate: RATE.hint });
+      const haveVal = Math.max(0, target - needVal);
+      api.say(`Подсказка: прибавь ${needVal}, чтобы получилось ${target}.`, { speak: `Прибавь к ${haveVal} ещё ${needVal}: получится ${target}.`, rate: RATE.hint });
     } else {
       const empty = wrap.querySelectorAll('.tf-cell:not(.filled)').length;
       api.say(`Посчитай пустые клеточки: их ${empty}.`, { rate: RATE.hint });
@@ -3717,7 +3721,7 @@ if (window.KBPaywall && typeof KBPaywall.init === 'function') {
 if (window.KBModules && typeof KBModules.init === 'function') {
   KBModules.init({
     go, home, parents, lesson, curProfile, saveProfiles, totalStars, settings, saveSettings,
-    sfx, speak, chEl, renderPic, CH, IC, esc, h, rnd, shuffle, verFoot, SECTIONS, ALL_SECTIONS,
+    sfx, speak, setHero, chEl, renderPic, CH, IC, esc, h, rnd, shuffle, verFoot, SECTIONS, ALL_SECTIONS,
     activeSections, secById, choiceTasks, RATE, sleep, KBEngine, RUN,
     getProfiles: () => profiles,
     replaceProfiles: arr => {

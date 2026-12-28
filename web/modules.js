@@ -633,6 +633,7 @@
   function openRocketScreen() {
     const p = ensureProfileModules(C.curProfile());
     if (!p) return C.go(C.home);
+    if (C.setHero) C.setHero('kolobok');
     let tab = 'launch';
     let shopCat = 'body';
     let rafId = null;
