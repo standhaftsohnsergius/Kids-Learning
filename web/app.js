@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.8';
+const APP_VERSION = '1.17.9';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -1690,11 +1690,15 @@ function lesson(sid, idx, opts = {}) {
   };
 }
 function result(el, s, sid, idx, st, meta = {}) {
-  sfx.win();
+  if (st === 1) sfx.ok(); else sfx.win();
   const mode = meta.mode || 'hybrid';
   const customList = meta.customList || null;
   const listLen = meta.listLen || (LESSONS[sid] || []).length;
-  const praise = ['Молодец!', 'Здорово!', 'Ты умница!', 'Великолепно!', 'Супер!'][rnd(5)];
+  const praise = st === 3
+    ? ['Великолепно!', 'Супер!', 'Ты умница!'][rnd(3)]
+    : st === 2
+      ? ['Молодец!', 'Здорово!'][rnd(2)]
+      : 'Ты старался!';
   const last = (mode === 'endless' || mode === 'daily') ? false : idx >= listLen - 1;
   const lvlNote = meta.leveledUp ? `<div class="lvl-up">${renderPic('🚀')} Уровень вырос!</div>` : '';
   const stMsg = st === 3
@@ -1734,9 +1738,15 @@ function result(el, s, sid, idx, st, meta = {}) {
   const ov = h(`<div class="overlay"><div class="modal" style="--c:${s.color};--cd:${s.dark};--cl:${s.light};--fg:${s.fg}">${chEl(s.guide)}<h2>${praise}</h2>${lvlNote}<div class="big-stars">${[0, 1, 2].map(i => `<span class="${i < st ? 'on' : ''}" style="animation-delay:${.2 + i * .25}s">★</span>`).join('')}</div>${fuelMsg}${dailyBonusMsg}${rocketUnlockMsg}${outfitUnlockMsg}<p>${stMsg}</p><div class="row"><button class="big-btn ghost" id="again">${leftIcon} ${mode === 'endless' || mode === 'daily' ? 'Домой' : 'Ещё раз'}</button>${nextBtn}</div></div></div>`);
   const conf = h('<div class="confetti"></div>');
   const cols = ['#FF6B35', '#14C49B', '#7D52FF', '#FFC107', '#27AEFF', '#FF4D5E'];
-  for (let i = 0; i < 42; i++) { const c = document.createElement('i'); c.style.cssText = `left:${rnd(100)}%;background:${cols[i % cols.length]};animation-duration:${1.6 + Math.random() * 1.6}s;animation-delay:${Math.random() * .5}s`; conf.appendChild(c); }
+  const confCount = st === 3 ? 42 : st === 2 ? 22 : 10;
+  for (let i = 0; i < confCount; i++) { const c = document.createElement('i'); c.style.cssText = `left:${rnd(100)}%;background:${cols[i % cols.length]};animation-duration:${1.6 + Math.random() * 1.6}s;animation-delay:${Math.random() * .5}s`; conf.appendChild(c); }
   el.appendChild(ov); el.appendChild(conf);
-  speak(praise + (st === 3 ? ' Три звезды!' : '') + (meta.leveledUp ? ' Уровень вырос!' : ''), RATE.praise);
+  const resultSpeech = st === 3
+    ? praise + ' Три звезды!'
+    : st === 2
+      ? praise + ' Две звезды! Почти на три!'
+      : 'Ты старался! Одна звезда! Попробуй ещё раз — получится ещё лучше!';
+  speak(resultSpeech + (meta.leveledUp ? ' Уровень вырос!' : ''), RATE.praise);
   if (mode === 'daily') {
     $('#again', ov).onclick = () => go(home);
     $('#nx', ov).onclick = () => typeof meta.onDailyDone === 'function' ? meta.onDailyDone() : go(home);
