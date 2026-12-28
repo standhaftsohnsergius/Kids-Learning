@@ -520,23 +520,18 @@
     RUN.clapsyll = (stage, L, api) => {
       const items = L.items || [];
       let k = Math.min(Math.max(0, (api && api.resumeStep) || 0), Math.max(0, items.length - 1));
-      let alive = true, busy = false, claps = 0;
+      let alive = true, busy = false;
       const wrap = h('<div class="center clap-wrap"></div>');
       stage.appendChild(wrap);
 
       function render() {
-        busy = false; claps = 0;
+        busy = false;
         const it = items[k]; // { word, syls, pic }
         const count = it.syls.length;
         api.dots(items.length, k);
         wrap.innerHTML = `
           <div class="display">${renderPic(it.pic)}</div>
           <div class="clap-word" id="cWord">${escHtml(it.word)}</div>
-          <button type="button" class="clap-drum" id="cDrum" aria-label="Хлопни">
-            <span class="clap-em">${renderPic('👏')}</span>
-            <b>Хлопни!</b>
-          </button>
-          <div class="clap-beats" id="cBeats">${Array.from({ length: 3 }, () => '<i></i>').join('')}</div>
           <div class="clap-opts">
             <button type="button" class="opt txt clap-opt" data-n="1">1<small>слог</small></button>
             <button type="button" class="opt txt clap-opt" data-n="2">2<small>слога</small></button>
@@ -544,17 +539,9 @@
           </div>
           ${listenBtn('Слово')}
         `;
-        api.say(`Сколько слогов в слове «${it.word.toLowerCase()}»? Хлопни!`, { speak: it.word.toLowerCase() });
+        api.say(`Сколько слогов в слове «${it.word.toLowerCase()}»?`, { speak: it.word.toLowerCase() });
         const ls = wrap.querySelector('.listen');
         if (ls) ls.onclick = () => speak(it.word.toLowerCase(), RATE.listen);
-        const drum = wrap.querySelector('#cDrum');
-        const beats = [...wrap.querySelectorAll('#cBeats i')];
-        drum.onclick = () => {
-          playClapSound(sfx);
-          drum.classList.remove('hit'); void drum.offsetWidth; drum.classList.add('hit');
-          claps = (claps % 3) + 1;
-          beats.forEach((dot, idx) => dot.classList.toggle('on', idx < claps));
-        };
         wrap.querySelectorAll('.clap-opt').forEach(b => b.onclick = async () => {
           if (busy) return;
           const n = +b.dataset.n;
@@ -574,7 +561,7 @@
             else { api.dots(items.length, items.length); api.done(0); }
           } else {
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-            api.bad(`Похлопай ещё: ${it.syls.join('-')}`, { speak: it.syls.map(sylSpeak).join(' - '), rate: RATE.syl });
+            api.bad(`Послушай по слогам: ${it.syls.join('-')}`, { speak: it.syls.map(sylSpeak).join(' - '), rate: RATE.syl });
           }
         });
       }

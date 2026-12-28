@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.6';
+const APP_VERSION = '1.17.7';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -2314,7 +2314,7 @@ function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
         if (t.after) {
           await sleep(180);
           if (!alive) return;
-          await speak(t.after);
+          await api.say(t.after);
           if (!alive) return;
         }
         await sleep(settings.voice ? 320 : 750);

@@ -615,17 +615,17 @@
   ];
 
   const ODD_TAXONOMY = [
-    { id: 'fruit', name: 'фрукты', near: ['veg', 'sweet'], items: ['🍎', '🍐', '🍌', '🍓', '🍇', '🍋', '🍏', '🫐', '🍉'] },
-    { id: 'veg', name: 'овощи', near: ['fruit'], items: ['🥕', '🥒', '🍅', '🧅', '🌶️'] },
-    { id: 'sweet', name: 'сладости', near: ['fruit'], items: ['🍪', '🧁', '🍦', '🍯'] },
-    { id: 'transport', name: 'транспорт', near: ['sky_obj'], items: ['🚗', '🚌', '🚲', '🚀', '⛵', '🚂', '✈️'] },
-    { id: 'wild', name: 'лесные звери', near: ['farm', 'sea'], items: ['🐺', '🦔', '🐿️', '🐻', '🦊', '🐰'] },
-    { id: 'farm', name: 'домашние животные', near: ['wild', 'bird'], items: ['🐶', '🐱', '🐄', '🐷', '🐔', '🐑', '🐴', '🐐'] },
-    { id: 'sea', name: 'морские жители', near: ['wild', 'bird'], items: ['🐳', '🐬', '🐙', '🐟', '🐠', '🦀', '🦭'] },
-    { id: 'bird', name: 'птицы', near: ['farm', 'sky_obj'], items: ['🦅', '🦉', '🦆', '🐔', '🐧', '🦩', '🐦'] },
-    { id: 'clothes', name: 'одежда и обувь', near: ['toys'], items: ['👟', '🧦', '🥾', '🎩', '👑', '🧢', '🧥', '🧤', '🧣'] },
-    { id: 'sky_obj', name: 'небо и космос', near: ['transport', 'bird'], items: ['☀️', '🌙', '⭐', '🌟', '☁️', '🌈', '🪐', '☄️'] },
-    { id: 'toys', name: 'вещи и игрушки', near: ['clothes'], items: ['⚽', '🏀', '🎈', '🎁', '🧩', '📚', '✏️', '🥁', '🧸'] }
+    { id: 'fruit', name: 'фрукты и ягоды', oddText: 'А лишняя — из фруктов и ягод!', near: ['veg', 'sweet'], items: ['🍎', '🍐', '🍌', '🍓', '🍇', '🍋', '🍏', '🫐', '🍉'] },
+    { id: 'veg', name: 'овощи', oddText: 'А лишняя — овощ!', near: ['fruit'], items: ['🥕', '🥒', '🍅', '🧅', '🌶️'] },
+    { id: 'sweet', name: 'сладости', oddText: 'А лишняя — сладость!', near: ['fruit'], items: ['🍪', '🧁', '🍦', '🍯'] },
+    { id: 'transport', name: 'транспорт', oddText: 'А лишняя — транспорт!', near: ['sky_obj'], items: ['🚗', '🚌', '🚲', '🚀', '⛵', '🚂', '✈️'] },
+    { id: 'wild', name: 'лесные звери', oddText: 'А лишняя — лесной зверь!', near: ['farm', 'sea'], items: ['🐺', '🦔', '🐿️', '🐻', '🦊', '🐰'] },
+    { id: 'farm', name: 'домашние животные', oddText: 'А лишняя — домашнее животное!', near: ['wild', 'bird'], items: ['🐶', '🐱', '🐄', '🐷', '🐑', '🐴', '🐐'] },
+    { id: 'sea', name: 'морские жители', oddText: 'А лишняя — морской житель!', near: ['wild', 'bird'], items: ['🐳', '🐬', '🐙', '🐟', '🐠', '🦀', '🦭'] },
+    { id: 'bird', name: 'птицы', oddText: 'А лишняя — птица!', near: ['farm', 'sky_obj'], items: ['🦅', '🦉', '🦆', '🐔', '🐧', '🦩', '🐦'] },
+    { id: 'clothes', name: 'одежда и обувь', oddText: 'А лишняя — одежда или обувь!', near: ['toys'], items: ['👟', '🧦', '🥾', '🎩', '👑', '🧢', '🧥', '🧤', '🧣'] },
+    { id: 'sky_obj', name: 'небо и космос', oddText: 'А лишняя — про небо и космос!', near: ['transport', 'bird'], items: ['☀️', '🌙', '⭐', '🌟', '☁️', '🌈', '🪐', '☄️'] },
+    { id: 'toys', name: 'вещи и игрушки', oddText: 'А лишняя — из вещей и игрушек!', near: ['clothes'], items: ['⚽', '🏀', '🎈', '🎁', '🧩', '📚', '✏️', '🥁', '🧸'] }
   ];
   const ODD_BANK = [
     [['🍎', '🍐', '🍌'], '🚗', 'Яблоко, груша и банан — фрукты, а машина нет.'],
@@ -653,7 +653,7 @@
     const groupSet = new Set(group);
     const oddPool = catB.items.filter(x => !groupSet.has(x));
     const odd = oddPool.length ? oddPool[rInt(rng, oddPool.length)] : '🚂';
-    return [group, odd, `Три картинки — это ${catA.name}, а одна — ${catB.name}.`];
+    return [group, odd, `Три картинки — это ${catA.name}. ${catB.oddText}`];
   }
 
   /* Расширенные банки для Neuro */
@@ -1246,9 +1246,9 @@
         const pool = li <= 1 ? combined.filter(x => x.syls.length <= 2) : combined;
         const items = pickFresh(pool, count, 'read_clap', it => it.word);
         return Object.assign(base, {
-          t: 'Хлопни слоги', s: `${count} ${ruPlural(count, 'слово', 'слова', 'слов')} · посчитай слоги`, type: 'clapsyll',
+          t: 'Сколько слогов?', s: `${count} ${ruPlural(count, 'слово', 'слова', 'слов')} · посчитай слоги`, type: 'clapsyll',
           items,
-          hint: 'Хлопай по кнопке на каждый слог и выбери число!'
+          hint: 'Посчитай, сколько слогов в слове, и выбери число!'
         });
       }
       if (type === 'syll') {
