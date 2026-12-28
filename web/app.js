@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.7';
+const APP_VERSION = '1.17.8';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -3083,7 +3083,7 @@ RUN.numintro = (stage, L, api) => {
     const items = Array.from({ length: n }, () => `<span>${emH}</span>`).join('');
     const box = n > 5 ? `<div class="ten-frame">${Array.from({ length: 10 }, (_, i) => `<div class="tf-cell ${i < n ? 'filled' : ''}">${i < n ? emH : ''}</div>`).join('')}</div>` : `<div class="math-group">${items}</div>`;
     return `<div class="letter-big">${n}</div>${box}`;
-  }, n => ({ text: NUM_TALE[n] || `Это цифра ${n}`, speak: `${n}. ${NUM_TALE[n] || ''}` }), () => {
+  }, n => ({ text: NUM_TALE[n] || `Это цифра ${n}`, speak: NUM_TALE[n] || String(n) }), () => {
     const order = shuffle(L.nums);
     const tasks = order.map(n => {
       const opts = mathChoices(n, Math.min(...L.nums), Math.max(...L.nums));
