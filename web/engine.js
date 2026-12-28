@@ -261,8 +261,8 @@
         L.tolScale = [1.28, 1.0, 0.84][tier];
         break;
       case 'memory':
-        L.pairs = clamp((L.pairs || 3) + (tier - 1), 3, Math.min(6, (L.set || []).length || 6));
-        L.peekMs = [3200, 2400, 1750][tier];
+        L.pairs = clamp((L.pairs || 3) + (tier - 1), 2, Math.min(5, (L.set || []).length || 5));
+        L.peekMs = [5000, 4800, 4500][tier];
         break;
       case 'simon':
         L.max = clamp((L.max || 4) + (tier - 1), 3, 7);
@@ -1074,7 +1074,7 @@
       ];
       const type = chooseType(nPools[li]);
       if (type === 'memory') {
-        const pairs = li === 5 && cycle >= 2 ? 7 : [2, 3, 4, 4, 5, 6][li];
+        const pairs = [2, 3, 3, 4, 4, 5][li];
         let set;
         if (li >= 3) {
           // Сложнее: одна категория похожих картинок
@@ -1086,7 +1086,7 @@
         }
         return Object.assign(base, {
           t: 'Найди пару', s: `Память · ${pairs} ${ruPlural(pairs, 'пара', 'пары', 'пар')}`, type: 'memory',
-          pairs, set, peekMs: [3600, 3100, 2500, 2100, 1750, Math.max(1150, 1450 - masterTier * 100)][li],
+          pairs, set, peekMs: [4500, 5000, 4500, 5500, 4800, Math.max(4500, 5800 - masterTier * 300)][li],
           hint: 'Запомни картинки и открой все одинаковые пары!'
         });
       }

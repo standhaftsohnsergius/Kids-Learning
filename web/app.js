@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.5';
+const APP_VERSION = '1.17.6';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -2511,8 +2511,8 @@ RUN.memory = (stage, L, api) => {
     if (!rect.width || !rect.height) return;
     const isWide = rect.width > rect.height * 1.25;
     const cols = isWide
-      ? (cards.length <= 6 ? 3 : cards.length <= 8 ? 4 : cards.length === 14 ? 7 : 6)
-      : (cards.length <= 6 ? 3 : 4);
+      ? (cards.length <= 4 ? 4 : cards.length <= 6 ? 3 : cards.length <= 8 ? 4 : cards.length <= 10 ? 5 : cards.length === 14 ? 7 : 6)
+      : (cards.length <= 4 ? 2 : cards.length <= 6 ? 3 : 4);
     const rows = Math.ceil(cards.length / cols);
     const gap = isWide ? 8 : 12;
     const pad = isWide ? 14 : 24;
@@ -2529,9 +2529,35 @@ RUN.memory = (stage, L, api) => {
   if (ro) ro.observe(stage);
   window.addEventListener('resize', sizeGrid);
   requestAnimationFrame(sizeGrid);
-  // показываем все карточки на 2 секунды, чтобы запомнить
-  lock = true; later(() => grid.querySelectorAll('.mcard').forEach(c => c.classList.add('open')), 300);
-  later(() => { grid.querySelectorAll('.mcard').forEach(c => c.classList.remove('open')); lock = false; api.say('Запомнил? Теперь найди пары!'); }, L.peekMs || 2600);
+  // показываем все карточки на полное время запоминания и ждём окончания подсказки
+  const peekMs = Math.max(3500, Number(L.peekMs) || 4800);
+  lock = true;
+  const waitMsPausable = async ms => {
+    let rem = ms;
+    while (rem > 0 && alive) {
+      if (isRestActive()) { await sleep(300); continue; }
+      const chunk = Math.min(200, rem);
+      await sleep(chunk);
+      rem -= chunk;
+    }
+  };
+  (async () => {
+    await waitMsPausable(250);
+    if (!alive) return;
+    grid.querySelectorAll('.mcard').forEach(c => c.classList.add('open'));
+    await Promise.all([
+      waitMsPausable(peekMs),
+      (async () => {
+        await api.waitSpeech();
+        if (!alive) return;
+        await waitMsPausable(300);
+      })()
+    ]);
+    if (!alive) return;
+    grid.querySelectorAll('.mcard').forEach(c => c.classList.remove('open'));
+    lock = false;
+    api.say('Запомнил? Теперь найди пары!');
+  })();
   function flip(c, ic) {
     if (lock || !alive || c.classList.contains('open') || c.classList.contains('done')) return;
     if (open.length === 1 && open[0][0] === c) return;
@@ -2542,7 +2568,7 @@ RUN.memory = (stage, L, api) => {
       else { later(() => { a.classList.remove('open'); b.classList.remove('open'); open = []; lock = false; api.bad(); }, 900); }
     }
   }
-  api.onHint(() => { if (lock || !alive) return; lock = true; open = []; const all = grid.querySelectorAll('.mcard:not(.done)'); all.forEach(c => c.classList.add('open')); later(() => { all.forEach(c => c.classList.remove('open')); lock = false; }, 1000); api.say('Подсмотри одну секундочку!', { rate: RATE.hint }); });
+  api.onHint(() => { if (lock || !alive) return; lock = true; open = []; const all = grid.querySelectorAll('.mcard:not(.done)'); all.forEach(c => c.classList.add('open')); later(() => { all.forEach(c => c.classList.remove('open')); lock = false; }, 1800); api.say('Подсмотри одну секундочку!', { rate: RATE.hint }); });
   return () => { alive = false; timers.forEach(clearTimeout); if (ro) ro.disconnect(); window.removeEventListener('resize', sizeGrid); };
 };
 /* ---- NEURO: simon ---- */
