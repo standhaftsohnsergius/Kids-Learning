@@ -580,6 +580,17 @@
   const fdLvl = sc => Math.max(1, Math.min(6, Number(sc && sc._level) || 3));
   const fdSeed = sc => (Number(sc && sc._seed) || 1) >>> 0;
   const fdDashW = (S, lvl) => Math.max(5.0, S * ([0.019, 0.0175, 0.016, 0.015, 0.0135, 0.0125][lvl - 1]));
+  function strokeFittedSeg(c, x1, y1, x2, y2, dashLen, gapLen) {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len <= 1) return;
+    const n = Math.max(2, Math.round((len + gapLen) / (dashLen + gapLen)));
+    const k = len / (n * dashLen + (n - 1) * gapLen);
+    c.setLineDash([dashLen * k, gapLen * k]);
+    c.beginPath();
+    c.moveTo(x1, y1);
+    c.lineTo(x2, y2);
+    c.stroke();
+  }
 
   function sunLayout(W, H, sc) {
     const lvl = fdLvl(sc), rng = fdRng(fdSeed(sc) + 11);
@@ -621,17 +632,54 @@
   function hedgehogLayout(W, H, sc) {
     const lvl = fdLvl(sc);
     const S = Math.min(W * 0.96, H * 0.92), cx = W / 2, hy = H * 0.77;
-    const needleRx = Math.min(W * 0.47, H * 0.66);
-    const needleRy = Math.min(H * 0.62, W * 0.78);
+    const ox = cx - S * 0.04, oy = hy - S * 0.04;
+    const needleRx = Math.min(W * 0.43, H * 0.62);
+    const needleRy = Math.min(H * 0.60, W * 0.72);
+    const pad = Math.max(18, S * 0.045);
     const count = lvl <= 1 ? 3 : lvl <= 3 ? 5 : (lvl === 4 ? 6 : 7);
+    const quadPt = (p0, p1, p2, t) => {
+      const u = 1 - t;
+      return [u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]];
+    };
+    const backQuads = [
+      [[-0.34, 0.06], [-0.33, -0.28], [0.04, -0.26]],
+      [[0.04, -0.26], [0.28, -0.23], [0.40, -0.01]]
+    ];
+    const findBackPt = angle => {
+      let bestDiff = Infinity, bestX = -0.04, bestY = -0.26;
+      for (let qi = 0; qi < backQuads.length; qi++) {
+        const q = backQuads[qi];
+        for (let k = 0; k <= 60; k++) {
+          const pt = quadPt(q[0], q[1], q[2], k / 60);
+          let ang = Math.atan2(pt[1] - (-0.04), pt[0] - (-0.04));
+          if (ang < 0) ang += Math.PI * 2;
+          const diff = Math.abs(ang - angle);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            bestX = pt[0];
+            bestY = pt[1];
+          }
+        }
+      }
+      return [bestX, bestY];
+    };
     const targets = [];
-    const startA = Math.PI * 1.08, endA = Math.PI * 1.80;
+    const startA = Math.PI * 1.08, endA = Math.PI * 1.78;
+    const off = S * 0.016;
     for (let i = 0; i < count; i++) {
       const a = startA + (i / (count - 1)) * (endA - startA);
+      const bp = findBackPt(a);
+      const sx = cx + bp[0] * S, sy = hy + bp[1] * S;
+      const x2 = Math.max(pad, Math.min(W - pad, ox + Math.cos(a) * needleRx));
+      const y2 = Math.max(pad, Math.min(H - pad, oy + Math.sin(a) * needleRy));
+      const dx = x2 - sx, dy = y2 - sy;
+      const len = Math.max(1, Math.hypot(dx, dy));
       targets.push({
         kind: 'seg',
-        x1: cx - S * 0.04 + Math.cos(a) * S * 0.25, y1: hy - S * 0.04 + Math.sin(a) * S * 0.20,
-        x2: cx - S * 0.04 + Math.cos(a) * needleRx, y2: hy - S * 0.04 + Math.sin(a) * needleRy
+        x1: sx + (dx / len) * off,
+        y1: sy + (dy / len) * off,
+        x2,
+        y2
       });
     }
     return { S, cx, hy, targets, lvl, minNeed: Math.max(2, count - 1), fullNeed: count };
@@ -814,14 +862,18 @@
     const topW = baseW * 0.72;
     const h2 = Math.min(H * 0.16, S * 0.18);
     const topY = baseY - h1 - h2;
-    const cH = Math.min(H * 0.22, topY * 0.56);
     const flR = Math.min(S * 0.055, topW / (candles * 3.4));
+    const y1 = topY - Math.max(6, S * 0.016);
+    const cH = lvl >= 4
+      ? Math.min(H * 0.25, Math.max(S * 0.14, topY - flR * 2.9 - S * 0.035))
+      : Math.min(H * 0.30, topY * 0.64);
+    const y2 = topY - cH;
     const targets = [];
     for (let i = 0; i < candles; i++) {
       const x = cx + (candles === 1 ? 0 : (i / (candles - 1) - 0.5) * (topW * 0.74));
-      targets.push({ kind: 'seg', x1: x, y1: topY - S * 0.01, x2: x, y2: topY - cH });
+      targets.push({ kind: 'seg', x1: x, y1, x2: x, y2 });
       if (lvl >= 4) {
-        targets.push({ kind: 'circle', x, y: Math.max(flR * 1.25, topY - cH - flR * 1.35), r: flR });
+        targets.push({ kind: 'circle', x, y: Math.max(flR * 1.25, y2 - flR * 1.45), r: flR });
       }
     }
     const frost = ['#F472B6', '#60A5FA', '#FBBF24', '#A78BFA'][Math.floor(rng() * 4)];
@@ -913,15 +965,16 @@
     const lvl = fdLvl(sc);
     const cst = CONSTELLATIONS[fdSeed(sc) % CONSTELLATIONS.length];
     const S = Math.min(W, H);
+    const dotR = Math.max(15, Math.min(24, S * 0.042));
     const pts = cst.pts.map(([nx, ny]) => [W * nx, H * ny]);
     const targets = [];
     for (let i = 0; i < pts.length - 1; i++) {
-      targets.push({ kind: 'seg', x1: pts[i][0], y1: pts[i][1], x2: pts[i + 1][0], y2: pts[i + 1][1] });
+      targets.push({ kind: 'seg', x1: pts[i][0], y1: pts[i][1], x2: pts[i + 1][0], y2: pts[i + 1][1], trimStart: dotR * 0.85, trimEnd: dotR * 0.85 });
     }
     if (cst.closed && pts.length > 2) {
-      targets.push({ kind: 'seg', x1: pts[pts.length - 1][0], y1: pts[pts.length - 1][1], x2: pts[0][0], y2: pts[0][1] });
+      targets.push({ kind: 'seg', x1: pts[pts.length - 1][0], y1: pts[pts.length - 1][1], x2: pts[0][0], y2: pts[0][1], trimStart: dotR * 0.85, trimEnd: dotR * 0.85 });
     }
-    return { S, name: cst.name, pts, targets, lvl, minNeed: Math.max(2, targets.length - 1), fullNeed: targets.length };
+    return { S, dotR, name: cst.name, pts, targets, lvl, minNeed: Math.max(2, targets.length - 1), fullNeed: targets.length };
   }
 
   const SCENES = [
@@ -941,8 +994,8 @@
         c.beginPath(); c.ellipse(L.cx, H + L.S * 0.10, W * 0.85, L.S * 0.18, 0, 0, 7); c.fill();
         c.save();
         c.strokeStyle = 'rgba(245,158,11,0.56)'; c.lineWidth = fdDashW(L.S, L.lvl);
-        c.setLineDash([L.S * 0.024, L.S * 0.026]); c.lineCap = 'round';
-        L.targets.forEach(t => { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); });
+        c.lineCap = 'round';
+        L.targets.forEach(t => { strokeFittedSeg(c, t.x1, t.y1, t.x2, t.y2, L.S * 0.024, L.S * 0.026); });
         c.restore();
         const sun = pCircle(L.cx, L.cy, L.rCore);
         c.fillStyle = '#FDE047'; c.fill(sun); strokePath(c, sun, Math.max(4.5, L.S * 0.011), '#CA8A04');
@@ -966,8 +1019,8 @@
         c.beginPath(); c.ellipse(L.cx, H + L.S * 0.09, W * 0.85, L.S * 0.16, 0, 0, 7); c.fill();
         c.save();
         c.strokeStyle = 'rgba(37,150,255,0.52)'; c.lineWidth = fdDashW(L.S, L.lvl);
-        c.setLineDash([L.S * 0.026, L.S * 0.028]); c.lineCap = 'round';
-        L.targets.forEach(t => { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); });
+        c.lineCap = 'round';
+        L.targets.forEach(t => { strokeFittedSeg(c, t.x1, t.y1, t.x2, t.y2, L.S * 0.026, L.S * 0.028); });
         c.restore();
         const cl = pCloud(L.cx, L.topY, Math.min(W * 0.9, H * 1.1) / 195);
         c.fillStyle = '#CBD5E1'; c.fill(cl); strokePath(c, cl, Math.max(4.5, L.S * 0.011), '#475569');
@@ -989,11 +1042,6 @@
         const S = L.S, cx = L.cx, hy = L.hy;
         c.fillStyle = '#F7FEE7'; c.fillRect(0, 0, W, H);
         c.fillStyle = '#86EFAC'; c.fillRect(0, hy + S * 0.08, W, H);
-        c.save();
-        c.strokeStyle = 'rgba(139,90,43,0.52)'; c.lineWidth = fdDashW(S, L.lvl);
-        c.setLineDash([S * 0.022, S * 0.026]); c.lineCap = 'round';
-        L.targets.forEach(t => { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); });
-        c.restore();
         c.fillStyle = '#A16207';
         c.beginPath(); c.ellipse(cx - S * 0.20, hy + S * 0.09, S * 0.068, S * 0.038, 0, 0, 7); c.fill();
         c.beginPath(); c.ellipse(cx + S * 0.14, hy + S * 0.09, S * 0.068, S * 0.038, 0, 0, 7); c.fill();
@@ -1011,6 +1059,11 @@
         c.beginPath(); c.arc(cx + S * 0.228, hy - S * 0.103, S * 0.0085, 0, 7); c.fill();
         c.strokeStyle = '#78350F'; c.lineWidth = Math.max(3.5, S * 0.01); c.lineCap = 'round';
         c.beginPath(); c.arc(cx + S * 0.26, hy - S * 0.035, S * 0.040, Math.PI * 0.2, Math.PI * 0.8); c.stroke();
+        c.save();
+        c.strokeStyle = 'rgba(139,90,43,0.52)'; c.lineWidth = fdDashW(S, L.lvl);
+        c.lineCap = 'round';
+        L.targets.forEach(t => { strokeFittedSeg(c, t.x1, t.y1, t.x2, t.y2, S * 0.022, S * 0.024); });
+        c.restore();
       },
       getTargets(W, H) {
         const L = hedgehogLayout(W, H, this);
@@ -1289,10 +1342,10 @@
         // пунктирные свечи и огоньки
         c.save();
         c.strokeStyle = 'rgba(249,115,22,0.62)'; c.lineWidth = fdDashW(L.S, L.lvl);
-        c.setLineDash([L.S * 0.020, L.S * 0.018]); c.lineCap = 'round';
+        c.lineCap = 'round';
         L.targets.forEach(t => {
-          if (t.kind === 'seg') { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); }
-          else { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
+          if (t.kind === 'seg') { strokeFittedSeg(c, t.x1, t.y1, t.x2, t.y2, L.S * 0.020, L.S * 0.018); }
+          else { c.setLineDash([L.S * 0.020, L.S * 0.018]); c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
         });
         c.restore();
       },
@@ -1373,12 +1426,15 @@
         // правые пунктирные цели
         c.save();
         c.strokeStyle = 'rgba(147,51,234,0.62)'; c.lineWidth = fdDashW(L.S, L.lvl);
-        c.setLineDash([L.S * 0.020, L.S * 0.018]); c.lineCap = 'round';
+        c.lineCap = 'round';
         L.targets.forEach(t => {
-          if (t.kind === 'circle') { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
-          else if (t.kind === 'rect') c.strokeRect(t.x, t.y, t.w, t.h);
-          else if (t.kind === 'star') c.stroke(pStar(t.x, t.y, t.r, t.rIn, t.spikes));
-          else if (t.kind === 'seg') { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); }
+          if (t.kind === 'seg') { strokeFittedSeg(c, t.x1, t.y1, t.x2, t.y2, L.S * 0.020, L.S * 0.018); }
+          else {
+            c.setLineDash([L.S * 0.020, L.S * 0.018]);
+            if (t.kind === 'circle') { c.beginPath(); c.arc(t.x, t.y, t.r, 0, 7); c.stroke(); }
+            else if (t.kind === 'rect') c.strokeRect(t.x, t.y, t.w, t.h);
+            else if (t.kind === 'star') c.stroke(pStar(t.x, t.y, t.r, t.rIn, t.spikes));
+          }
         });
         c.restore();
       },
@@ -1405,11 +1461,20 @@
         // пунктирные линии между точками
         c.save();
         c.strokeStyle = 'rgba(251,191,36,0.52)'; c.lineWidth = fdDashW(L.S, L.lvl);
-        c.setLineDash([L.S * 0.022, L.S * 0.024]); c.lineCap = 'round';
-        L.targets.forEach(t => { c.beginPath(); c.moveTo(t.x1, t.y1); c.lineTo(t.x2, t.y2); c.stroke(); });
+        c.lineCap = 'round';
+        L.targets.forEach(t => {
+          const dx = t.x2 - t.x1, dy = t.y2 - t.y1;
+          const len = Math.hypot(dx, dy);
+          if (len > L.dotR * 2.4) {
+            const ux = dx / len, uy = dy / len;
+            strokeFittedSeg(c, t.x1 + ux * L.dotR, t.y1 + uy * L.dotR, t.x2 - ux * L.dotR, t.y2 - uy * L.dotR, L.S * 0.022, L.S * 0.024);
+          } else {
+            strokeFittedSeg(c, t.x1, t.y1, t.x2, t.y2, L.S * 0.022, L.S * 0.024);
+          }
+        });
         c.restore();
         // пронумерованные звёздочки
-        const dotR = Math.max(15, Math.min(24, L.S * 0.042));
+        const dotR = L.dotR;
         L.pts.forEach(([x, y], i) => {
           c.fillStyle = i === 0 ? '#22C55E' : '#FDE047';
           c.strokeStyle = '#FFFFFF'; c.lineWidth = Math.max(3, dotR * 0.16);
@@ -2440,7 +2505,7 @@
     const W = drawCv.width, H = drawCv.height;
     const lvl = Math.max(1, Math.min(6, Number(level || (scene && scene._level)) || 3));
     const tolMult = [1.28, 1.18, 1.05, 0.98, 0.92, 0.86][lvl - 1];
-    const doneRatio = [0.80, 0.84, 0.88, 0.90, 0.90, 0.92][lvl - 1];
+    const doneRatio = [0.80, 0.82, 0.85, 0.86, 0.88, 0.88][lvl - 1];
     const spec = (scene && scene.getTargets) ? scene.getTargets(W, H) : null;
     if (!spec || !spec.targets || !spec.targets.length || !W || !H) {
       return { status: 'ok', doneFlags: [], coverages: [], doneCount: 0, totalCount: 0, minNeed: 0, fullNeed: 0, inRatio: 1, qualityPen: 0, targets: [], S: Math.min(W, H) };
@@ -2455,26 +2520,21 @@
     const step = Math.max(3, Math.round(Math.min(W, H) / 160));
     const states = targets.map(t => {
       if (t.kind === 'circle') {
-        const ringTol = Math.min(t.r * 0.36, Math.max(12, S * 0.042 * tolMult));
-        const rMin = Math.max(0, t.r - ringTol);
-        const rMax = t.r + ringTol;
+        const ringTol = Math.min(t.r * 0.45, Math.max(12, S * 0.042 * tolMult));
         const rAllow = t.r * 1.45;
         return {
           t,
-          rMin2: rMin * rMin,
-          rMax2: rMax * rMax,
-          rAllow2: rAllow * rAllow,
-          buckets: new Uint8Array(CONTOUR_BUCKETS)
+          ringTol,
+          rAllow2: rAllow * rAllow
         };
       }
       if (t.kind === 'seg') {
         const dx = t.x2 - t.x1, dy = t.y2 - t.y1;
         const len = Math.max(1, Math.hypot(dx, dy));
         return {
-          t, len, ux: dx / len, uy: dy / len,
+          t, dx, dy, len, ux: dx / len, uy: dy / len,
           hitTol: Math.max(12, S * 0.048 * tolMult),
-          allowTol: Math.max(18, S * 0.095 * tolMult),
-          buckets: new Uint8Array(CONTOUR_BUCKETS)
+          allowTol: Math.max(18, S * 0.095 * tolMult)
         };
       }
       if (t.kind === 'star') {
@@ -2491,8 +2551,7 @@
         const rAllow = t.r * 1.38;
         return {
           t, poly, edgeTol,
-          rAllow2: rAllow * rAllow,
-          buckets: new Uint8Array(CONTOUR_BUCKETS)
+          rAllow2: rAllow * rAllow
         };
       }
       // rect
@@ -2506,33 +2565,25 @@
       const padA = S * 0.06;
       return {
         t, poly, edgeTol,
-        ax0: t.x - padA, ay0: t.y - padA, ax1: t.x + t.w + padA, ay1: t.y + t.h + padA,
-        buckets: new Uint8Array(CONTOUR_BUCKETS)
+        ax0: t.x - padA, ay0: t.y - padA, ax1: t.x + t.w + padA, ay1: t.y + t.h + padA
       };
     });
 
-    function markClosestPolyEdge(st, x, y) {
-      const poly = st.poly;
-      const tol = st.edgeTol;
-      if (x < poly.minX - tol || x > poly.maxX + tol || y < poly.minY - tol || y > poly.maxY + tol) return;
-      const edges = poly.edges;
-      let bestPerp = tol + 1;
-      let bestDist = -1;
-      for (let ei = 0; ei < edges.length; ei++) {
-        const e = edges[ei];
-        const rx = x - e.x1, ry = y - e.y1;
-        const proj = rx * e.ux + ry * e.uy;
-        const t = Math.max(0, Math.min(e.len, proj));
-        const dx = rx - e.ux * t, dy = ry - e.uy * t;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= tol && dist < bestPerp) {
-          bestPerp = dist;
-          bestDist = e.startDist + t;
-        }
+    function isPaintedNear(cx, cy, nx, ny, tolNeg, tolPos) {
+      const maxT = Math.max(tolNeg, tolPos);
+      const pStep = Math.max(2, Math.min(4, Math.floor(maxT / 4) || 2));
+      const checkPt = (px, py) => {
+        const ix = Math.round(px), iy = Math.round(py);
+        return ix >= 0 && ix < W && iy >= 0 && iy < H && data[(iy * W + ix) * 4 + 3] > 20;
+      };
+      if (checkPt(cx, cy)) return true;
+      for (let d = pStep; d <= maxT; d += pStep) {
+        if (d <= tolPos && checkPt(cx + nx * d, cy + ny * d)) return true;
+        if (d <= tolNeg && checkPt(cx - nx * d, cy - ny * d)) return true;
       }
-      if (bestDist >= 0) {
-        st.buckets[Math.min(CONTOUR_BUCKETS - 1, Math.floor((bestDist / poly.totalPerim) * CONTOUR_BUCKETS))] = 1;
-      }
+      if (tolPos > 0 && checkPt(cx + nx * tolPos, cy + ny * tolPos)) return true;
+      if (tolNeg > 0 && checkPt(cx - nx * tolNeg, cy - ny * tolNeg)) return true;
+      return false;
     }
 
     const TWO_PI = Math.PI * 2;
@@ -2549,14 +2600,9 @@
           const t = st.t;
           if (t.kind === 'circle') {
             const dx = x - t.x, dy = y - t.y;
-            const d2 = dx * dx + dy * dy;
-            if (d2 <= st.rAllow2) {
+            if (dx * dx + dy * dy <= st.rAllow2) {
               inAny = true;
-              if (d2 >= st.rMin2 && d2 <= st.rMax2) {
-                let ang = Math.atan2(dy, dx);
-                if (ang < 0) ang += TWO_PI;
-                st.buckets[Math.min(CONTOUR_BUCKETS - 1, Math.floor((ang / TWO_PI) * CONTOUR_BUCKETS))] = 1;
-              }
+              break;
             }
           } else if (t.kind === 'seg') {
             const rx = x - t.x1, ry = y - t.y1;
@@ -2565,23 +2611,20 @@
               const perp = Math.abs(rx * st.uy - ry * st.ux);
               if (perp <= st.allowTol) {
                 inAny = true;
-                if (proj >= -0.02 * st.len && proj <= 1.02 * st.len && perp <= st.hitTol) {
-                  const u = Math.max(0, Math.min(0.999999, proj / st.len));
-                  st.buckets[Math.floor(u * CONTOUR_BUCKETS)] = 1;
-                }
+                break;
               }
             }
           } else if (t.kind === 'star') {
             const dx = x - t.x, dy = y - t.y;
             if (dx * dx + dy * dy <= st.rAllow2) {
               inAny = true;
-              markClosestPolyEdge(st, x, y);
+              break;
             }
           } else {
             // rect
             if (x >= st.ax0 && x <= st.ax1 && y >= st.ay0 && y <= st.ay1) {
               inAny = true;
-              markClosestPolyEdge(st, x, y);
+              break;
             }
           }
         }
@@ -2590,9 +2633,38 @@
     }
 
     const coverages = states.map(st => {
-      let cnt = 0;
-      for (let b = 0; b < CONTOUR_BUCKETS; b++) cnt += st.buckets[b];
-      return cnt / CONTOUR_BUCKETS;
+      const t = st.t;
+      let hit = 0;
+      if (t.kind === 'seg') {
+        let u0 = Math.max(0.03, (t.trimStart || 0) / st.len);
+        let u1 = Math.min(0.97, 1 - (t.trimEnd || 0) / st.len);
+        if (u1 <= u0 + 0.1) { u0 = 0.05; u1 = 0.95; }
+        const nx = -st.uy, ny = st.ux;
+        for (let b = 0; b < CONTOUR_BUCKETS; b++) {
+          const u = u0 + ((b + 0.5) / CONTOUR_BUCKETS) * (u1 - u0);
+          if (isPaintedNear(t.x1 + st.dx * u, t.y1 + st.dy * u, nx, ny, st.hitTol, st.hitTol)) hit++;
+        }
+      } else if (t.kind === 'circle') {
+        const tolIn = Math.min(t.r, st.ringTol);
+        for (let b = 0; b < CONTOUR_BUCKETS; b++) {
+          const ang = ((b + 0.5) / CONTOUR_BUCKETS) * TWO_PI;
+          const ca = Math.cos(ang), sa = Math.sin(ang);
+          if (isPaintedNear(t.x + ca * t.r, t.y + sa * t.r, ca, sa, tolIn, st.ringTol)) hit++;
+        }
+      } else {
+        // rect or star
+        const edges = st.poly.edges;
+        const totalPerim = st.poly.totalPerim;
+        let ei = 0;
+        for (let b = 0; b < CONTOUR_BUCKETS; b++) {
+          const dist = ((b + 0.5) / CONTOUR_BUCKETS) * totalPerim;
+          while (ei < edges.length - 1 && dist > edges[ei].startDist + edges[ei].len) ei++;
+          const e = edges[ei];
+          const local = Math.max(0, Math.min(e.len, dist - e.startDist));
+          if (isPaintedNear(e.x1 + e.ux * local, e.y1 + e.uy * local, -e.uy, e.ux, st.edgeTol, st.edgeTol)) hit++;
+        }
+      }
+      return hit / CONTOUR_BUCKETS;
     });
     const doneFlags = coverages.map(cov => cov >= doneRatio);
 
