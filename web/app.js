@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.1';
+const APP_VERSION = '1.17.2';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -1126,7 +1126,6 @@ function profileEditorScreen(opts = {}) {
         <div class="name-val" id="nameVal"></div>
       </div>
       <div class="name-acts">
-        <button type="button" class="icon-btn" id="sayName" aria-label="Послушать имя" style="color:var(--read)">${IC.sound}</button>
         <button type="button" class="icon-btn" id="delCh" aria-label="Стереть букву">⌫</button>
       </div>
     </div>
@@ -1170,10 +1169,6 @@ function profileEditorScreen(opts = {}) {
 
   el.querySelectorAll('.kb-key').forEach(b => b.onclick = () => addChar(b.dataset.ch));
   $('#delCh', el).onclick = delChar;
-  $('#sayName', el).onclick = () => {
-    const n = profileTitleName(name);
-    speak(n ? `Привет, ${n}!` : 'Нажми на буквы, чтобы написать своё имя!', RATE.talk, PITCH.kolobok, 'kolobok');
-  };
   el.querySelectorAll('.av-btn').forEach(b => b.onclick = () => {
     avatar = b.dataset.av;
     el.querySelectorAll('.av-btn').forEach(x => x.classList.toggle('on', x === b));
