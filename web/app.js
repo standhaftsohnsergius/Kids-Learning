@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.12';
+const APP_VERSION = '1.17.13';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -3576,6 +3576,7 @@ function parents() {
   <li>Если занятие трудное — вернитесь к предыдущему. Повторение — нормальная часть обучения.</li>
   ${window.AndroidApp ? '<li>Встроенные HD-голоса уже внутри приложения и работают офлайн; системный голос телефона нужен только как запасной для редких имён (Настройки → Синтез речи).</li>' : '<li>Добавьте приложение на главный экран (меню браузера → «На экран Домой»), чтобы оно открывалось как обычное и работало офлайн.</li>'}</ul></div>
   <p style="text-align:center;color:var(--ink2);font-size:12px">Персонажи нарисованы специально для приложения по мотивам русских народных сказок. Все профили хранятся только на этом устройстве.</p>
+  <p style="text-align:center;font-size:12.5px;margin:12px 0 0"><a href="https://standhaftsohnsergius.github.io/Kids-Learning/privacy.html" target="_blank" rel="noopener" style="color:var(--ink2)">Политика конфиденциальности</a></p>
   ${verFoot()}
   </div></div>`);
   app.appendChild(el);
