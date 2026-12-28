@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.4';
+const APP_VERSION = '1.17.5';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -2550,55 +2550,86 @@ RUN.simon = (stage, L, api) => {
   const allPads = [['#FF4D5E', '🍓'], ['#27AEFF', '🫐'], ['#22C55E', '🍏'], ['#FFC107', '🍋'], ['#9333EA', '🍇'], ['#FF6B35', '🥕']];
   const padN = Math.max(4, Math.min(6, Number(L.padCount) || 4));
   const pads = allPads.slice(0, padN);
-  const stepMs = Math.max(260, Number(L.stepMs) || 550);
+  const stepMs = Math.max(450, Number(L.stepMs) || 740);
+  const gapMs = Math.max(220, Math.round(stepMs * 0.45));
   const colsStyle = padN > 4 ? 'grid-template-columns:repeat(3,1fr);aspect-ratio:3/2;width:min(88vw,460px,calc((100vh - 280px) * 1.45))' : '';
   const box = h(`<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="score" id="sc"></div><div class="simon" style="${colsStyle}">${pads.map((p, i) => `<button class="pad" data-i="${i}" style="background:${p[0]}">${renderPic(p[1])}</button>`).join('')}</div></div>`);
   stage.appendChild(box);
   const els = box.querySelectorAll('.pad'), sc = box.querySelector('#sc');
-  let seq = [], input = [], len = 2, accept = false, alive = true;
+  let seq = [], input = [], len = 2, accept = false, alive = true, playSeq = 0;
   const total = L.max - 1;
   const waitWhileRest = async () => { while (alive && isRestActive()) await sleep(500); };
-  async function play() {
+  const clearLit = () => els.forEach(el => el.classList.remove('lit'));
+  async function play(skipIntro = false) {
+    const myPlay = ++playSeq;
+    const isOk = () => alive && myPlay === playSeq;
     accept = false; input = []; sc.textContent = `Запомни ${len} ${ruPlural(len, 'огонёк', 'огонька', 'огоньков')}`; api.dots(total, len - 2);
     await waitWhileRest();
-    if (!alive) return;
-    await api.say('Смотри внимательно!');
-    if (!alive) return;
-    await sleep(settings.voice ? 250 : 900);
-    if (!alive) return;
+    if (!isOk()) return;
+    await api.waitSpeech();
+    if (!isOk()) return;
+    if (skipIntro) {
+      api.say('Смотри внимательно!', { silent: true });
+      await sleep(settings.voice ? 320 : 650);
+    } else {
+      await api.say('Смотри внимательно!');
+      if (!isOk()) return;
+      await sleep(settings.voice ? 350 : 900);
+    }
+    if (!isOk()) return;
     for (const i of seq.slice(0, len)) {
       await waitWhileRest();
-      if (!alive) return;
-      els[i].classList.add('lit'); sfx.pad(i); await sleep(stepMs); els[i].classList.remove('lit'); await sleep(Math.max(140, Math.round(stepMs * 0.45)));
+      if (!isOk()) { clearLit(); return; }
+      els[i].classList.add('lit'); sfx.pad(i);
+      await sleep(stepMs);
+      els[i].classList.remove('lit');
+      if (!isOk()) return;
+      await sleep(gapMs);
+      if (!isOk()) return;
     }
     accept = true; api.say('Теперь твоя очередь!');
   }
   function newSeq() { seq = Array.from({ length: L.max }, () => rnd(padN)); for (let i = 1; i < seq.length; i++) if (seq[i] === seq[i - 1] && Math.random() < .6) seq[i] = (seq[i] + 1) % padN; }
   els.forEach(b => b.onpointerdown = async () => {
-    if (!accept) return; const i = +b.dataset.i; b.classList.add('lit'); sfx.pad(i); setTimeout(() => b.classList.remove('lit'), 220);
+    if (!accept) return; const i = +b.dataset.i; b.classList.add('lit'); sfx.pad(i); setTimeout(() => b.classList.remove('lit'), 260);
     input.push(i);
     if (seq[input.length - 1] !== i) {
       accept = false;
+      await api.waitSpeech();
+      if (!alive) return;
+      await sleep(160);
+      if (!alive) return;
       await api.bad('Ой, другой огонёк. Смотрим ещё раз!');
       if (!alive) return;
-      await sleep(settings.voice ? 250 : 900);
+      await sleep(settings.voice ? 400 : 900);
       if (!alive) return;
-      play();
+      play(true);
       return;
     }
     if (input.length === len) {
       accept = false;
+      await api.waitSpeech();
+      if (!alive) return;
+      await sleep(160);
+      if (!alive) return;
       await api.good('Верно!');
       if (!alive) return;
-      await sleep(settings.voice ? 280 : 750);
+      await sleep(settings.voice ? 350 : 750);
       if (!alive) return;
       if (len >= L.max) { api.dots(total, total); api.done(0); }
-      else { len++; play(); }
+      else { len++; play(false); }
     }
   });
   api.onHint(() => { if (accept) { const i = seq[input.length]; els[i].classList.add('lit'); setTimeout(() => els[i].classList.remove('lit'), 500); api.say('Вот этот огонёк!', { silent: true }); } });
-  newSeq(); const startT = setTimeout(() => { if (alive) play(); }, 1500);
-  return () => { alive = false; clearTimeout(startT); };
+  newSeq();
+  (async () => {
+    await api.waitSpeech();
+    if (!alive) return;
+    await sleep(settings.voice ? 380 : 900);
+    if (!alive) return;
+    play(true);
+  })();
+  return () => { alive = false; playSeq++; clearLit(); };
 };
 /* ---- NEURO: go/no-go ---- */
 RUN.whack = (stage, L, api) => {

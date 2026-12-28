@@ -1093,7 +1093,7 @@
       if (type === 'simon') {
         const max = li === 5 && cycle >= 2 ? 7 : [3, 3, 4, 5, 6, 6][li];
         const padCount = li >= 4 ? (li === 5 && cycle >= 2 ? 6 : 5) : 4;
-        const stepMs = [620, 580, 520, 470, 420, Math.max(310, 370 - masterTier * 20)][li];
+        const stepMs = [850, 780, 720, 660, 600, Math.max(480, 540 - masterTier * 20)][li];
         return Object.assign(base, {
           t: 'Огоньки', s: `До ${max} огоньков · ${padCount} цв.`, type: 'simon', max, padCount, stepMs,
           hint: 'Смотри, какие огоньки зажгутся, и повтори порядок!'
