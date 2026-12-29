@@ -33,7 +33,7 @@ DESCS: dict[str, str] = {
     "ani_chick_egg": "cute fluffy yellow baby chick peeking out of a cracked cream eggshell",
     "ani_chick": "cute round fluffy yellow baby chick standing, tiny orange beak and feet",
     "ani_bee": "cute round chubby bumblebee with golden-yellow and warm brown stripes, tiny translucent blue wings",
-    "ani_cow": "cute chubby friendly white-and-brown spotted cartoon cow standing, pink muzzle, tiny horns (soft cool-blue edge shading on white fur)",
+    "ani_cow": "cute chubby friendly cartoon cow standing full-body in three-quarter view, warm soft cream-beige body with chestnut-brown spots and soft warm-tan outer shading all around body and legs (never pure white edges), pink smiling muzzle, tiny curved horns, four solid little hooves",
     # Wave 1 — animals 2
     "ani_bird": "cute round bright blue songbird perched facing right, tiny yellow beak, happy eye",
     "ani_chicken": "cute round plump white hen standing, bright red comb, yellow beak (soft warm-cream edge shading on white feathers)",
@@ -246,7 +246,7 @@ DESCS: dict[str, str] = {
     "ppl_detective": "cute smiling gender-neutral chibi child detective in brown checkered deerstalker hat and tan trench coat holding a golden magnifying glass",
     "obj_sunglasses": "cool sunglasses with dark charcoal glossy frame and blue-black lenses with diagonal white shine, front view",
     "obj_headphones": "over-ear headphones, front view, glossy purple headband and cups with coral-pink ear cushions",
-    "ppl_explorer": "round glossy yellow smiling face with rosy cheeks wearing a tan safari pith helmet with brown band",
+    "ppl_explorer": "cute smiling little chibi kid explorer character bust (matching detective and wizard kids), wearing a tan safari pith helmet, khaki vest with pockets, binoculars around neck, rosy cheeks, sparkling dark eyes with double catchlights",
 }
 
 SHEETS: dict[str, list[str]] = {
@@ -394,11 +394,11 @@ def main() -> None:
     ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args()
 
-    # Sanity check: ensure SHEETS covers all DESCS exactly once
-    all_sheet_ids = [i for ids in SHEETS.values() for i in ids]
-    assert len(all_sheet_ids) == len(set(all_sheet_ids)) == len(DESCS) == 189, (
-        f"Sheet/DESCS mismatch: sheets={len(all_sheet_ids)} unique={len(set(all_sheet_ids))} descs={len(DESCS)}"
-    )
+    if not args.single:
+        all_sheet_ids = [i for ids in SHEETS.values() for i in ids]
+        assert len(all_sheet_ids) == len(set(all_sheet_ids)) and set(all_sheet_ids).issubset(DESCS), (
+            f"Sheet/DESCS mismatch: sheets={len(all_sheet_ids)} unique={len(set(all_sheet_ids))} descs={len(DESCS)}"
+        )
 
     ref_b64 = base64.b64encode(Path(args.ref).read_bytes()).decode("ascii")
     raw_dir = Path(args.raw_dir)

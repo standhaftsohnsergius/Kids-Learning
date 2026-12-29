@@ -1,4 +1,4 @@
-const CACHE = 'kolobok-v1.17.13';
+const CACHE = 'kolobok-v1.17.14';
 const ASSETS = [
   './',
   './index.html',
