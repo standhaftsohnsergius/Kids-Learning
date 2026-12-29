@@ -2,6 +2,17 @@
 
 Все заметные изменения проекта **Kids-Learning («Школа Колобка»)** фиксируются в этом файле в соответствии с принципами [Semantic Versioning (SemVer)](https://semver.org/lang/ru/).
 
+## [1.17.15] — 2026-12-29
+### Исправлено и улучшено
+- **Защита от наложения голосов и звуков во всех занятиях (`app/src/main/java/org/kolobok/school/MainActivity.java`, `web/app.js`, `web/voices.js`, `web/reading.js`, `web/drawing.js`, `web/modules.js`):**
+  - Внедрены последовательные токены `speechSeq` / `ttsToken`, `stopClipNow()` перед `sayNow()`, остановка предыдущего `AudioBufferSourceNode` в `playWebSlice()` и вызов `stop()` в `armSafety()`.
+  - Добавлены debounce (`450 мс` на `#rep`/`#hint`, `400 мс` на карточках `introCards`), блокировки и троттлинг повторных нажатий во всех раннерах (`choiceTasks`, `introCards`, `trace`, `exercise`, `whack`, `bihand`, `mirror`, `jigsaw`, `maze`, `count`, `fusion`, `missing`, `clapsyll`, `truefalse`, `openBookReader`, `finishdraw`, `xylorepeat`, `pitchcmp`, `soundlen`, `rhythm`), а также остановка музыкальных осцилляторов при переходе.
+- **100% перевод озвучки на новые голоса ElevenLabs (`eleven_v4_turbo`, `web/audio/cast.mp3`, `web/voices-data.js`, `web/voices.js`, `web/app.js`, `web/engine.js`):**
+  - Доозвучены и перераспределены `414` клипов по правильным героям (`30` префиксов `owl:` для букв + `5` `owl:`-слов из книжек, страницы/слова книжек, `READ_TRUEFALSE` + `TF_FACTS`, `READ_FILLPHRASE_EXT`, `READ_LOOKALIKE`, числовое сравнение, `«Найди шестиугольник!»`, реплики Лисички/Мишутки/Зайки); итог в `cast.mp3`: `1153` уникальных клипа / `1167` ключей (`6.73 МБ`, `0` акустических дефектов).
+  - Исправлены `3` вызова `heroOverride` на экране перерыва/отдыха (теперь стабильно звучит голос Колобка), убрана лишняя предзагрузка `xenia.mp3` через `1.5 с`, исправлена опечатка «Утром звенит будильник.» (`web/engine.js`).
+  - Добавлены алиасы в `PHRASE_ALIAS` (`web/voices.js`) для числового сравнения и дефисных фраз (`гав-гав`, `мур-мур`) без изменения `norm()`.
+  - **QA:** `node --check web/*.js` (`ALL JS OK`); Node-аудит (`652/652` `CAST_OK`, `0` Xenia fallback, `0` системного TTS, `0` wrong-hero; `xenia`/`eugene` не тронуты — `437/437`); Playwright overlap-стресс-тест (`maxConcurrentVoices <= 1`, `0` ошибок консоли) и живой тест резолва `cast` (`33/33` вызовов, `0` запросов к `xenia.mp3`/`eugene.mp3`, `0` вызовов `speechSynthesis.speak`, `0` ошибок).
+
 ## [1.17.14] — 2026-12-29
 ### Улучшено и исправлено
 - **Аудит и полировка студийного 3D-арт-пака «Игровой 3D» (`web/art/`, `tools/art_svg_pack.js`, `tools/generate_art_pack.py`, `web/art.js`, `web/modules.js`):**

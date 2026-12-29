@@ -302,7 +302,7 @@
         const res = wrap.querySelector('#fRes');
         const joinBtn = wrap.querySelector('#fJoin');
         const ls = wrap.querySelector('.listen');
-        if (ls) ls.onclick = () => { stepGen++; speak(sylSpeak(syl), RATE.syl); };
+        if (ls) ls.onclick = () => { if (merged || !alive) return; stepGen++; speak(sylSpeak(syl), RATE.syl); };
 
         function maxShift() {
           const tr = track.getBoundingClientRect();
@@ -391,6 +391,7 @@
       }
 
       api.onHint(() => {
+        if (merged || !alive) return;
         stepGen++;
         const [c, v] = pairs[k] || pairs[0];
         api.say(`Нажми кнопку «Соединить» или перетащи ${c} к ${v}.`, { speak: `${sylSpeak(c + v)}`, rate: RATE.hint });
@@ -494,7 +495,7 @@
           api.say(`Какая буква пропала в слове «${word.toLowerCase()}»?`, { speak: word.toLowerCase() });
         }
         const ls = wrap.querySelector('.listen');
-        if (ls) ls.onclick = () => { stepGen++; speak(word.toLowerCase(), RATE.listen); };
+        if (ls) ls.onclick = () => { if (busy || !alive) return; stepGen++; speak(word.toLowerCase(), RATE.listen); };
       }
 
       function renderSpell() {
@@ -532,7 +533,7 @@
           api.say(`Собери слово по буквам: ${word.toLowerCase()}`, { speak: word.toLowerCase() });
         }
         const ls = wrap.querySelector('.listen');
-        if (ls) ls.onclick = () => { stepGen++; speak(word.toLowerCase(), RATE.listen); };
+        if (ls) ls.onclick = () => { if (busy || !alive) return; stepGen++; speak(word.toLowerCase(), RATE.listen); };
         const slots = wrap.querySelectorAll('.miss-slot');
         const optBox = wrap.querySelector('.miss-opts');
         wrap.querySelectorAll('.miss-opt').forEach(b => b.onclick = async () => {
@@ -644,7 +645,7 @@
           api.say(`Сколько слогов в слове «${it.word.toLowerCase()}»?`, { speak: it.word.toLowerCase() });
         }
         const ls = wrap.querySelector('.listen');
-        if (ls) ls.onclick = () => { stepGen++; speak(it.word.toLowerCase(), RATE.listen); };
+        if (ls) ls.onclick = () => { if (busy || !alive) return; stepGen++; speak(it.word.toLowerCase(), RATE.listen); };
         const optBox = wrap.querySelector('.clap-opts');
         wrap.querySelectorAll('.clap-opt').forEach(b => b.onclick = async () => {
           if (busy) return;
@@ -816,6 +817,7 @@
           api.say('Прочитай сам: это правда или шутка?', { silent: true });
         }
         wrap.querySelectorAll('.rd-w').forEach(sp => sp.onclick = () => {
+          if (busy || !alive) return;
           sp.classList.remove('ping'); void sp.offsetWidth; sp.classList.add('ping');
           speak(sp.dataset.w.toLowerCase(), RATE.listen);
         });
@@ -1126,6 +1128,7 @@
 
   function openBookReader(book, ctx) {
     const { app, h, $, IC, go, verFoot, speak, sfx, RATE, settings, curProfile, saveProfiles, setHero, starStr } = ctx;
+    const stopSpeech = ctx.stopSpeech || (() => { if (global.KBVoices) global.KBVoices.stop(); });
     const renderPic = ctx.renderPic || global.renderPic || (s => String(s == null ? '' : s));
     const p = curProfile();
     setHero('owl');
@@ -1143,7 +1146,7 @@
       <div class="scroll reader-scroll" id="rdBody"></div>
     </div>`);
     app.appendChild(el);
-    $('#bk', el).onclick = () => { sfx.tap(); go(() => openBookshelf(ctx)); };
+    $('#bk', el).onclick = () => { stopSpeech(); sfx.tap(); go(() => openBookshelf(ctx)); };
     const sylBtn = $('#sylTog', el);
     const body = $('#rdBody', el);
     const sub = $('#rdSub', el);
@@ -1181,8 +1184,9 @@
         speak(sp.dataset.w.toLowerCase(), RATE.listen);
       });
       $('#rdReadAll', body).onclick = () => speak(pg.text.toLowerCase(), RATE.listen);
-      $('#rdPrev', body).onclick = () => { if (pageIdx > 0) { sfx.tap(); pageIdx--; renderReadPage(); } };
+      $('#rdPrev', body).onclick = () => { if (pageIdx > 0) { stopSpeech(); sfx.tap(); pageIdx--; renderReadPage(); } };
       $('#rdNext', body).onclick = () => {
+        stopSpeech();
         sfx.tap();
         pageIdx++;
         if (pageIdx < book.pages.length) renderReadPage();
@@ -1212,8 +1216,9 @@
           </div>
         </div>
       `;
+      const optBox = body.querySelector('.quiz-opts');
       speak(q.q, RATE.talk);
-      $('#rdQuizSay', body).onclick = () => speak(q.q, RATE.talk);
+      $('#rdQuizSay', body).onclick = () => { if (quizBusy) return; speak(q.q, RATE.talk); };
       body.querySelectorAll('.quiz-opt').forEach(btn => btn.onclick = async () => {
         if (quizBusy) return;
         const item = shuf[+btn.dataset.i];
@@ -1221,16 +1226,24 @@
           quizBusy = true;
           btn.classList.add('right');
           sfx.ok();
-          speak('Молодец!', RATE.praise);
-          await new Promise(r => setTimeout(r, 650));
+          await Promise.resolve(speak('Молодец!', RATE.praise));
+          if (!el.isConnected) return;
+          await new Promise(r => setTimeout(r, 320));
           if (!el.isConnected) return;
           if (qi + 1 < book.quiz.length) renderQuiz(qi + 1);
           else finishBook();
         } else {
+          quizBusy = true;
           mistakes++;
           sfx.bad();
           btn.classList.remove('wrong'); void btn.offsetWidth; btn.classList.add('wrong');
-          speak('Почти! Попробуй ещё.', RATE.talk);
+          if (optBox) optBox.classList.add('cooling');
+          const badDone = Promise.resolve(speak('Почти! Попробуй ещё.', RATE.talk));
+          await Promise.all([new Promise(r => setTimeout(r, 1000)), badDone]);
+          if (!el.isConnected) return;
+          if (optBox) optBox.classList.remove('cooling');
+          btn.classList.remove('wrong');
+          quizBusy = false;
         }
       });
     }
@@ -1267,8 +1280,8 @@
         </div>
       `;
       speak(st === 3 ? 'Великолепно! Три звезды!' : 'Молодец!', RATE.praise);
-      $('#rdReread', body).onclick = () => { sfx.tap(); pageIdx = 0; mistakes = 0; renderReadPage(); };
-      $('#rdShelf', body).onclick = () => { sfx.tap(); go(() => openBookshelf(ctx)); };
+      $('#rdReread', body).onclick = () => { stopSpeech(); sfx.tap(); pageIdx = 0; mistakes = 0; renderReadPage(); };
+      $('#rdShelf', body).onclick = () => { stopSpeech(); sfx.tap(); go(() => openBookshelf(ctx)); };
     }
 
     sylBtn.onclick = () => {

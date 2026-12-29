@@ -3112,23 +3112,28 @@
       }
       render();
     };
+    async function showDrawNotice(p) {
+      busy = true;
+      await Promise.all([new Promise(r => setTimeout(r, 1000)), Promise.resolve(p)]);
+      if (alive) busy = false;
+    }
     doneBtn.onclick = async () => {
       if (busy) return;
       const ev = recheck(false);
       if (ev.status === 'empty') {
         triggerHintPulse();
-        api.say('Сначала нарисуй немного пальчиком!', { rate: RATE ? RATE.hint : 0.78 });
+        await showDrawNotice(api.say('Сначала нарисуй немного пальчиком!', { rate: RATE ? RATE.hint : 0.78 }));
         return;
       }
       if (ev.status === 'messy') {
         triggerHintPulse();
         flashClear();
-        api.bad('Слишком много линий мимо! Нажми 🗑️ и рисуй по пунктиру.', { speak: 'Почти! Попробуй ещё!', rate: RATE ? RATE.hint : 0.78 });
+        await showDrawNotice(api.bad('Слишком много линий мимо! Нажми 🗑️ и рисуй по пунктиру.', { speak: 'Почти! Попробуй ещё!', rate: RATE ? RATE.hint : 0.78 }));
         return;
       }
       if (ev.status === 'incomplete') {
         triggerHintPulse();
-        api.bad('Дорисуй ещё по пунктиру!', { speak: 'Почти! Попробуй ещё!', rate: RATE ? RATE.hint : 0.78 });
+        await showDrawNotice(api.bad('Дорисуй ещё по пунктиру!', { speak: 'Почти! Попробуй ещё!', rate: RATE ? RATE.hint : 0.78 }));
         return;
       }
       busy = true;
@@ -3155,6 +3160,7 @@
     window.addEventListener('resize', onWinResize);
 
     api.onHint(() => {
+      if (busy || !alive) return;
       triggerHintPulse();
       api.say(scene.prompt, { rate: RATE ? RATE.hint : 0.78 });
     });
