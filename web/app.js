@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.14';
+const APP_VERSION = '1.17.15';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -331,7 +331,7 @@ function createRestEl({ isOverlay, saved, onUnlock }) {
   if (restMusicB) bindMusicBtn(restMusicB);
   const bindExBtns = () => {
     const sayB = $('#restSayEx', el), nxtB = $('#restNextEx', el);
-    if (sayB) sayB.onclick = () => { sfx.tap(); speak('Зарядка «' + curEx.title + '». ' + curEx.speak, { heroOverride: 'kolobok' }); };
+    if (sayB) sayB.onclick = () => { sfx.tap(); speak('Зарядка «' + curEx.title + '». ' + curEx.speak, RATE.talk, PITCH.kolobok, 'kolobok'); };
     if (nxtB) nxtB.onclick = () => {
       sfx.tap();
       restExIdx = (restExIdx + 1) % BREAK_EXERCISES.length;
@@ -364,7 +364,7 @@ function openRestOverlay() {
   restOverlayEl = el;
   document.body.appendChild(el);
   syncMusicButtons();
-  speak('Ты отлично позанимался! Всё сохранено. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak, { heroOverride: 'kolobok' });
+  speak('Ты отлично позанимался! Всё сохранено. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak, RATE.talk, PITCH.kolobok, 'kolobok');
 }
 
 function noteInteraction() {
@@ -489,7 +489,10 @@ function resolveCurSpeech() {
   if (curSpeechTimer) { clearTimeout(curSpeechTimer); curSpeechTimer = null; }
   if (curSpeechResolve) { const r = curSpeechResolve; curSpeechResolve = null; r(); }
 }
-window.__kbTtsDone = resolveCurSpeech;
+window.__kbTtsDone = seq => {
+  if (seq != null && seq !== speechSeq) return;
+  resolveCurSpeech();
+};
 function stopSpeech() {
   speechSeq++; speechActive = false;
   resolveCurSpeech();
@@ -497,7 +500,7 @@ function stopSpeech() {
   if (window.KBVoices) KBVoices.stop();
   if (window.KBMusic) KBMusic.unduck();
   if (window.AndroidApp && typeof window.AndroidApp.stop === 'function') window.AndroidApp.stop();
-  else if ('speechSynthesis' in window) speechSynthesis.cancel();
+  else if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (e) {} }
 }
 const RATE = { talk: .85, praise: .95, hint: .76, listen: .78, syl: .68 };
 /* тембр героев: выше — звонче, ниже — «медвежий» */
@@ -521,6 +524,9 @@ function speak(text, rate = RATE.talk, pitch = curPitch, heroOverride = null) {
   resolveCurSpeech();
   const mySeq = ++speechSeq;
   speechActive = true;
+  if (!window.AndroidApp && 'speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); } catch (e) {}
+  }
   const trackSpeech = p => {
     const pr = Promise.resolve(p);
     pr.finally(() => { if (speechSeq === mySeq) speechActive = false; });
@@ -532,7 +538,7 @@ function speak(text, rate = RATE.talk, pitch = curPitch, heroOverride = null) {
     if (window.AndroidApp && typeof window.AndroidApp.say === 'function') {
       curSpeechPromise = trackSpeech(new Promise(r => {
         curSpeechResolve = r;
-        curSpeechTimer = setTimeout(resolveCurSpeech, Math.max(1200, sText.length * 95 + 700));
+        curSpeechTimer = setTimeout(() => { if (speechSeq === mySeq) resolveCurSpeech(); }, Math.max(1200, sText.length * 95 + 700));
       }));
       window.AndroidApp.say(sText.toLowerCase(), rate, effPitch);
     } else if ('speechSynthesis' in window) {
@@ -543,11 +549,11 @@ function speak(text, rate = RATE.talk, pitch = curPitch, heroOverride = null) {
           const u = new SpeechSynthesisUtterance(sText.toLowerCase());
           u.lang = 'ru-RU'; u.rate = rate; u.pitch = effPitch; u.volume = Math.max(0.1, Math.min(1.0, Number(settings.voiceVol ?? 1.0)));
           if (ruVoice) u.voice = ruVoice;
-          u.onend = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
-          u.onerror = () => { if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
-          curSpeechTimer = setTimeout(resolveCurSpeech, Math.max(1400, sText.length * 100 + 800));
+          u.onend = () => { if (speechSeq !== mySeq) return; if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
+          u.onerror = () => { if (speechSeq !== mySeq) return; if (window.KBMusic) KBMusic.unduck(); resolveCurSpeech(); };
+          curSpeechTimer = setTimeout(() => { if (speechSeq === mySeq) resolveCurSpeech(); }, Math.max(1400, sText.length * 100 + 800));
           speechSynthesis.speak(u);
-        } catch (e) { resolveCurSpeech(); }
+        } catch (e) { if (speechSeq === mySeq) resolveCurSpeech(); }
       }));
     } else {
       speechActive = false;
@@ -1444,7 +1450,7 @@ function sectionScreen(sid, opts = {}) {
   if ($('#openShelf', el)) {
     $('#openShelf', el).onclick = () => {
       sfx.tap();
-      go(() => KBReading.openBookshelf({ app, h, $, IC, go, backScreen: () => sectionScreen('read'), verFoot, speak, sfx, RATE, settings, curProfile, saveProfiles, setHero, starStr, renderPic }));
+      go(() => KBReading.openBookshelf({ app, h, $, IC, go, backScreen: () => sectionScreen('read'), verFoot, speak, stopSpeech, sfx, RATE, settings, curProfile, saveProfiles, setHero, starStr, renderPic }));
     };
   }
   const regen = () => {
@@ -1510,7 +1516,7 @@ function restScreen(after) {
   });
   app.appendChild(el);
   syncMusicButtons();
-  speak('Ты отлично позанимался! Пора отдохнуть. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak, { heroOverride: 'kolobok' });
+  speak('Ты отлично позанимался! Пора отдохнуть. Давай сделаем зарядку «' + ex.title + '»: ' + ex.speak, RATE.talk, PITCH.kolobok, 'kolobok');
 }
 
 /* ---------- LESSON SHELL ---------- */
@@ -1558,6 +1564,7 @@ function lesson(sid, idx, opts = {}) {
   app.appendChild(el);
   const stage = $('#stage', el), sayEl = $('#say', el), chr = $('.guide .ch', el);
   let mistakes = 0, hints = 0, lastSay = '', hintFn = null, finished = false, lessonAlive = true;
+  let feedbackBusy = false, feedbackSeq = 0, lastToolTapAt = 0;
   let curStep = Math.max(0, Number(opts.resumeStep) || 0), runnerSaveFn = null;
   const persistLessonSession = () => {
     if (finished || !p) return;
@@ -1572,19 +1579,34 @@ function lesson(sid, idx, opts = {}) {
     resumeStep: curStep,
     onAutoSave(fn) { runnerSaveFn = (typeof fn === 'function') ? fn : null; },
     say(t, o = {}) {
+      if (!lessonAlive) return Promise.resolve();
       sayEl.innerHTML = renderPic(esc(t));
       lastSay = o.speak || t;
       return o.silent ? Promise.resolve() : speak(lastSay, o.rate ?? RATE.talk);
     },
     good(t, o = {}) {
+      if (!lessonAlive || finished) return Promise.resolve();
       sfx.ok();
       chr.classList.remove('happy'); void chr.offsetWidth; chr.classList.add('happy');
-      return t ? api.say(t, Object.assign({ rate: RATE.praise }, o)) : Promise.resolve();
+      if (!t) return Promise.resolve();
+      if (o.silent) return api.say(t, Object.assign({ rate: RATE.praise }, o));
+      feedbackBusy = true;
+      const myFb = ++feedbackSeq;
+      const pr = api.say(t, Object.assign({ rate: RATE.praise }, o));
+      Promise.resolve(pr).finally(() => { if (feedbackSeq === myFb) feedbackBusy = false; });
+      return pr;
     },
     bad(t, o = {}) {
+      if (!lessonAlive || finished) return Promise.resolve();
       mistakes++; sfx.bad();
       chr.classList.remove('sad'); void chr.offsetWidth; chr.classList.add('sad');
-      return t ? api.say(t, o) : Promise.resolve();
+      if (!t) return Promise.resolve();
+      if (o.silent) return api.say(t, o);
+      feedbackBusy = true;
+      const myFb = ++feedbackSeq;
+      const pr = api.say(t, o);
+      Promise.resolve(pr).finally(() => { if (feedbackSeq === myFb) feedbackBusy = false; });
+      return pr;
     },
     dots(n, k) {
       if (Number.isFinite(k) && k >= 0 && k < n) {
@@ -1674,8 +1696,21 @@ function lesson(sid, idx, opts = {}) {
     if (mode === 'daily' && typeof opts.onDailyDone === 'function') opts.onDailyDone();
     else go(sectionScreen, sid);
   };
-  $('#rep', el).onclick = () => speak(lastSay);
-  $('#hint', el).onclick = () => { hints++; if (hintFn) hintFn(); else api.say(L.hint, { rate: RATE.hint }); };
+  $('#rep', el).onclick = () => {
+    if (!lessonAlive || finished || feedbackBusy) return;
+    const now = Date.now();
+    if (now - lastToolTapAt < 450) return;
+    lastToolTapAt = now;
+    speak(lastSay);
+  };
+  $('#hint', el).onclick = () => {
+    if (!lessonAlive || finished || feedbackBusy) return;
+    const now = Date.now();
+    if (now - lastToolTapAt < 450) return;
+    lastToolTapAt = now;
+    hints++;
+    if (hintFn) hintFn(); else api.say(L.hint, { rate: RATE.hint });
+  };
   const autoSpeakHint = ['trace', 'memory', 'simon', 'whack', 'bihand', 'mirror', 'jigsaw', 'maze', 'xylorepeat', 'pitchcmp', 'soundlen', 'rhythm'].includes(L.type);
   api.say(L.hint, { rate: RATE.hint, silent: !autoSpeakHint });
   const runner = RUN[L.type];
@@ -2287,8 +2322,8 @@ RUN.trace = (stage, L, api) => {
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
   cv.addEventListener('lostpointercapture', up);
-  reset.onclick = () => load();
-  api.onHint(() => { api.say('Начни с зелёного кружка. Зелёное колечко показывает, куда вести дальше.', { rate: RATE.hint }); });
+  reset.onclick = () => { if (complete || !alive) return; load(); };
+  api.onHint(() => { if (complete || !alive || isSpeaking()) return; api.say('Начни с зелёного кружка. Зелёное колечко показывает, куда вести дальше.', { rate: RATE.hint }); });
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => size()) : null;
   if (ro) ro.observe(stage);
   window.addEventListener('resize', size); load(); requestAnimationFrame(size);
@@ -2375,7 +2410,7 @@ function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
     }
     renderOpts(false);
     api.say(t.prompt, { speak: t.speak || t.prompt });
-    const ls = wrap.querySelector('.listen'); if (ls) ls.onclick = () => speak(t.listen || t.speak || t.prompt, RATE.listen);
+    const ls = wrap.querySelector('.listen'); if (ls) ls.onclick = () => { if (busy || !alive) return; speak(t.listen || t.speak || t.prompt, RATE.listen); };
   }
   api.onHint(() => { if (busy || !cur) return; const els = wrap.querySelectorAll('.opt'); els.forEach(x => x.classList.remove('pulse')); const right = [...els].find(x => x.dataset.ok === '1'); if (right) { void right.offsetWidth; right.classList.add('pulse'); } api.say(cur.hint || 'Посмотри внимательно, я подсвечу правильный ответ.', { rate: RATE.hint }); });
   show();
@@ -2388,13 +2423,13 @@ const LETTER_SAY = (window.KBReading && KBReading.LETTER_SAY) || { 'А': 'а', '
 const LETTER_TALE = (window.KBReading && KBReading.LETTER_TALE) || { 'А': 'А — как домик с крылечком. Поёт: ааа!', 'У': 'У — как веточка. Гудит, как поезд: ууу!', 'О': 'О — круглая, как бублик. Удивляется: ооо!', 'Ы': 'Ы — толстячок с палочкой: ыыы!', 'И': 'И — как лесенка набок: иии!', 'Э': 'Э — как ушко: эээ!', 'М': 'М — как две горки рядом: ммм!', 'С': 'С — как полумесяц на небе: ссс!', 'Л': 'Л — как шалашик в лесу: ллл!' };
 const VOWEL_TALES = new Set(['А', 'У', 'О', 'Ы', 'И', 'Э', 'Е', 'Ё', 'Ю', 'Я']);
 function introCards(stage, api, items, render, sayFn, onEnd) {
-  let i = 0, innerStop = null;
+  let i = 0, innerStop = null, lastTap = 0;
   const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
   function step() {
     api.dots(items.length, i);
     wrap.innerHTML = render(items[i]) + `<div class="row" style="display:flex;gap:10px">${listenBtn('Ещё раз')}<button class="big-btn" id="nx">${i < items.length - 1 ? 'Дальше' : 'Играем!'}</button></div>`;
     const t = sayFn(items[i]); api.say(t.text, { speak: t.speak });
-    wrap.querySelector('.listen').onclick = () => speak(t.speak, RATE.listen);
+    wrap.querySelector('.listen').onclick = () => { const now = Date.now(); if (now - lastTap < 400) return; lastTap = now; speak(t.speak, RATE.listen); };
     wrap.querySelector('#nx').onclick = () => { sfx.tap(); i++; if (i < items.length) step(); else { wrap.remove(); innerStop = onEnd() || null; } };
   }
   step();
@@ -2550,7 +2585,7 @@ RUN.exercise = (stage, L, api) => {
     timer = setInterval(() => { if (isRestActive()) return; left--; sec.textContent = Math.max(0, left); arc.setAttribute('stroke-dashoffset', C * (1 - left / ex.d)); if (left <= 0) { clearInterval(timer); timerDone = true; sfx.ok(); sec.textContent = '✓'; api.say('Время вышло! Нажми «' + (k < L.ex.length - 1 ? 'Дальше' : 'Готово') + '».'); } }, 1000);
     wrap.querySelector('#nx').onclick = () => { if (done) return; sfx.tap(); if (!timerDone) skippedEarly++; k++; if (k < L.ex.length) show(); else { done = true; clearInterval(timer); clearInterval(anim); api.dots(L.ex.length, L.ex.length); api.good('Зарядка сделана! Ты силач!'); api.done(0, skippedEarly); } };
   }
-  api.onHint(() => { if (k >= L.ex.length || !EXER[L.ex[k]]) return; speak(EXER[L.ex[k]].steps.join(' '), RATE.hint); });
+  api.onHint(() => { if (done || k >= L.ex.length || !EXER[L.ex[k]] || isSpeaking()) return; speak(EXER[L.ex[k]].steps.join(' '), RATE.hint); });
   show();
   return () => { clearInterval(timer); clearInterval(anim); };
 };
@@ -2731,7 +2766,7 @@ RUN.whack = (stage, L, api) => {
   const box = h(`<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="score" id="sc">Лови ${tgIcons} · 0 из ${L.goal}</div><div class="holes">${Array.from({ length: 9 }, (_, i) => `<button class="hole" data-i="${i}"></button>`).join('')}</div></div>`);
   stage.appendChild(box);
   const holes = box.querySelectorAll('.hole'), sc = box.querySelector('#sc');
-  let caught = 0, t, alive = true, speed = L.speed;
+  let caught = 0, t, alive = true, speed = L.speed, lastBadSpeechAt = 0;
   api.dots(L.goal, 0);
   function spawn() {
     if (!alive) return;
@@ -2762,18 +2797,25 @@ RUN.whack = (stage, L, api) => {
       }
     } else {
       b.dataset.k = ''; b.innerHTML = `<span>${renderPic('😮')}</span>`;
-      if (tList[0] === '🍓' && !isMulti) api.bad('Ой! Это не ягодка. Будь внимателен!');
-      else api.bad('Ой! Это лишняя картинка. Будь внимателен!', { speak: L.hint || 'Почти! Попробуй ещё.' });
+      const now = Date.now();
+      const silentBad = isSpeaking() || (now - lastBadSpeechAt) < 2500;
+      if (!silentBad) lastBadSpeechAt = now;
+      if (tList[0] === '🍓' && !isMulti) api.bad('Ой! Это не ягодка. Будь внимателен!', silentBad ? { silent: true } : {});
+      else api.bad('Ой! Это лишняя картинка. Будь внимателен!', Object.assign({ speak: L.hint || 'Почти! Попробуй ещё.' }, silentBad ? { silent: true } : {}));
     }
   });
-  t = setTimeout(spawn, 1500);
-  api.onHint(() => api.say(L.hint || 'Нажимай только на нужные картинки! Другие не трогай.', { rate: RATE.hint }));
+  (async () => {
+    await api.waitSpeech();
+    if (!alive) return;
+    t = setTimeout(spawn, 300);
+  })();
+  api.onHint(() => { if (!alive || isSpeaking()) return; api.say(L.hint || 'Нажимай только на нужные картинки! Другие не трогай.', { rate: RATE.hint }); });
   return () => { alive = false; clearTimeout(t); };
 };
 /* ---- NEURO: two hands ---- */
 RUN.bihand = (stage, L, api) => {
   const bi = h('<div class="bi"><div></div><div></div></div>'); stage.appendChild(bi);
-  const sides = bi.children; let round = 0, hits = [false, false], firstAt = 0, wait, tgs = [], alive = true;
+  const sides = bi.children; let round = 0, hits = [false, false], firstAt = 0, wait, tgs = [], alive = true, busy = false;
   const pairs = [['🍎', '#FFE1D6'], ['⭐', '#FFF0C2'], ['🐟', '#D3F3EE'], ['🌸', '#FFE0EE'], ['🍄', '#E6E2FF']];
   api.dots(L.rounds, 0);
   function place() {
@@ -2782,14 +2824,28 @@ RUN.bihand = (stage, L, api) => {
       tg.onpointerdown = ev => { ev.preventDefault(); hit(s, tg); }; sides[s].appendChild(tg); tgs[s] = tg; });
   }
   async function hit(s, tg) {
-    if (hits[s] || !tg) return; hits[s] = true; tg.classList.add('hit'); sfx.tap();
-    if (!firstAt) { firstAt = Date.now(); wait = setTimeout(() => { if (!alive || (hits[0] && hits[1])) return; if (isRestActive()) { hits = [false, false]; firstAt = 0; tgs.forEach(x => x && x.classList.remove('hit')); return; } api.bad('Нужно нажать двумя руками сразу! Ещё раз.'); place(); }, L.syncMs || 1300); }
+    if (busy || !alive || hits[s] || !tg) return; hits[s] = true; tg.classList.add('hit'); sfx.tap();
+    if (!firstAt) {
+      firstAt = Date.now();
+      wait = setTimeout(async () => {
+        if (!alive || busy || (hits[0] && hits[1])) return;
+        if (isRestActive()) { hits = [false, false]; firstAt = 0; tgs.forEach(x => x && x.classList.remove('hit')); return; }
+        busy = true;
+        await api.bad('Нужно нажать двумя руками сразу! Ещё раз.');
+        if (!alive) return;
+        await sleep(settings.voice ? 200 : 400);
+        if (!alive) return;
+        busy = false;
+        place();
+      }, L.syncMs || 1300);
+    }
     if (hits[0] && hits[1]) {
+      busy = true;
       clearTimeout(wait); round++; api.dots(L.rounds, round);
       await api.good(round < L.rounds ? 'Вместе! Отлично!' : 'Две ладошки — молодцы!');
       if (!alive) return;
       if (round >= L.rounds) api.done(0);
-      else { await sleep(settings.voice ? 180 : 500); if (alive) place(); }
+      else { await sleep(settings.voice ? 180 : 500); if (alive) { busy = false; place(); } }
     }
   }
   const onKey = e => {
@@ -2799,7 +2855,7 @@ RUN.bihand = (stage, L, api) => {
   };
   window.addEventListener('keydown', onKey);
   place();
-  api.onHint(() => api.say('Левая рука — на левый кружок, правая — на правый. Жми в одну секунду!', { rate: RATE.hint }));
+  api.onHint(() => { if (busy || !alive || isSpeaking()) return; api.say('Левая рука — на левый кружок, правая — на правый. Жми в одну секунду!', { rate: RATE.hint }); });
   return () => { alive = false; clearTimeout(wait); window.removeEventListener('keydown', onKey); };
 };
 /* ---- NEURO: mirror ---- */
@@ -2810,7 +2866,7 @@ RUN.mirror = (stage, L, api) => {
   const Hf = isHoriz ? 3 : L.half;
   const C = isHoriz ? Math.min(6, L.half * 2) : Hf * 2;
   const cCols = [null, '#14C49B', '#F97316'];
-  let round = 0, targetMap = new Map(), userMap = new Map(), alive = true, locked = false;
+  let round = 0, targetMap = new Map(), userMap = new Map(), alive = true, locked = false, lastBadSpeechAt = 0;
   const box = h('<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px"></div>');
   stage.appendChild(box);
   function gen() {
@@ -2859,7 +2915,10 @@ RUN.mirror = (stage, L, api) => {
     if (locked) return;
     if (!targetMap.has(k)) {
       d.classList.add('err'); setTimeout(() => d.classList.remove('err'), 400);
-      api.bad('В зеркале эта клеточка пустая. Посмотри на левую сторону.');
+      const now = Date.now();
+      const silentBad = isSpeaking() || (now - lastBadSpeechAt) < 2500;
+      if (!silentBad) lastBadSpeechAt = now;
+      api.bad('В зеркале эта клеточка пустая. Посмотри на левую сторону.', silentBad ? { silent: true } : {});
       return;
     }
     const want = targetMap.get(k);
@@ -2883,6 +2942,7 @@ RUN.mirror = (stage, L, api) => {
   }
   show();
   api.onHint(() => {
+    if (locked || !alive) return;
     const rest = [...targetMap.entries()].filter(([k, v]) => userMap.get(k) !== v);
     if (!rest.length) return;
     const d = box.querySelector(`.mc[data-k="${rest[0][0]}"]`);
@@ -2896,7 +2956,7 @@ RUN.mirror = (stage, L, api) => {
 RUN.jigsaw = (stage, L, api) => {
   const wrap = h('<div class="jig"></div>'); stage.appendChild(wrap);
   const bg = sceneURL(L.sc), R = L.r, Cc = L.c, N = R * Cc;
-  let placed = 0, sel = null, ps, alive = true, hintT = null;
+  let placed = 0, sel = null, ps, alive = true, hintT = null, lastBadSpeechAt = 0;
   function calcSizes() {
     const rect = stage.getBoundingClientRect();
     const isWide = rect.width > rect.height * 1.25;
@@ -2956,7 +3016,13 @@ RUN.jigsaw = (stage, L, api) => {
       slot.appendChild(p); sel = null; placed++; sfx.ok(); api.dots(N, placed);
       if (placed === N) { wrap.querySelector('.ghost').style.opacity = 0; api.good('Картинка собрана! Какая красота!'); api.done(0); }
       return true;
-    } else { api.bad('Этот кусочек живёт в другом месте.'); return false; }
+    } else {
+      const now = Date.now();
+      const silentBad = isSpeaking() || (now - lastBadSpeechAt) < 2500;
+      if (!silentBad) lastBadSpeechAt = now;
+      api.bad('Этот кусочек живёт в другом месте.', silentBad ? { silent: true } : {});
+      return false;
+    }
   }
   function drag(p) {
     let sx, sy, moved = false, ph0, dragId = null;
@@ -3107,6 +3173,7 @@ RUN.maze = (stage, L, api) => {
   api.dots(1, 0); requestAnimationFrame(size);
   // подсказка: показываем правильный следующий шаг (BFS)
   api.onHint(() => {
+    if (won) return;
     const prevMap = {}; const q = [pos]; const k = p => p.join(','); prevMap[k(pos)] = null;
     while (q.length) { const [x, y] = q.shift(); if (x === n - 1 && y === n - 1) break; D.forEach(([dx, dy, w]) => { if (!walls[y][x][w]) { const np = [x + dx, y + dy]; if (!(k(np) in prevMap)) { prevMap[k(np)] = [x, y]; q.push(np); } } }); }
     let c = [n - 1, n - 1], path = []; while (c && k(c) !== k(pos)) { path.unshift(c); c = prevMap[k(c)]; }
@@ -3185,6 +3252,7 @@ RUN.count = (stage, L, api) => {
   const origHint = api.onHint;
   // Переопределяем подсказку только если пользователь жмёт лампочку: нумеруем элементы по порядку
   const prevOnHint = () => {
+    if (stage.querySelector('.options.cooling, .opt.right')) return;
     clearCount();
     const els = stage.querySelectorAll('.math-item');
     els.forEach(el => { el.classList.remove('hi'); const b = el.querySelector('.math-num'); if (b) b.remove(); });
@@ -3804,7 +3872,7 @@ if (window.KBPaywall && typeof KBPaywall.init === 'function') {
 if (window.KBModules && typeof KBModules.init === 'function') {
   KBModules.init({
     go, home, parents, lesson, curProfile, saveProfiles, totalStars, settings, saveSettings,
-    sfx, speak, setHero, chEl, renderPic, CH, IC, esc, h, rnd, shuffle, verFoot, SECTIONS, ALL_SECTIONS,
+    sfx, speak, stopSpeech, setHero, chEl, renderPic, CH, IC, esc, h, rnd, shuffle, verFoot, SECTIONS, ALL_SECTIONS,
     activeSections, secById, choiceTasks, RATE, sleep, KBEngine, RUN, WRONG_COOLDOWN_MS, shuffleDifferent,
     getProfiles: () => profiles,
     replaceProfiles: arr => {
@@ -3825,10 +3893,7 @@ if (window.KBMusic) {
 }
 applyVoiceVolume();
 if (window.KBVoices && settings.voice && settings.voicePack !== 'tts') {
-  KBVoices.warmup(settings.voicePack || 'xenia');
-  if ((settings.voicePack || 'xenia') === 'cast') {
-    setTimeout(() => KBVoices.warmup('xenia'), 1500);
-  }
+  KBVoices.warmup(settings.voicePack || 'cast');
 }
 if (window.AndroidApp && window.AndroidApp.setVoice && settings.voiceName) { try { window.AndroidApp.setVoice(settings.voiceName); } catch (e) {} }
 if (!window.AndroidApp && location.protocol === 'https:') {

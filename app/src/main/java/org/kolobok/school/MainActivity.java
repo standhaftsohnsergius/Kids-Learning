@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     private final Handler clipHandler = new Handler(Looper.getMainLooper());
     private Runnable clipStopper;
     private int clipToken;
+    private int ttsToken;
     private float clipVolume = 1.0f;
 
     @Override
@@ -114,12 +115,16 @@ public class MainActivity extends Activity {
                 @Override public void onStart(String utteranceId) {}
                 @Override public void onDone(String utteranceId) {
                     runOnUiThread(() -> {
-                        if (web != null) web.evaluateJavascript("window.__kbTtsDone && window.__kbTtsDone()", null);
+                        if (web != null && ("school_" + ttsToken).equals(utteranceId)) {
+                            web.evaluateJavascript("window.__kbTtsDone && window.__kbTtsDone()", null);
+                        }
                     });
                 }
                 @Override public void onError(String utteranceId) {
                     runOnUiThread(() -> {
-                        if (web != null) web.evaluateJavascript("window.__kbTtsDone && window.__kbTtsDone()", null);
+                        if (web != null && ("school_" + ttsToken).equals(utteranceId)) {
+                            web.evaluateJavascript("window.__kbTtsDone && window.__kbTtsDone()", null);
+                        }
                     });
                 }
             });
@@ -137,6 +142,7 @@ public class MainActivity extends Activity {
     }
 
     private void sayNow(String text, float rate, float pitch) {
+        stopClipNow();
         if (!ready || tts == null) {
             pendingText = text;
             pendingRate = rate;
@@ -144,15 +150,17 @@ public class MainActivity extends Activity {
             return;
         }
         pendingText = null;
+        final int myTts = ++ttsToken;
         tts.setSpeechRate(rate);
         tts.setPitch(pitch);
         Bundle ttsParams = new Bundle();
         ttsParams.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, clipVolume);
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, ttsParams, "school");
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, ttsParams, "school_" + myTts);
     }
 
     private void silence() {
         pendingText = null;
+        ttsToken++;
         stopClipNow();
         if (ready && tts != null) tts.stop();
     }

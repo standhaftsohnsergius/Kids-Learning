@@ -500,6 +500,24 @@
     }
     return modCtx;
   }
+  const activeMusicNodes = new Set();
+  function trackMusicOsc(osc, gains) {
+    const rec = { osc, gains };
+    activeMusicNodes.add(rec);
+    osc.onended = () => {
+      activeMusicNodes.delete(rec);
+      try { osc.disconnect(); } catch (e) {}
+      if (gains) gains.forEach(g => { try { g.disconnect(); } catch (e) {} });
+    };
+  }
+  function stopMusicNotes() {
+    activeMusicNodes.forEach(rec => {
+      try { rec.osc.onended = null; rec.osc.stop(); } catch (e) {}
+      try { rec.osc.disconnect(); } catch (e) {}
+      if (rec.gains) rec.gains.forEach(g => { try { g.disconnect(); } catch (e) {} });
+    });
+    activeMusicNodes.clear();
+  }
   function playNote(freq, dur = 0.32, type = 'triangle', vol = 0.62, delay = 0) {
     if (C && !C.settings.sound) return;
     const ctx = getAudioCtx();
@@ -525,6 +543,8 @@
     osc2.connect(g2);
     g2.connect(gain);
     gain.connect(ctx.destination);
+    trackMusicOsc(osc, [gain]);
+    trackMusicOsc(osc2, [g2]);
     osc.start(t0);
     osc2.start(t0);
     osc.stop(t0 + dur + 0.04);
@@ -546,6 +566,7 @@
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
     gain.connect(ctx.destination);
+    trackMusicOsc(osc, [gain]);
     osc.start(t0);
     osc.stop(t0 + dur + 0.03);
     // Чёткий деревянный щелчок атаки для маленьких динамиков
@@ -559,6 +580,7 @@
     cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.04);
     clk.connect(cg);
     cg.connect(ctx.destination);
+    trackMusicOsc(clk, [cg]);
     clk.start(t0);
     clk.stop(t0 + 0.05);
   }
@@ -3277,7 +3299,10 @@
   ];
 
   function registerRunners(RUN) {
-    const stopVoiceNow = () => { if (global.KBVoices && typeof global.KBVoices.stop === 'function') global.KBVoices.stop(); };
+    const stopVoiceNow = () => {
+      if (C && typeof C.stopSpeech === 'function') C.stopSpeech();
+      else if (global.KBVoices && typeof global.KBVoices.stop === 'function') global.KBVoices.stop();
+    };
 
     // 1. Ксилофон: повтори мелодию
     RUN.xylorepeat = (stage, L, api) => {
@@ -3288,24 +3313,31 @@
       </div>`);
       stage.appendChild(wrap);
       const btns = wrap.querySelectorAll('.xylo-bar');
-      let round = 0, mistakes = 0, seq = [], pos = 0, lock = true, alive = true, timers = [];
-      const later = (fn, ms) => { const id = setTimeout(() => { if (alive) fn(); }, ms); timers.push(id); };
-      const startFirst = async fn => {
-        if (api.waitSpeech) { try { await api.waitSpeech(); } catch (e) {} }
-        if (!alive) return;
-        later(fn, 220);
+      let round = 0, mistakes = 0, seq = [], pos = 0, lock = true, alive = true, timers = [], roundGen = 0;
+      const clearTimers = () => { timers.forEach(clearTimeout); timers = []; stopMusicNotes(); };
+      const later = (fn, ms, gen = roundGen) => {
+        const id = setTimeout(() => { if (alive && gen === roundGen) fn(); }, ms);
+        timers.push(id);
       };
-      function flash(i) {
+      const startFirst = async fn => {
+        const myGen = roundGen;
+        if (api.waitSpeech) { try { await api.waitSpeech(); } catch (e) {} }
+        if (!alive || myGen !== roundGen) return;
+        later(fn, 220, myGen);
+      };
+      function flash(i, gen = roundGen) {
         const b = btns[i]; if (!b) return;
         b.classList.add('hit');
         playNote(bars[i].freq, 0.42, 'triangle', 0.66);
-        later(() => b.classList.remove('hit'), 260);
+        later(() => b.classList.remove('hit'), 260, gen);
       }
       function playSeq() {
+        const myGen = ++roundGen;
+        clearTimers();
         lock = true;
         api.say('Слушай мелодию!', { silent: true });
-        seq.forEach((nIdx, k) => later(() => flash(nIdx), 350 + k * 560));
-        later(() => { lock = false; api.say('Повтори на ксилофоне!', { silent: true }); }, 420 + seq.length * 560);
+        seq.forEach((nIdx, k) => later(() => flash(nIdx, myGen), 350 + k * 560, myGen));
+        later(() => { lock = false; api.say('Повтори на ксилофоне!', { silent: true }); }, 420 + seq.length * 560, myGen);
       }
       function mkRng(s) {
         let a = (s >>> 0) || 1;
@@ -3377,23 +3409,25 @@
         if (i === seq[pos]) {
           pos++;
           if (pos >= seq.length) {
+            const myGen = roundGen;
             lock = true; round++; api.dots(L.rounds, round);
             api.good('Молодец! Точно!', { silent: true });
-            if (round >= (L.rounds || 3)) later(() => api.done(mistakes), 450);
-            else later(nextRound, 900);
+            if (round >= (L.rounds || 3)) later(() => api.done(mistakes), 450, myGen);
+            else later(nextRound, 900, myGen);
           }
         } else {
+          const myGen = roundGen;
           lock = true;
           mistakes++;
           api.bad('Почти! Послушай ещё раз.', { silent: true });
           pos = 0;
-          later(playSeq, 900);
+          later(playSeq, 900, myGen);
         }
       });
-      wrap.querySelector('#xPlay').onclick = () => { if (!lock) { stopVoiceNow(); playSeq(); } };
-      api.onHint(() => { if (!lock) { stopVoiceNow(); playSeq(); } });
+      wrap.querySelector('#xPlay').onclick = () => { if (!lock && alive) { stopVoiceNow(); playSeq(); } };
+      api.onHint(() => { if (!lock && alive) { stopVoiceNow(); playSeq(); } });
       startFirst(nextRound);
-      return () => { alive = false; timers.forEach(clearTimeout); };
+      return () => { alive = false; roundGen++; clearTimers(); };
     };
 
     // 2. Выше или ниже?
@@ -3425,32 +3459,47 @@
         };
       });
       const queue = tasks.map(t => Object.assign({}, t));
-      let alive = true, ts = [];
-      const later = (fn, ms) => { const id = setTimeout(() => { if (alive) fn(); }, ms); ts.push(id); };
+      let alive = true, ts = [], roundGen = 0;
+      const clearTimers = () => { ts.forEach(clearTimeout); ts = []; stopMusicNotes(); };
+      const later = (fn, ms, gen = roundGen) => {
+        const id = setTimeout(() => { if (alive && gen === roundGen) fn(); }, ms);
+        ts.push(id);
+      };
       const startFirst = async fn => {
+        const myGen = roundGen;
         if (api.waitSpeech) { try { await api.waitSpeech(); } catch (e) {} }
-        if (!alive) return;
-        later(fn, 220);
+        if (!alive || myGen !== roundGen) return;
+        later(fn, 220, myGen);
       };
       const wrap = C.h('<div class="center"></div>'); stage.appendChild(wrap);
       let k = 0, busy = false;
       function show() {
+        const myGen = ++roundGen;
+        clearTimers();
         const t = queue[k]; busy = false; api.dots(queue.length, k);
         wrap.innerHTML = `<div class="display">${t.display}</div><div class="options">${t.options.map((o, i) => `<button type="button" class="opt txt" data-i="${i}">${o.html}</button>`).join('')}</div>`;
         const optBox = wrap.querySelector('.options');
         if (k > 0) api.say(t.prompt, { silent: true });
-        wrap.querySelector('[data-pp]').onclick = () => { stopVoiceNow(); t.onShow(); };
+        wrap.querySelector('[data-pp]').onclick = () => {
+          if (busy || !alive) return;
+          roundGen++; clearTimers(); stopVoiceNow(); t.onShow();
+        };
         if (k === 0) startFirst(() => t.onShow());
-        else later(() => t.onShow(), 350);
+        else later(() => t.onShow(), 350, myGen);
         wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
           if (busy) return;
           const o = t.options[+b.dataset.i];
           if (o.correct) {
-            busy = true; b.classList.add('right');
+            busy = true;
+            const okGen = ++roundGen;
+            clearTimers(); stopVoiceNow();
+            b.classList.add('right');
             await api.good('Верно!', { silent: true });
-            later(() => { k++; if (k < queue.length) show(); else { api.dots(queue.length, queue.length); api.done(0); } }, 550);
+            later(() => { k++; if (k < queue.length) show(); else { api.dots(queue.length, queue.length); api.done(0); } }, 550, okGen);
           } else {
             busy = true;
+            const badGen = ++roundGen;
+            clearTimers(); stopVoiceNow();
             if (!t._requeued && k < queue.length - 1) {
               t._requeued = true;
               queue.push(Object.assign({}, t, { _requeued: true }));
@@ -3459,35 +3508,47 @@
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
             if (optBox) optBox.classList.add('cooling');
             api.bad('Послушай ещё раз!', { silent: true });
-            later(() => t.onShow(), 350);
+            later(() => t.onShow(), 350, badGen);
             later(() => {
               if (optBox) optBox.classList.remove('cooling');
               b.classList.remove('wrong');
               busy = false;
               api.say(t.prompt, { silent: true });
-            }, C.WRONG_COOLDOWN_MS || 1000);
+            }, Math.max(1550, C.WRONG_COOLDOWN_MS || 1000), badGen);
           }
         });
       }
       api.onHint(async () => {
-        if (busy || k >= queue.length) return;
+        if (busy || !alive || k >= queue.length) return;
+        busy = true;
+        const myGen = ++roundGen;
+        clearTimers();
         await api.say(L.hint || 'Послушай два звука и выбери: второй выше или ниже?', { rate: C.RATE ? C.RATE.hint : 0.78 });
-        if (!alive) return;
-        later(() => queue[k].onShow(), 180);
+        if (!alive || myGen !== roundGen) return;
+        later(() => {
+          if (!alive || myGen !== roundGen || k >= queue.length) return;
+          queue[k].onShow();
+          later(() => { if (alive && myGen === roundGen) busy = false; }, 1200, myGen);
+        }, 180, myGen);
       });
       show();
-      return () => { alive = false; ts.forEach(clearTimeout); };
+      return () => { alive = false; roundGen++; clearTimers(); };
     };
 
     // 3. Длинный и короткий звук
     RUN.soundlen = (stage, L, api) => {
       const rounds = L.rounds || 4;
-      let k = 0, busy = false, alive = true, ts = [];
-      const later = (fn, ms) => { const id = setTimeout(() => { if (alive) fn(); }, ms); ts.push(id); };
+      let k = 0, busy = false, alive = true, ts = [], roundGen = 0;
+      const clearTimers = () => { ts.forEach(clearTimeout); ts = []; stopMusicNotes(); };
+      const later = (fn, ms, gen = roundGen) => {
+        const id = setTimeout(() => { if (alive && gen === roundGen) fn(); }, ms);
+        ts.push(id);
+      };
       const startFirst = async fn => {
+        const myGen = roundGen;
         if (api.waitSpeech) { try { await api.waitSpeech(); } catch (e) {} }
-        if (!alive) return;
-        later(fn, 220);
+        if (!alive || myGen !== roundGen) return;
+        later(fn, 220, myGen);
       };
       const isLongFlags = C.shuffle(Array.from({ length: rounds }, (_, i) => i % 2 === 0));
       const queue = isLongFlags.map(isLong => {
@@ -3497,6 +3558,8 @@
       });
       const wrap = C.h('<div class="center"></div>'); stage.appendChild(wrap);
       function show() {
+        const myGen = ++roundGen;
+        clearTimers();
         const t = queue[k]; busy = false; api.dots(queue.length, k);
         wrap.innerHTML = `<div class="display"><button type="button" class="listen big-listen" id="slBtn">${C.IC.sound}Послушать звук</button></div>
           <div class="options">
@@ -3505,17 +3568,25 @@
           </div>`;
         const optBox = wrap.querySelector('.options');
         if (k > 0) api.say('Звук короткий или длинный?', { silent: true });
-        wrap.querySelector('#slBtn').onclick = () => { stopVoiceNow(); t.play(); };
+        wrap.querySelector('#slBtn').onclick = () => {
+          if (busy || !alive) return;
+          roundGen++; clearTimers(); stopVoiceNow(); t.play();
+        };
         if (k === 0) startFirst(() => t.play());
-        else later(() => t.play(), 350);
+        else later(() => t.play(), 350, myGen);
         wrap.querySelectorAll('.opt').forEach(b => b.onclick = () => {
           if (busy) return;
           if ((+b.dataset.l === 1) === t.isLong) {
-            busy = true; b.classList.add('right');
+            busy = true;
+            const okGen = ++roundGen;
+            clearTimers(); stopVoiceNow();
+            b.classList.add('right');
             api.good('Правильно!', { silent: true });
-            later(() => { k++; if (k < queue.length) show(); else { api.dots(queue.length, queue.length); api.done(0); } }, 550);
+            later(() => { k++; if (k < queue.length) show(); else { api.dots(queue.length, queue.length); api.done(0); } }, 550, okGen);
           } else {
             busy = true;
+            const badGen = ++roundGen;
+            clearTimers(); stopVoiceNow();
             if (!t._requeued && k < queue.length - 1) {
               t._requeued = true;
               queue.push(Object.assign({}, t, { _requeued: true }));
@@ -3524,31 +3595,38 @@
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
             if (optBox) optBox.classList.add('cooling');
             api.bad('Попробуй послушать ещё раз!', { silent: true });
-            later(() => t.play(), 350);
+            later(() => t.play(), 350, badGen);
             later(() => {
               if (optBox) optBox.classList.remove('cooling');
               b.classList.remove('wrong');
               busy = false;
               api.say('Звук короткий или длинный?', { silent: true });
-            }, C.WRONG_COOLDOWN_MS || 1000);
+            }, Math.max(t.isLong ? 1500 : 1000, C.WRONG_COOLDOWN_MS || 1000), badGen);
           }
         });
       }
       api.onHint(async () => {
-        if (busy || k >= queue.length) return;
+        if (busy || !alive || k >= queue.length) return;
+        busy = true;
+        const myGen = ++roundGen;
+        clearTimers();
         await api.say(L.hint || 'Послушай звук: он короткий или длинный?', { rate: C.RATE ? C.RATE.hint : 0.78 });
-        if (!alive) return;
-        later(() => queue[k].play(), 180);
+        if (!alive || myGen !== roundGen) return;
+        later(() => {
+          if (!alive || myGen !== roundGen || k >= queue.length) return;
+          queue[k].play();
+          later(() => { if (alive && myGen === roundGen) busy = false; }, queue[k].isLong ? 1150 : 350, myGen);
+        }, 180, myGen);
       });
       show();
-      return () => { alive = false; ts.forEach(clearTimeout); };
+      return () => { alive = false; roundGen++; clearTimers(); };
     };
 
     // 4. Повтори ритм (барабан)
     RUN.rhythm = (stage, L, api) => {
       const rounds = L.rounds || 3;
       const beats = L.beats || 3;
-      let round = 0, mistakes = 0, pattern = [], pos = 0, taps = [], lock = true, alive = true, ts = [];
+      let round = 0, mistakes = 0, pattern = [], pos = 0, taps = [], lock = true, alive = true, ts = [], roundGen = 0;
       const wrap = C.h(`<div class="center">
         <button type="button" class="listen" id="rhPlay">${C.IC.sound}Послушать ритм</button>
         <div class="rh-dots" id="rhDots"></div>
@@ -3557,11 +3635,16 @@
       stage.appendChild(wrap);
       const dotsEl = wrap.querySelector('#rhDots');
       const drum = wrap.querySelector('#rhDrum');
-      const later = (fn, ms) => { const id = setTimeout(() => { if (alive) fn(); }, ms); ts.push(id); };
+      const clearTimers = () => { ts.forEach(clearTimeout); ts = []; stopMusicNotes(); };
+      const later = (fn, ms, gen = roundGen) => {
+        const id = setTimeout(() => { if (alive && gen === roundGen) fn(); }, ms);
+        ts.push(id);
+      };
       const startFirst = async fn => {
+        const myGen = roundGen;
         if (api.waitSpeech) { try { await api.waitSpeech(); } catch (e) {} }
-        if (!alive) return;
-        later(fn, 220);
+        if (!alive || myGen !== roundGen) return;
+        later(fn, 220, myGen);
       };
       function paintDots(activeIdx) {
         dotsEl.innerHTML = pattern.map((gap, i) => `<i class="${gap === 2 ? 'wide' : ''} ${i < activeIdx ? 'on' : ''}"></i>`).join('');
@@ -3585,13 +3668,15 @@
         return true;
       }
       function playPat() {
+        const myGen = ++roundGen;
+        clearTimers();
         lock = true; pos = 0; taps = []; paintDots(0);
         let t = 350;
         pattern.forEach((gap, i) => {
-          later(() => { playDrum(); paintDots(i + 1); }, t);
+          later(() => { playDrum(); paintDots(i + 1); }, t, myGen);
           t += gap === 2 ? 620 : 320;
         });
-        later(() => { lock = false; paintDots(0); api.say('Постучи по барабану!', { silent: true }); }, t + 200);
+        later(() => { lock = false; paintDots(0); api.say('Постучи по барабану!', { silent: true }); }, t + 200, myGen);
       }
       function mkRngR(s) {
         let a = (s >>> 0) || 1;
@@ -3630,23 +3715,24 @@
         pos++;
         paintDots(pos);
         if (pos >= pattern.length) {
+          const myGen = roundGen;
           lock = true;
           if (!checkRhythm()) {
             mistakes++;
             api.bad('Послушай ритм ещё раз — где быстро, а где пауза!', { silent: true });
-            later(playPat, 900);
+            later(playPat, 900, myGen);
             return;
           }
           round++; api.dots(rounds, round);
           api.good('Отличный ритм!', { silent: true });
-          if (round >= rounds) later(() => api.done(mistakes), 380);
-          else later(nextRound, 900);
+          if (round >= rounds) later(() => api.done(mistakes), 380, myGen);
+          else later(nextRound, 900, myGen);
         }
       };
-      wrap.querySelector('#rhPlay').onclick = () => { if (!lock) { stopVoiceNow(); playPat(); } };
-      api.onHint(() => { if (!lock) { stopVoiceNow(); playPat(); } });
+      wrap.querySelector('#rhPlay').onclick = () => { if (!lock && alive) { stopVoiceNow(); playPat(); } };
+      api.onHint(() => { if (!lock && alive) { stopVoiceNow(); playPat(); } });
       startFirst(nextRound);
-      return () => { alive = false; ts.forEach(clearTimeout); };
+      return () => { alive = false; roundGen++; clearTimers(); };
     };
 
     // 5. Цвета вокруг + смешивание красок
