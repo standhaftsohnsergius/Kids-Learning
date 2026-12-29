@@ -571,17 +571,17 @@ const PACK = {
     `<ellipse cx="27" cy="34" rx="6" ry="3" fill="#fff" opacity=".35" transform="rotate(-22 27 34)"/>`
   ),
 
-  // 3) Ребро ладони: узкий профиль «карате» сбоку (мизинец вперёд) + мягкие линии движения
+  // 3) Ребро ладони: чистый профиль «карате» сбоку (прямое ребро ладони справа, большой палец впереди)
   hand_edge: SVG(
     HAND_DEFS +
-    CUFF(23, 50, 18) +
-    `<path d="M16 18 Q13 28 16 38 M48 18 Q51 28 48 38" fill="none" stroke="#2596FF" stroke-width="2.4" stroke-linecap="round" opacity=".45"/>` +
-    `<rect x="21" y="10" width="18" height="24" rx="8" fill="#DA8B58" opacity=".45" transform="translate(3 1)"/>` +
-    `<rect x="24" y="6" width="14" height="29" rx="7" fill="url(#hg1)"/>` +
-    `<ellipse cx="24" cy="24" rx="5" ry="9" fill="url(#hg2)" transform="rotate(-14 24 24)"/>` +
-    `<rect x="23" y="27" width="17" height="24" rx="8.5" fill="url(#hg1)"/>` +
-    `<path d="M28 11 V44" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".45"/>` +
-    `<path d="M36 16 V42" stroke="#C87A4A" stroke-width="1.8" stroke-linecap="round" opacity=".4"/>`
+    CUFF(24, 51, 18) +
+    `<rect x="26" y="7" width="12" height="28" rx="6" fill="url(#hg2)" transform="rotate(4 32 21)"/>` +
+    `<rect x="24" y="5" width="13.5" height="31" rx="6.7" fill="url(#hg1)"/>` +
+    `<path d="M25 27 C20 27 16 23 17 18 C17.8 14.5 22 14.5 23.5 18 L26 25z" fill="url(#hg2)"/>` +
+    `<rect x="23" y="26" width="16.5" height="26" rx="8.2" fill="url(#hg1)"/>` +
+    `<path d="M35.5 10 V45" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".46"/>` +
+    `<path d="M29 11 V24 M26 29 Q24 38 26 45" fill="none" stroke="#C87A4A" stroke-width="1.6" stroke-linecap="round" opacity=".38"/>` +
+    `<ellipse cx="29.5" cy="11" rx="2.8" ry="1.8" fill="#fff" opacity=".38"/>`
   ),
 
   // 4) Раскрытая ладошка («Фонарики»): все 5 пальцев широко расставлены
@@ -611,28 +611,42 @@ const PACK = {
     `<path d="M31 11 V23 M40 13 V24" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".45"/>`
   ),
 
-  // 6) Щепотка: все 5 кончиков собраны вверх в аккуратный бутон
+  // 6) Щепотка (🤌): большой палец слева и 4 собранных пальца справа явно смыкаются кончиками вверх
   hand_pinch: SVG(
     HAND_DEFS +
-    CUFF(19, 51, 26) +
-    `<path d="M18 41 C14 31 20 18 28 11 C31 8.5 34 8.5 37 11 C45 18 50 31 46 41 C43 49 21 49 18 41z" fill="url(#hg1)"/>` +
-    `<ellipse cx="32" cy="14" rx="8" ry="6" fill="url(#hg2)"/>` +
-    `<path d="M22 25 Q26 16 30 14 M32 25 V14 M42 25 Q38 16 34 14" fill="none" stroke="#C87A4A" stroke-width="1.8" stroke-linecap="round" opacity=".42"/>` +
-    `<ellipse cx="26" cy="31" rx="5" ry="2.8" fill="#fff" opacity=".38" transform="rotate(-24 26 31)"/>`
+    CUFF(25, 51, 20) +
+    // нижняя часть ладони (узкое запястье -> шире к основанию пальцев)
+    `<path d="M26 51 C24 44 21 38 22 31 C23 27 29 26 36 27 C42 28 46 33 45 41 C44 47 41 51 39 51z" fill="url(#hg1)"/>` +
+    // указательный + средний + безымянный + мизинец (собранный пучок справа, наклонены влево к точке касания)
+    `<rect x="33" y="10" width="7.2" height="22" rx="3.6" fill="url(#hg2)" transform="rotate(-12 36.6 21)"/>` +
+    `<rect x="38.5" y="13" width="6.8" height="21" rx="3.4" fill="url(#hg2)" transform="rotate(-4 42 23.5)"/>` +
+    `<rect x="27" y="10" width="7.8" height="23" rx="3.9" fill="url(#hg1)" transform="rotate(-18 31 21.5)"/>` +
+    // большой палец слева, выгнутый дугой к кончикам собранных пальцев
+    `<path d="M25 43 C15 41 11 33 14 23 C16.5 16 21.5 10.5 26 10.5 C29.5 10.5 30.5 14.5 28 17 C24.5 20 21 23 21.5 29 C22 33 25 35 28 36z" fill="url(#hg1)"/>` +
+    // внутренний просвет между большим пальцем и пучком — главный признак щепотки
+    `<path d="M23.5 28 C23 23 25 19.5 28 17.5 C29.5 21 30.5 24.5 29.5 28 C27.5 30 25 30 23.5 28z" fill="#A85D32" opacity=".42"/>` +
+    // теневые линии между пальцами пучка
+    `<path d="M33.5 13.5 C35 20 35.5 25 34.5 30 M39.5 16.5 C40.5 22 40.5 26.5 39.5 31" fill="none" stroke="#C87A4A" stroke-width="1.6" stroke-linecap="round" opacity=".52"/>` +
+    // кончик касания (маленькая капля-точка) и блики
+    `<ellipse cx="28" cy="11.2" rx="4.2" ry="2.2" fill="#FFE6CA" opacity=".9"/>` +
+    `<path d="M16.5 25 C16.5 20 19 16 22.5 13.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".45"/>` +
+    `<ellipse cx="36" cy="36" rx="2.6" ry="5.5" fill="#fff" opacity=".32" transform="rotate(-10 36 36)"/>`
   ),
 
-  // 7) Маленькое колечко (щель между большим и указательным)
+  // 7) Чуть-чуть (🤏): чистая рука в профиль, большой и указательный пальцы образуют маленький зазор
   hand_small: SVG(
     HAND_DEFS +
-    `<rect x="46" y="21" width="10" height="26" rx="5" fill="url(#hc1)"/>` +
-    `<path d="M11 21 H32 C37 21 39 24 39 27 C39 30 35 31 32 30 H14 C9 30 8 27 8 24.5 C8 22.5 9.5 21 11 21z" fill="url(#hg1)"/>` +
-    `<path d="M11 36 H30 C35 36 37 39 37 42 C37 45 34 46 30 46 H13 C9 46 8 43 8 40.5 C8 38 9.5 36 11 36z" fill="url(#hg1)"/>` +
-    `<rect x="28" y="20" width="21" height="27" rx="10" fill="url(#hg1)"/>` +
-    `<rect x="26" y="27" width="14" height="6.2" rx="3.1" fill="url(#hg2)"/>` +
-    `<rect x="27" y="33.5" width="13" height="6" rx="3" fill="url(#hg2)"/>` +
-    `<rect x="28" y="40" width="12" height="5.5" rx="2.7" fill="url(#hg2)"/>` +
-    `<path d="M10 31.5 H19" stroke="#2596FF" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="2 3"/>` +
-    `<ellipse cx="16" cy="23.5" rx="4" ry="1.4" fill="#fff" opacity=".48"/>`
+    `<rect x="47" y="21" width="10" height="25" rx="5" fill="url(#hc1)"/>` +
+    `<rect x="49" y="24" width="2.5" height="19" rx="1.25" fill="#fff" opacity=".38"/>` +
+    `<rect x="29" y="20" width="20" height="27" rx="9.5" fill="url(#hg1)"/>` +
+    `<path d="M34 21 H17 C11.5 21 9 23.5 9 26.5 C9 29.2 12 30.8 16.5 30.2 L33 28.5z" fill="url(#hg1)"/>` +
+    `<path d="M33 45 H18.5 C12.5 45 10 42.2 10.5 39.2 C11 36.5 14 35.2 18 35.8 L32 37.5z" fill="url(#hg1)"/>` +
+    `<rect x="26.5" y="29" width="12.5" height="5.6" rx="2.8" fill="url(#hg2)"/>` +
+    `<rect x="28" y="34.5" width="11.5" height="5.4" rx="2.7" fill="url(#hg2)"/>` +
+    `<rect x="30" y="39.8" width="10.5" height="5.2" rx="2.6" fill="url(#hg2)"/>` +
+    `<path d="M32 23.5 L15 24" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".48"/>` +
+    `<path d="M29 42.5 L17 42" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity=".3"/>` +
+    `<path d="M27.5 32 H36 M29 37.2 H36.5" stroke="#C87A4A" stroke-width="1.3" stroke-linecap="round" opacity=".4"/>`
   ),
 
   // 8) Зайчик (✌): СТРОГО 2 пальца вверх (указательный и средний в форме V)
@@ -665,17 +679,27 @@ const PACK = {
     `<ellipse cx="45" cy="16" rx="1.6" ry="3.5" fill="#fff" opacity=".42" transform="rotate(10 45 16)"/>`
   ),
 
-  // 10) Вилка (🖖): СТРОГО 2+2 — (указательный+средний) слева, широкий V-промежуток, (безымянный+мизинец) справа
+  // 10) Вилка (🖖): СТРОГО 2+2 — плотные пары (указательный+средний) слева и (безымянный+мизинец) справа, широкий V-промежуток
   hand_fork: SVG(
     HAND_DEFS +
     CUFF(20, 51, 24) +
-    `<rect x="6" y="30" width="8" height="15" rx="4" fill="url(#hg2)" transform="rotate(-48 10 38)"/>` +
-    `<rect x="12.5" y="10" width="7" height="24" rx="3.5" fill="url(#hg1)" transform="rotate(-20 16 22)"/>` +
-    `<rect x="19.5" y="6" width="7" height="28" rx="3.5" fill="url(#hg1)" transform="rotate(-17 23 20)"/>` +
-    `<rect x="37.5" y="7" width="7" height="27" rx="3.5" fill="url(#hg1)" transform="rotate(17 41 20)"/>` +
-    `<rect x="44.5" y="12" width="6.8" height="22" rx="3.4" fill="url(#hg1)" transform="rotate(19 48 23)"/>` +
+    `<rect x="6.5" y="30" width="8" height="15" rx="4" fill="url(#hg2)" transform="rotate(-48 10.5 37.5)"/>` +
+    `<g transform="rotate(-15 24 31)">` +
+    `<rect x="15.5" y="9" width="7.2" height="24" rx="3.6" fill="url(#hg1)"/>` +
+    `<rect x="22" y="5" width="7.2" height="28" rx="3.6" fill="url(#hg1)"/>` +
+    `<path d="M22.3 10.5 V27" stroke="#C87A4A" stroke-width="1.6" stroke-linecap="round" opacity=".46"/>` +
+    `<ellipse cx="18.6" cy="14.5" rx="1.4" ry="3.5" fill="#fff" opacity=".36"/>` +
+    `<ellipse cx="25.1" cy="10.5" rx="1.4" ry="3.5" fill="#fff" opacity=".38"/>` +
+    `</g>` +
+    `<g transform="rotate(15 40 31)">` +
+    `<rect x="34.8" y="6" width="7.2" height="27" rx="3.6" fill="url(#hg1)"/>` +
+    `<rect x="41.3" y="10.5" width="6.9" height="22.5" rx="3.4" fill="url(#hg1)"/>` +
+    `<path d="M41.6 12 V27" stroke="#C87A4A" stroke-width="1.6" stroke-linecap="round" opacity=".46"/>` +
+    `<ellipse cx="37.9" cy="11.5" rx="1.4" ry="3.5" fill="#fff" opacity=".38"/>` +
+    `<ellipse cx="44.2" cy="16" rx="1.3" ry="3.2" fill="#fff" opacity=".34"/>` +
+    `</g>` +
     `<rect x="17" y="28" width="30" height="24" rx="11" fill="url(#hg1)"/>` +
-    `<path d="M22 39 Q32 34 42 40" fill="none" stroke="#C87A4A" stroke-width="1.6" opacity=".35"/>` +
+    `<path d="M22 39 Q32 34 42 40" fill="none" stroke="#C87A4A" stroke-width="1.6" stroke-linecap="round" opacity=".34"/>` +
     `<ellipse cx="26" cy="34" rx="5" ry="2.6" fill="#fff" opacity=".36" transform="rotate(-20 26 34)"/>`
   ),
 

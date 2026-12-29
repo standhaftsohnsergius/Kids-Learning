@@ -2800,7 +2800,7 @@
           const info = curSum.byCat[cat.id];
           const on = cat.id === activeCat.id;
           return `<button type="button" class="ws-cat-btn ${on ? 'on' : ''}" data-cat="${cat.id}" aria-pressed="${on}">
-            <span class="ws-cat-em">${cat.emoji}</span>
+            <span class="ws-cat-em">${rp(cat.emoji)}</span>
             <span class="ws-cat-lbl">${cat.name}</span>
             <span class="ws-cat-cnt">${info.unlocked}/${info.total}</span>
           </button>`;
@@ -2815,9 +2815,9 @@
           } else if (activeCat.id === 'body' && item.main) {
             iconHtml = `<span class="ws-dot" style="background:${item.main};border-color:${item.dark}"></span>`;
           } else {
-            iconHtml = `<span class="ws-em">${item.emoji || '🚀'}</span>`;
+            iconHtml = `<span class="ws-em">${rp(item.emoji || '🚀')}</span>`;
           }
-          const reqLabel = locked ? `<small>🔒 ${item.minFinishes} ${ruFinishes(item.minFinishes)}</small>` : '';
+          const reqLabel = locked ? `<small>${rp('🔒')} ${item.minFinishes} ${ruFinishes(item.minFinishes)}</small>` : '';
           return `<button type="button" class="ws-chip ${on ? 'on' : ''} ${locked ? 'locked' : ''}" data-part-cat="${activeCat.id}" data-part-id="${item.id}" data-req="${item.minFinishes || 0}" aria-disabled="${locked}" aria-pressed="${on}">
             ${iconHtml}
             <b>${item.name}</b>${reqLabel}
@@ -2828,15 +2828,15 @@
           ? `Дойди до финиша «${activeCat.sectionName}», чтобы открыть «${nextItem.name}»`
           : `🎉 Все дизайны категории «${activeCat.name}» открыты!`);
 
-        panelEl.innerHTML = rp(`
+        panelEl.innerHTML = `
           <div class="ws-cats">${catsHtml}</div>
           <div class="ws-sec-bar">
-            <span class="ws-sec-src">${activeCat.sectionEmoji} <b>${activeCat.sectionName}</b></span>
-            <span class="ws-fin-pill">🏁 ${finishes} ${ruFinishes(finishes)}</span>
+            <span class="ws-sec-src">${rp(activeCat.sectionEmoji)} <b>${activeCat.sectionName}</b></span>
+            <span class="ws-fin-pill">${rp('🏁')} ${finishes} ${ruFinishes(finishes)}</span>
           </div>
-          <div class="ws-sec-hint ${pulseMsg ? 'pulse' : ''}" id="wsHint">${hintText}</div>
+          <div class="ws-sec-hint ${pulseMsg ? 'pulse' : ''}" id="wsHint">${rp(hintText)}</div>
           <div class="ws-row ws-row-5">${chipsHtml}</div>
-        `);
+        `;
 
         panelEl.querySelectorAll('.ws-cat-btn').forEach(btn => btn.onclick = () => {
           shopCat = btn.dataset.cat;
