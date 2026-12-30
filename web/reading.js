@@ -11,6 +11,7 @@
  */
 (function (global) {
   let sharedShuffleDifferent = null;
+  let shelfLevelFilter = 0;
   const VOWEL_SET = new Set(['А', 'Е', 'Ё', 'И', 'О', 'У', 'Ы', 'Э', 'Ю', 'Я']);
   const SOFT_HINT_SET = new Set(['Ч', 'Щ', 'Й']);
   const ALWAYS_HARD_SET = new Set(['Ж', 'Ш', 'Ц']);
@@ -1014,8 +1015,64 @@
     };
   }
 
-  /* ---------- «Книжная полка Колобка» — 6 мини-сказок ---------- */
+  /* ---------- «Книжная полка Колобка» — 18 мини-сказок (по 3 на каждый уровень 1–6) ---------- */
   const BOOKS = [
+    // Уровень 1 (3 книги)
+    {
+      id: 'sun_house',
+      title: 'Дом и кот',
+      age: '3–4',
+      level: 1,
+      cover: '🏠🐱',
+      color: '#F59E0B',
+      pages: [
+        { pic: '🏠☀️', text: 'ВОТ ДОМ. ТАМ САД.' },
+        { pic: '🐱💤', text: 'ВОТ КОТ. КОТ СПИТ.' },
+        { pic: '🐭🧀', text: 'ТУТ СЫР. ИДЁТ МЫШЬ.' },
+        { pic: '🐱🐭', text: 'КОТ ВСТАЛ. МЫШЬ БЕЖИТ!' }
+      ],
+      quiz: [
+        { q: 'Кто спал в доме?', opts: ['Кот', 'Слон', 'Кит'], ans: 0 },
+        { q: 'Что увидела мышь?', opts: ['Сыр', 'Мяч', 'Снег'], ans: 0 }
+      ]
+    },
+    {
+      id: 'mama_ball',
+      title: 'Мяч и шар',
+      age: '3–4',
+      level: 1,
+      cover: '⚽🎈',
+      color: '#EC4899',
+      pages: [
+        { pic: '🐶⚽', text: 'У ПСА ЕСТЬ МЯЧ.' },
+        { pic: '🐰🎈', text: 'У ЗАЙКИ ЕСТЬ ШАР.' },
+        { pic: '🎈☁️', text: 'ШАР ЛЕТИТ В НЕБО.' },
+        { pic: '🐶🐰', text: 'ДРУЗЬЯ ИГРАЮТ В МЯЧ!' }
+      ],
+      quiz: [
+        { q: 'Что было у Зайки?', opts: ['Шар', 'Суп', 'Лук'], ans: 0 },
+        { q: 'Куда полетел шар?', opts: ['В воду', 'В небо', 'В дом'], ans: 1 }
+      ]
+    },
+    {
+      id: 'bear_honey',
+      title: 'Мишка и мёд',
+      age: '3–4',
+      level: 1,
+      cover: '🐻🍯',
+      color: '#EA580C',
+      pages: [
+        { pic: '🐻🌲', text: 'ВОТ ЛЕС. ИДЁТ МИШКА.' },
+        { pic: '🐝🍯', text: 'ТАМ ДУБ. НА ДУБЕ МЁД.' },
+        { pic: '🐻😋', text: 'МИШКА ЕСТ МЁД. ВКУСНО!' },
+        { pic: '🐻😴', text: 'МИШКА СЫТ. ОН СПИТ.' }
+      ],
+      quiz: [
+        { q: 'Что нашёл Мишка?', opts: ['Мёд', 'Сыр', 'Чай'], ans: 0 },
+        { q: 'Что стал делать Мишка потом?', opts: ['Бегать', 'Спать', 'Плыть'], ans: 1 }
+      ]
+    },
+    // Уровень 2 (3 книги)
     {
       id: 'kolobok_hedgie',
       title: 'Колобок и ёжик',
@@ -1053,6 +1110,25 @@
       ]
     },
     {
+      id: 'duck_pond',
+      title: 'Утка и рыбка',
+      age: '4–5',
+      level: 2,
+      cover: '🦆🐟',
+      color: '#0EA5E9',
+      pages: [
+        { pic: '🦆🌊', text: 'УТКА ПЛЫЛА ПО ТИХОЙ РЕКЕ.' },
+        { pic: '🐟💧', text: 'В ВОДЕ ПЛЕСКАЛАСЬ МАЛЕНЬКАЯ РЫБКА.' },
+        { pic: '🐸🌿', text: 'НА ЛИСТЕ СИДЕЛА ВЕСЁЛАЯ ЛЯГУШКА.' },
+        { pic: '🦆🌈', text: 'ВСЕ ВМЕСТЕ ОНИ СМОТРЕЛИ НА РАДУГУ.' }
+      ],
+      quiz: [
+        { q: 'Кто плыл по реке?', opts: ['Утка', 'Лиса', 'Корова'], ans: 0 },
+        { q: 'На что смотрели друзья?', opts: ['На снег', 'На радугу', 'На поезд'], ans: 1 }
+      ]
+    },
+    // Уровень 3 (3 книги)
+    {
       id: 'bunny_carrot',
       title: 'Зайка и морковка',
       age: '5–6',
@@ -1072,6 +1148,45 @@
       ]
     },
     {
+      id: 'hedgehog_rain',
+      title: 'Ёжик и зонтик',
+      age: '5–6',
+      level: 3,
+      cover: '🦔☂️',
+      color: '#06B6D4',
+      pages: [
+        { pic: '🦔🍄', text: 'ЁЖИК ПОШЁЛ В ЛЕС ЗА ГРИБАМИ.' },
+        { pic: '🌧️☁️', text: 'ВДРУГ НАБЕЖАЛА ТУЧА И ПОШЁЛ ДОЖДЬ.' },
+        { pic: '🦔☂️', text: 'ЁЖИК ОТКРЫЛ СВОЙ БОЛЬШОЙ СИНИЙ ЗОНТ.' },
+        { pic: '🦋☂️', text: 'ПОД ЗОНТ ПРИЛЕТЕЛА МОКРАЯ БАБОЧКА.' },
+        { pic: '☀️🌈', text: 'СКОРО ВЫГЛЯНУЛО СОЛНЦЕ, И ДРУЗЬЯ ПОШЛИ ГУЛЯТЬ.' }
+      ],
+      quiz: [
+        { q: 'За чем Ёжик пошёл в лес?', opts: ['За грибами', 'За рыбой', 'За мячом'], ans: 0 },
+        { q: 'Кто спрятался под зонтом с Ёжиком?', opts: ['Бабочка', 'Медведь', 'Слон'], ans: 0 }
+      ]
+    },
+    {
+      id: 'train_trip',
+      title: 'Весёлый поезд',
+      age: '5–6',
+      level: 3,
+      cover: '🚂🌲',
+      color: '#EF4444',
+      pages: [
+        { pic: '🚂🔔', text: 'УТРОМ ЗЕЛЁНЫЙ ПОЕЗД ОТПРАВИЛСЯ В ПУТЬ.' },
+        { pic: '🐻🐰', text: 'В ВАГОНЕ ЕХАЛИ МИШУТКА И ЗАЙКА.' },
+        { pic: '🌉🌊', text: 'ПОЕЗД ПРОЕХАЛ ПО ВЫСОКОМУ МОСТУ ЧЕРЕЗ РЕКУ.' },
+        { pic: '🌻⛰️', text: 'ЗА ОКНОМ МЕЛЬКАЛИ ПОЛЯ И ВЫСОКИЕ ГОРЫ.' },
+        { pic: '🏖️😄', text: 'ВЕЧЕРОМ ДРУЗЬЯ ПРИЕХАЛИ К ТЁПЛОМУ МОРЮ!' }
+      ],
+      quiz: [
+        { q: 'Кто ехал в вагоне поезда?', opts: ['Мишутка и Зайка', 'Волк и Кит', 'Кот и Собака'], ans: 0 },
+        { q: 'Куда приехали друзья вечером?', opts: ['На Луну', 'К тёплому морю', 'В школу'], ans: 1 }
+      ]
+    },
+    // Уровень 4 (3 книги)
+    {
       id: 'rocket_flight',
       title: 'Полёт на ракете',
       age: '7–8',
@@ -1090,6 +1205,45 @@
         { q: 'Что друзья поставили на Луне?', opts: ['Палатку', 'Стол', 'Флаг'], ans: 2 }
       ]
     },
+    {
+      id: 'snowman_scarf',
+      title: 'Зимний снеговик',
+      age: '6–7',
+      level: 4,
+      cover: '⛄🧣',
+      color: '#3B82F6',
+      pages: [
+        { pic: '❄️🌲', text: 'ЗИМОЙ ВЫПАЛ ПУШИСТЫЙ БЕЛЫЙ СНЕГ ВО ДВОРЕ.' },
+        { pic: '{kolobok}⛄', text: 'КОЛОБОК И ЗАЙКА СЛЕПИЛИ БОЛЬШОГО СНЕГОВИКА.' },
+        { pic: '🥕🎩', text: 'ВМЕСТО НОСА ОНИ ВСТАВИЛИ ЯРКУЮ ОРАНЖЕВУЮ МОРКОВКУ.' },
+        { pic: '🧣🧤', text: 'НА ШЕЮ СНЕГОВИКУ ПОВЯЗАЛИ ТЁПЛЫЙ КРАСНЫЙ ШАРФ.' },
+        { pic: '🛷🎉', text: 'ПОТОМ ДРУЗЬЯ ВЕСЕЛО КАТАЛИСЬ С ГОРКИ НА САНКАХ!' }
+      ],
+      quiz: [
+        { q: 'Из чего сделали нос снеговику?', opts: ['Из яблока', 'Из морковки', 'Из шишки'], ans: 1 },
+        { q: 'Какого цвета шарф повязали снеговику?', opts: ['Красного', 'Зелёного', 'Чёрного'], ans: 0 }
+      ]
+    },
+    {
+      id: 'sailboat_island',
+      title: 'Кораблик и остров',
+      age: '6–7',
+      level: 4,
+      cover: '⛵🐬',
+      color: '#14B8A6',
+      pages: [
+        { pic: '🦊⛵', text: 'ЛИСИЧКА ПОСТРОИЛА ЛЁГКИЙ КОРАБЛИК С БЕЛЫМ ПАРУСОМ.' },
+        { pic: '🌊🐬', text: 'В ОТКРЫТОМ МОРЕ РЯДОМ ПЛЫЛИ ДРУЖЕЛЮБНЫЕ ДЕЛЬФИНЫ.' },
+        { pic: '🗺️🏖️', text: 'ПО СТАРОЙ КАРТЕ ЛИСИЧКА НАШЛА ЗЕЛЁНЫЙ ОСТРОВ.' },
+        { pic: '🍌🌺', text: 'НА БЕРЕГУ РОСЛИ СЛАДКИЕ БАНАНЫ И ЯРКИЕ ЦВЕТЫ.' },
+        { pic: '🐚⛵', text: 'ЛИСИЧКА СОБРАЛА КРАСИВЫЕ РАКУШКИ В ПОДАРОК ДРУЗЬЯМ.' }
+      ],
+      quiz: [
+        { q: 'Кто плыл рядом с корабликом в море?', opts: ['Дельфины', 'Зайцы', 'Пчёлы'], ans: 0 },
+        { q: 'Что Лисичка привезла друзьям с острова?', opts: ['Ракушки', 'Коньки', 'Грибы'], ans: 0 }
+      ]
+    },
+    // Уровень 5 (3 книги)
     {
       id: 'fox_detective',
       title: 'Лисичка-сыщик',
@@ -1129,6 +1283,91 @@
         { q: 'Когда Совушка любила читать?', opts: ['Вечером', 'На уроке', 'В воде'], ans: 0 },
         { q: 'В чём был секрет Совушки?', opts: ['В магии', 'Она много читает', 'В конфетах'], ans: 1 }
       ]
+    },
+    {
+      id: 'bear_concert',
+      title: 'Лесной концерт',
+      age: '7–8',
+      level: 5,
+      cover: '🥁🎵',
+      color: '#8B5CF6',
+      pages: [
+        { pic: '🐻🥁', text: 'МИШУТКА РЕШИЛ УСТРОИТЬ БОЛЬШОЙ КОНЦЕРТ НА ЛЕСНОЙ ПОЛЯНЕ.' },
+        { pic: '🐰🔔', text: 'ЗАЙКА ПРИНЁС ЗВОНКИЙ КОЛОКОЛЬЧИК, А ЁЖИК ВЗЯЛ БАРАБАН.' },
+        { pic: '🦉🎵', text: 'СОВУШКА ПОМОГЛА ДРУЗЬЯМ РАЗУЧИТЬ ВЕСЁЛУЮ МЕЛОДИЮ.' },
+        { pic: '🐿️🐦', text: 'НА КОНЦЕРТ ПРИШЛИ БЕЛКИ, ПТИЧКИ И ДАЖЕ ЧЕРЕПАХА.' },
+        { pic: '🎵✨', text: 'КОГДА ЗАЗВУЧАЛА МУЗЫКА, ВСЕ ЗВЕРИ НАЧАЛИ ХЛОПАТЬ И ТАНЦЕВАТЬ.' },
+        { pic: '🏆🎉', text: 'КОНЦЕРТ ПРОШЁЛ ЧУДЕСНО, И МУЗЫКАНТЫ ПОЛУЧИЛИ ПОДАРОК!' }
+      ],
+      quiz: [
+        { q: 'Где Мишутка устроил концерт?', opts: ['На лесной поляне', 'На корабле', 'В пещере'], ans: 0 },
+        { q: 'Что принёс на концерт Зайка?', opts: ['Колокольчик', 'Лопату', 'Фонарик'], ans: 0 },
+        { q: 'Кто помог друзьям разучить мелодию?', opts: ['Совушка', 'Тигр', 'Краб'], ans: 0 }
+      ]
+    },
+    // Уровень 6 (3 книги)
+    {
+      id: 'polar_stars',
+      title: 'Путешествие на Север',
+      age: '7–8',
+      level: 6,
+      cover: '🐻‍❄️🌌',
+      color: '#2563EB',
+      pages: [
+        { pic: '✈️❄️', text: 'ОДНАЖДЫ ДРУЗЬЯ ПОЛЕТЕЛИ НА САМОЛЁТЕ ДАЛЕКО НА СЕВЕР. ВНИЗУ БЛЕСТЕЛИ СНЕЖНЫЕ ГОРЫ И ПРОЗРАЧНЫЙ ЛЁД.' },
+        { pic: '🐻‍❄️😊', text: 'НА БЕЛОМ БЕРЕГУ ИХ ВСТРЕТИЛ ДОБРЫЙ БЕЛЫЙ МЕДВЕДЬ. ОН ПОКАЗАЛ ГОСТЯМ СВОЙ КРАСИВЫЙ ЛЕДЯНОЙ ДОМ.' },
+        { pic: '🐧🧊', text: 'РЯДОМ СМЕШНО ШАГАЛИ ПИНГВИНЫ И НЫРЯЛИ В ХОЛОДНУЮ ВОДУ. ОНИ ЛОВКО ЛОВИЛИ СЕРЕБРИСТУЮ РЫБУ.' },
+        { pic: '🌌✨', text: 'КОГДА НАСТУПИЛА НОЧЬ, НЕБО ЗАСИЯЛО ЗЕЛЁНЫМИ И СИНИМИ ОГНЯМИ. ЭТО БЫЛО НАСТОЯЩЕЕ СЕВЕРНОЕ СИЯНИЕ!' },
+        { pic: '🍵🍪', text: 'ПОСЛЕ ПРОГУЛКИ ВСЕ ПИЛИ ГОРЯЧИЙ ЧАЙ С МЕДОВЫМ ПЕЧЕНЬЕМ. БЕЛЫЙ МЕДВЕДЬ РАССКАЗАЛ СКАЗКУ О ЗВЁЗДАХ.' },
+        { pic: '🎁✈️', text: 'УТРОМ ДРУЗЬЯ ПОПРОЩАЛИСЬ И ПОЛЕТЕЛИ ОБРАТНО ДОМОЙ. ЭТО ПУТЕШЕСТВИЕ ОНИ ЗАПОМНИЛИ НАВСЕГДА!' }
+      ],
+      quiz: [
+        { q: 'На чём друзья полетели на Север?', opts: ['На поезде', 'На самолёте', 'На велосипеде'], ans: 1 },
+        { q: 'Кто встретил друзей на снежном берегу?', opts: ['Белый медведь', 'Жираф', 'Крокодил'], ans: 0 },
+        { q: 'Что засияло ночью в небе?', opts: ['Северное сияние', 'Фейерверк', 'Две луны'], ans: 0 }
+      ]
+    },
+    {
+      id: 'turtle_painting',
+      title: 'Черепаха и краски',
+      age: '7–8',
+      level: 6,
+      cover: '🐢🎨',
+      color: '#16A34A',
+      pages: [
+        { pic: '🐢🎨', text: 'МАЛЕНЬКАЯ ЧЕРЕПАХА МЕЧТАЛА НАРИСОВАТЬ САМУЮ КРАСИВУЮ КАРТИНУ. НО ОНА ДВИГАЛАСЬ МЕДЛЕННО И БОЯЛАСЬ НЕ УСПЕТЬ.' },
+        { pic: '🐰🖌️', text: 'ЗАЙКА ПОДАРИЛ ЕЙ НОВУЮ КИСТОЧКУ И ЯРКИЕ КРАСКИ. ОН СКАЗАЛ, ЧТО ГЛАВНОЕ В РИСОВАНИИ — ТЕРПЕНИЕ.' },
+        { pic: '🌻🌈', text: 'СНАЧАЛА ЧЕРЕПАХА АККУРАТНО НАРИСОВАЛА СОЛНЕЧНЫЙ ЛУГ И ПОДСОЛНУХИ. ПОТОМ ДОБАВИЛА ВЫСОКУЮ РАДУГУ НАД РЕКОЙ.' },
+        { pic: '🦋🌸', text: 'КАЖДЫЙ ЛЕПЕСТОК И КАЖДУЮ БАБОЧКУ ОНА ВЫВОДИЛА С ЛЮБОВЬЮ. РАБОТА ШЛА НЕСПЕШНО, НО ПОЛУЧАЛАСЬ ВОЛШЕБНОЙ.' },
+        { pic: '🖼️😲', text: 'НА ВЫСТАВКЕ В ЛЕСУ ВСЕ ЗВЕРИ ЗАМЕРЛИ ОТ УДИВЛЕНИЯ. НИКТО ЕЩЁ НЕ ВИДЕЛ ТАКОЙ ТЁПЛОЙ И ЖИВОЙ КАРТИНЫ!' },
+        { pic: '🏆🐢', text: 'ЧЕРЕПАХА ПОЛУЧИЛА ЗОЛОТОЙ КУБОК И ПОНЯЛА ВАЖНЫЙ СЕКРЕТ. ЕСЛИ СТАРАТЬСЯ И НЕ СДАВАТЬСЯ, МЕЧТА ОБЯЗАТЕЛЬНО СБУДЕТСЯ!' }
+      ],
+      quiz: [
+        { q: 'Что подарил Черепахе Зайка?', opts: ['Кисточку и краски', 'Самокат', 'Зонтик'], ans: 0 },
+        { q: 'Что нарисовала Черепаха над рекой?', opts: ['Ракету', 'Высокую радугу', 'Снеговика'], ans: 1 },
+        { q: 'Какой главный секрет поняла Черепаха?', opts: ['Нужно спешить', 'Нужно стараться и не сдаваться', 'Рисовать можно только зимой'], ans: 1 }
+      ]
+    },
+    {
+      id: 'clock_workshop',
+      title: 'Тайна старого ключа',
+      age: '7–8',
+      level: 6,
+      cover: '🔑🗺️',
+      color: '#D97706',
+      pages: [
+        { pic: '{kolobok}🔑', text: 'ВО ВРЕМЯ ПРОГУЛКИ КОЛОБОК НАШЁЛ НА ТРОПИНКЕ БЛЕСТЯЩИЙ ЗОЛОТОЙ КЛЮЧ. НИКТО НЕ ЗНАЛ, КАКУЮ ДВЕРЬ ОН ОТКРЫВАЕТ.' },
+        { pic: '🦊🔍', text: 'ЛИСИЧКА ОСМОТРЕЛА КЛЮЧ ЧЕРЕЗ ЛУПУ И ЗАМЕТИЛА МАЛЕНЬКУЮ ЗВЁЗДОЧКУ. ТАКОЙ ЖЕ ЗНАК БЫЛ НА СТАРОЙ КАРТЕ СОВУШКИ.' },
+        { pic: '🗺️🌳', text: 'ДРУЗЬЯ ПОШЛИ ПО КАРТЕ ЧЕРЕЗ ДУБОВУЮ РОЩУ И РУЧЕЙ. ВСКОРЕ ОНИ УВИДЕЛИ В СКАЛЕ ЗАГАДОЧНУЮ ДЕРЕВЯННУЮ ДВЕРЦУ.' },
+        { pic: '🔓✨', text: 'КОЛОБОК ПОВЕРНУЛ ЗОЛОТОЙ КЛЮЧ, И ДВЕРЦА ТИХО ОТКРЫЛАСЬ. ВНУТРИ СТОЯЛ БОЛЬШОЙ СУНДУК СО СТАРИННЫМИ КНИГАМИ.' },
+        { pic: '📖💎', text: 'НА СТРАНИЦАХ БЫЛИ СКАЗКИ О ДАЛЁКИХ ПЛАНЕТАХ И МОРСКИХ СОКРОВИЩАХ. ТАКИЕ КНИГИ ОКАЗАЛИСЬ ДОРОЖЕ ЛЮБЫХ АЛМАЗОВ.' },
+        { pic: '📚🤝', text: 'ДРУЗЬЯ ПЕРЕНЕСЛИ НАХОДКУ В ШКОЛУ КОЛОБКА ДЛЯ ВСЕХ РЕБЯТ. ТЕПЕРЬ КАЖДЫЙ ВЕЧЕР ОНИ ОТКРЫВАЮТ НОВУЮ УДИВИТЕЛЬНУЮ ИСТОРИЮ!' }
+      ],
+      quiz: [
+        { q: 'Что Колобок нашёл на тропинке?', opts: ['Золотой ключ', 'Компас', 'Перо'], ans: 0 },
+        { q: 'Какой знак заметила Лисичка на ключе?', opts: ['Цветок', 'Маленькую звёздочку', 'Рыбку'], ans: 1 },
+        { q: 'Что оказалось внутри большого сундука?', opts: ['Старинные книги', 'Конфеты', 'Зимние шапки'], ans: 0 }
+      ]
     }
   ];
 
@@ -1145,23 +1384,19 @@
     const br = (p && p.booksRead) || {};
     const done = booksDoneCount(p);
     const readLvl = (global.KBEngine && p) ? global.KBEngine.levelOf(global.KBEngine.getSkill(p, 'read')) : 2;
+    const levels = [1, 2, 3, 4, 5, 6];
 
-    const cards = BOOKS.map(b => {
-      const st = Number(br[b.id]) || 0;
-      const bLvl = b.level || 3;
-      const qn = b.quiz.length;
-      const qWord = qn === 1 ? 'вопрос' : (qn >= 2 && qn <= 4 ? 'вопроса' : 'вопросов');
-      return `<button type="button" class="book-card ${st > 0 ? 'done' : ''}" data-b="${b.id}" style="--bc:${b.color}">
-        <div class="book-spine" aria-hidden="true"></div>
-        <div class="book-cover">${renderPic(b.cover)}</div>
-        <div class="book-meta">
-          <span class="t-age ${Math.abs(bLvl - readLvl) <= 1 ? 'match' : ''}">Ур. ${bLvl}</span>
-          <b>${escHtml(b.title)}</b>
-          <small>${b.pages.length} стр. · ${qn} ${qWord}</small>
-          <span class="book-stars">${st > 0 ? starStr(st) : 'Новая книга'}</span>
-        </div>
-      </button>`;
-    }).join('');
+    const filterBtns = [
+      `<button type="button" class="shelf-f ${shelfLevelFilter === 0 ? 'on' : ''}" data-lvl="0">Все (${BOOKS.length})</button>`,
+      ...levels.map(lvl => {
+        const list = BOOKS.filter(b => (b.level || 3) === lvl);
+        const allRead = list.length > 0 && list.every(b => (Number(br[b.id]) || 0) > 0);
+        const isRec = lvl === readLvl;
+        const cls = ['shelf-f', isRec ? 'rec' : '', allRead ? 'all-done' : '', shelfLevelFilter === lvl ? 'on' : ''].filter(Boolean).join(' ');
+        const badge = isRec ? '<span class="sf-rec" aria-hidden="true">★</span>' : (allRead ? '<span class="sf-chk" aria-hidden="true">✓</span>' : '');
+        return `<button type="button" class="${cls}" data-lvl="${lvl}">Ур. ${lvl}${badge}</button>`;
+      })
+    ].join('');
 
     const el = h(`<div class="screen shelf-screen" style="--c:var(--read);--cd:var(--read-d);--cl:var(--read-l);--fg:#fff">
       <div class="top">
@@ -1170,16 +1405,49 @@
         <div class="pill"><span class="st">${renderPic('📖')}</span>${done}/${BOOKS.length}</div>
       </div>
       <div class="scroll">
-        <div class="shelf-grid">${cards}</div>
+        <div class="shelf-filters" id="shelfFilters">${filterBtns}</div>
+        <div class="shelf-grid" id="shelfGrid"></div>
         ${verFoot()}
       </div>
     </div>`);
     app.appendChild(el);
-    $('#bk', el).onclick = () => { sfx.tap(); go(backScreen); };
-    el.querySelectorAll('.book-card').forEach(btn => btn.onclick = () => {
-      const book = BOOKS.find(x => x.id === btn.dataset.b);
-      if (book) { sfx.tap(); go(() => openBookReader(book, ctx)); }
+    const grid = $('#shelfGrid', el);
+
+    function renderGrid() {
+      const list = shelfLevelFilter === 0 ? BOOKS : BOOKS.filter(b => (b.level || 3) === shelfLevelFilter);
+      grid.innerHTML = list.map(b => {
+        const st = Number(br[b.id]) || 0;
+        const bLvl = b.level || 3;
+        const qn = b.quiz.length;
+        const qWord = qn === 1 ? 'вопрос' : (qn >= 2 && qn <= 4 ? 'вопроса' : 'вопросов');
+        return `<button type="button" class="book-card ${st > 0 ? 'done' : ''}" data-b="${b.id}" style="--bc:${b.color}">
+          <div class="book-spine" aria-hidden="true"></div>
+          <div class="book-cover">${renderPic(b.cover)}</div>
+          <div class="book-meta">
+            <span class="t-age ${Math.abs(bLvl - readLvl) <= 1 ? 'match' : ''}">Ур. ${bLvl}</span>
+            <b>${escHtml(b.title)}</b>
+            <small>${b.pages.length} стр. · ${qn} ${qWord}</small>
+            <span class="book-stars">${st > 0 ? starStr(st) : 'Новая книга'}</span>
+          </div>
+        </button>`;
+      }).join('');
+      grid.querySelectorAll('.book-card').forEach(btn => btn.onclick = () => {
+        const book = BOOKS.find(x => x.id === btn.dataset.b);
+        if (book) { sfx.tap(); go(() => openBookReader(book, ctx)); }
+      });
+    }
+
+    el.querySelectorAll('.shelf-f').forEach(btn => btn.onclick = () => {
+      const lvl = Number(btn.dataset.lvl) || 0;
+      if (lvl === shelfLevelFilter) return;
+      sfx.tap();
+      shelfLevelFilter = lvl;
+      el.querySelectorAll('.shelf-f').forEach(b => b.classList.toggle('on', Number(b.dataset.lvl) === shelfLevelFilter));
+      renderGrid();
     });
+
+    renderGrid();
+    $('#bk', el).onclick = () => { sfx.tap(); go(backScreen); };
   }
 
   function openBookReader(book, ctx) {

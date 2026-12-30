@@ -1682,6 +1682,29 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 }
 
 /* Книжная полка и читалка */
+.shelf-filters{
+  max-width:680px;margin:2px auto 10px;display:flex;gap:6px;overflow-x:auto;
+  padding:2px 2px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+}
+.shelf-filters::-webkit-scrollbar{display:none}
+.shelf-f{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;
+  padding:7px 12px;border-radius:999px;background:#fff;
+  border:2px solid #DCE7F7;box-shadow:0 3px 0 #CAD6EC;
+  font-size:13px;font-weight:900;color:var(--ink2);white-space:nowrap;
+  cursor:pointer;transition:transform .08s ease;
+}
+.shelf-f:active{transform:translateY(2px);box-shadow:0 1px 0 #CAD6EC}
+.shelf-f.rec{border-color:#C4B5FD;background:#F5F3FF;color:#5B21B6;box-shadow:0 3px 0 #DDD6FE}
+.shelf-f.all-done{border-color:#A7F3D0;color:#047857}
+.shelf-f.on{
+  background:linear-gradient(180deg,#9570FF 0%,#7D52FF 100%);
+  border-color:#5E34DB;color:#fff;box-shadow:0 3px 0 #5E34DB;
+}
+.shelf-f .sf-rec{color:#F59E0B;font-size:12px}
+.shelf-f.on .sf-rec{color:#FFE34D}
+.shelf-f .sf-chk{color:#10B981;font-size:12px}
+.shelf-f.on .sf-chk{color:#A7F3D0}
 .shelf-grid{
   max-width:680px;margin:6px auto 14px;display:grid;
   grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;
@@ -1725,6 +1748,8 @@ canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   .tf-card{padding:12px 14px}
   .tf-btn{flex-direction:row;justify-content:center;padding:10px 14px}
   .tf-btn span{font-size:24px}
+  .shelf-filters{margin:0 auto 6px;padding:1px 2px 4px}
+  .shelf-f{padding:5px 10px;font-size:12px}
   .shelf-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
   .book-cover{font-size:30px;padding:4px 0}
   .reader-card{padding:12px 16px;margin:4px auto 8px}
