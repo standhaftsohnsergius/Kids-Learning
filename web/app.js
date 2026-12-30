@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.15';
+const APP_VERSION = '1.17.16';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -1450,7 +1450,7 @@ function sectionScreen(sid, opts = {}) {
   if ($('#openShelf', el)) {
     $('#openShelf', el).onclick = () => {
       sfx.tap();
-      go(() => KBReading.openBookshelf({ app, h, $, IC, go, backScreen: () => sectionScreen('read'), verFoot, speak, stopSpeech, sfx, RATE, settings, curProfile, saveProfiles, setHero, starStr, renderPic }));
+      go(() => KBReading.openBookshelf({ app, h, $, IC, go, backScreen: () => sectionScreen('read'), verFoot, speak, stopSpeech, sfx, RATE, settings, curProfile, saveProfiles, setHero, starStr, renderPic, shuffleDifferent }));
     };
   }
   const regen = () => {
@@ -2344,21 +2344,60 @@ const WRONG_COOLDOWN_MS = 1000;
 function shuffleDifferent(arr, prev) {
   if (!Array.isArray(arr) || arr.length < 2) return arr ? arr.slice() : [];
   const prevRef = prev || arr;
-  let best = shuffle(arr);
-  for (let tries = 0; tries < 6; tries++) {
-    if (!(best.length === prevRef.length && best.every((x, i) => x === prevRef[i]))) return best;
-    best = shuffle(arr);
+  const n = arr.length;
+  const keyOf = x => (x && typeof x === 'object'
+    ? (x.html !== undefined ? x.html : x.ch !== undefined ? x.ch : x.s !== undefined ? x.s : x.opt !== undefined ? x.opt : x)
+    : x);
+  const prevKeys = prevRef.map(keyOf);
+  const isDerangement = cand => cand.length === n && cand.every((x, i) => keyOf(x) !== prevKeys[i]);
+  const allDistinct = new Set(prevKeys).size === n;
+  if (allDistinct && n === 2) return [prevRef[1], prevRef[0]];
+  if (allDistinct && n === 3) {
+    return rnd(2) ? [prevRef[1], prevRef[2], prevRef[0]] : [prevRef[2], prevRef[0], prevRef[1]];
   }
-  return prevRef.slice(1).concat(prevRef[0]);
+  for (let tries = 0; tries < 32; tries++) {
+    const cand = shuffle(arr);
+    if (isDerangement(cand)) return cand;
+  }
+  const shifts = shuffle(Array.from({ length: n - 1 }, (_, i) => i + 1));
+  for (const sh of shifts) {
+    const rot = prevRef.slice(sh).concat(prevRef.slice(0, sh));
+    if (isDerangement(rot)) return rot;
+  }
+  // Fallback when duplicate keys make full derangement impossible (e.g. ['А','А','М']):
+  // maximize number of moved positions & prefer moving any item with .correct
+  let best = prevRef.slice(1).concat(prevRef[0]);
+  let bestScore = -1;
+  const score = cand => {
+    let moved = 0, correctMoved = 0;
+    for (let i = 0; i < n; i++) {
+      if (keyOf(cand[i]) !== prevKeys[i]) {
+        moved++;
+        if (cand[i] && cand[i].correct) correctMoved = 1;
+      }
+    }
+    return moved * 2 + correctMoved;
+  };
+  for (let tries = 0; tries < 24; tries++) {
+    const cand = shuffle(arr);
+    const sc = score(cand);
+    if (sc > bestScore) { bestScore = sc; best = cand; }
+  }
+  for (const sh of shifts) {
+    const rot = prevRef.slice(sh).concat(prevRef.slice(0, sh));
+    const sc = score(rot);
+    if (sc > bestScore) { bestScore = sc; best = rot; }
+  }
+  return best;
 }
-function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
+function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep, wrapCls = '', noShuffle = false } = {}) {
   const queue = tasks.map(t => Object.assign({}, t));
   let k = Math.min(Math.max(0, queue.length - 1), Math.max(0, Number(api.resumeStep) || 0)), busy = false, cur, alive = true;
-  const wrap = h('<div class="center"></div>'); stage.appendChild(wrap);
+  const wrap = h(`<div class="center${wrapCls ? ' ' + wrapCls : ''}"></div>`); stage.appendChild(wrap);
   function show() {
     if (typeof onStep === 'function') onStep();
     const t = queue[k]; cur = t; busy = false; api.dots(queue.length, k);
-    let opts = shuffle(t.options);
+    let opts = noShuffle ? t.options.slice() : shuffle(t.options);
     let wrongStreak = 0;
     wrap.innerHTML = `${t.top || ''}<div class="display ${t.small ? 'small' : ''}">${renderPic(t.display || '')}</div><div class="options"></div>`;
     const optBox = wrap.querySelector('.options');
@@ -2397,11 +2436,15 @@ function choiceTasks(stage, api, tasks, { tol = 0, onDone, onStep } = {}) {
           await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
           if (!alive) return;
           if (optBox) optBox.classList.remove('cooling');
-          if (wrongStreak >= 2 && opts.length >= 2) {
+          if (!noShuffle && wrongStreak >= 2 && opts.length >= 2) {
             opts = shuffleDifferent(opts, opts);
             renderOpts(true);
           } else {
             b.classList.remove('wrong');
+          }
+          if (wrongStreak >= 3 && optBox) {
+            const right = optBox.querySelector('.opt[data-ok="1"]');
+            if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
           }
           busy = false;
           api.say(t.prompt, { speak: t.speak || t.prompt });
@@ -2484,47 +2527,76 @@ RUN.build = (stage, L, api) => {
     const item = queue[k];
     const w = item.w, syl = w.slice(0, -1), pic = w[w.length - 1], word = syl.join('');
     const sylChain = syl.map(sylSpeak).join(' - ');
-    let pos = 0; api.dots(queue.length, k);
-    const opts = shuffle([...syl.map((s, i) => ({ s, i })), ...shuffle(L.decoys.filter(d => !syl.includes(d))).slice(0, 2).map(s => ({ s, i: -1 }))]);
-    wrap.innerHTML = `<div class="display">${renderPic(pic)}</div><div class="slots">${syl.map(() => '<div class="slot"></div>').join('')}</div><div class="options" style="${opts.length === 4 ? 'display:grid;grid-template-columns:repeat(2,minmax(106px,1fr));width:min(260px,100%)' : ''}">${opts.map((o, i) => `<button class="opt txt" data-i="${i}">${o.s}</button>`).join('')}</div>`;
-    api.say(`Собери слово: ${syl.join('-')}`, { speak: `Собери слово: ${sylChain}. ${word.toLowerCase()}` });
+    let pos = 0, wrongStreak = 0; api.dots(queue.length, k);
+    const opts = shuffle([...syl.map((s, i) => ({ s, i, used: false })), ...shuffle(L.decoys.filter(d => !syl.includes(d))).slice(0, 2).map(s => ({ s, i: -1, used: false }))]);
+    wrap.innerHTML = `<div class="display">${renderPic(pic)}</div><div class="slots">${syl.map(() => '<div class="slot"></div>').join('')}</div><div class="options" style="${opts.length === 4 ? 'display:grid;grid-template-columns:repeat(2,minmax(106px,1fr));width:min(260px,100%)' : ''}"></div>`;
     const slots = wrap.querySelectorAll('.slot');
     const optBox = wrap.querySelector('.options');
-    wrap.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
-      if (busy) return;
-      const o = opts[+b.dataset.i];
-      if (o.s === syl[pos]) {
-        slots[pos].textContent = o.s; slots[pos].classList.add('filled'); b.style.visibility = 'hidden'; pos++;
-        if (pos < syl.length) {
-          sfx.ok(); speak(sylSpeak(o.s), RATE.syl);
+    function renderOpts(animate) {
+      if (!optBox) return;
+      optBox.innerHTML = opts.map((o, i) => o.used
+        ? `<button class="opt txt" data-i="${i}" style="visibility:hidden" disabled tabindex="-1">${o.s}</button>`
+        : `<button class="opt txt ${animate ? 'reshuffled' : ''}" data-i="${i}">${o.s}</button>`
+      ).join('');
+      optBox.querySelectorAll('.opt').forEach(b => b.onclick = async () => {
+        if (busy || b.disabled) return;
+        const o = opts[+b.dataset.i];
+        if (o.used) return;
+        if (o.s === syl[pos]) {
+          o.used = true;
+          wrongStreak = 0;
+          slots[pos].textContent = o.s; slots[pos].classList.add('filled');
+          b.style.visibility = 'hidden'; b.disabled = true; b.tabIndex = -1;
+          pos++;
+          if (pos < syl.length) {
+            sfx.ok(); speak(sylSpeak(o.s), RATE.syl);
+          } else {
+            busy = true;
+            await api.good(`${word}! Молодец!`, { speak: `${sylChain}. ${word.toLowerCase()}! Молодец!`, rate: RATE.syl });
+            if (!alive) return;
+            await sleep(settings.voice ? 320 : 850);
+            if (!alive) return;
+            k++;
+            if (k < queue.length) show();
+            else { api.dots(queue.length, queue.length); api.done(0); }
+          }
         } else {
-          busy = true;
-          await api.good(`${word}! Молодец!`, { speak: `${sylChain}. ${word.toLowerCase()}! Молодец!`, rate: RATE.syl });
+          busy = true; wrongStreak++;
+          if (!item._requeued && k < queue.length - 1) {
+            item._requeued = true;
+            queue.push({ w: item.w, _requeued: true, _isRetry: true });
+            api.dots(queue.length, k);
+          }
+          b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+          if (optBox) optBox.classList.add('cooling');
+          const badDone = api.bad(`Нужен слог ${syl[pos]}`);
+          await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
           if (!alive) return;
-          await sleep(settings.voice ? 320 : 850);
-          if (!alive) return;
-          k++;
-          if (k < queue.length) show();
-          else { api.dots(queue.length, queue.length); api.done(0); }
+          if (optBox) optBox.classList.remove('cooling');
+          if (wrongStreak >= 2) {
+            const availIdx = opts.map((x, idx) => x.used ? -1 : idx).filter(idx => idx >= 0);
+            if (availIdx.length >= 2) {
+              const prevUnused = availIdx.map(idx => opts[idx]);
+              const nextUnused = shuffleDifferent(prevUnused, prevUnused);
+              availIdx.forEach((slotIdx, j) => { opts[slotIdx] = nextUnused[j]; });
+              renderOpts(true);
+            } else {
+              b.classList.remove('wrong');
+            }
+          } else {
+            b.classList.remove('wrong');
+          }
+          if (wrongStreak >= 3 && optBox) {
+            const target = [...optBox.querySelectorAll('.opt')].find(x => !x.disabled && opts[+x.dataset.i] && opts[+x.dataset.i].s === syl[pos]);
+            if (target) { target.classList.remove('pulse'); void target.offsetWidth; target.classList.add('pulse'); }
+          }
+          busy = false;
+          api.say(`Собери слово: ${syl.join('-')}`, { speak: `Собери слово: ${sylChain}. ${word.toLowerCase()}` });
         }
-      } else {
-        busy = true;
-        if (!item._requeued && k < queue.length - 1) {
-          item._requeued = true;
-          queue.push({ w: item.w, _requeued: true, _isRetry: true });
-          api.dots(queue.length, k);
-        }
-        b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-        if (optBox) optBox.classList.add('cooling');
-        const badDone = api.bad(`Нужен слог ${syl[pos]}`);
-        await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
-        if (!alive) return;
-        if (optBox) optBox.classList.remove('cooling');
-        b.classList.remove('wrong');
-        busy = false;
-        api.say(`Собери слово: ${syl.join('-')}`, { speak: `Собери слово: ${sylChain}. ${word.toLowerCase()}` });
-      }
-    });
+      });
+    }
+    renderOpts(false);
+    api.say(`Собери слово: ${syl.join('-')}`, { speak: `Собери слово: ${sylChain}. ${word.toLowerCase()}` });
   }
   api.onHint(() => { if (busy || k >= queue.length) return; const w = queue[k].w; const s = w.slice(0, -1); speak(s.map(sylSpeak).join(' - '), RATE.syl); api.say('Слушай: ' + s.join(' - '), { silent: true }); });
   show();
@@ -2567,7 +2639,7 @@ RUN.shadow = (stage, L, api) => {
 };
 RUN.odd = (stage, L, api) => {
   const tasks = L.tasks.map(([group, odd, why]) => ({ prompt: 'Что здесь лишнее?', display: '', options: [...group.map(g => ({ html: renderPic(g) })), { html: renderPic(odd), correct: true }], praise: 'Верно!', after: why }));
-  return choiceTasks(stage, api, tasks);
+  return choiceTasks(stage, api, tasks, { wrapCls: 'odd-choice' });
 };
 
 /* ---- NEURO: exercise ---- */
@@ -3320,7 +3392,7 @@ RUN.compare = (stage, L, api) => {
       hint: `Слева ${a}, а справа ${b}. Клювик знака смотрит туда, где меньше!`
     };
   });
-  return choiceTasks(stage, api, tasks);
+  return choiceTasks(stage, api, tasks, { noShuffle: true });
 };
 RUN.neighbors = (stage, L, api) => {
   const step = Math.max(1, L.step || 1);
@@ -3507,6 +3579,10 @@ RUN.compose = (stage, L, api) => {
             renderOpts(true);
           } else {
             b.classList.remove('wrong');
+          }
+          if (wrongStreak >= 3 && optBox) {
+            const right = optBox.querySelector('.opt[data-ok="1"]');
+            if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
           }
           busy = false;
           api.say(`Сколько не хватает до ${target}?`, { speak: `У нас есть ${have}. Сколько не хватает, чтобы стало ${target}?` });

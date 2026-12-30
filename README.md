@@ -5,7 +5,7 @@
 - **Web / PWA:** https://standhaftsohnsergius.github.io/Kids-Learning/ — работает в браузере, устанавливается на главный экран и кэшируется офлайн через Service Worker (`sw.js`).
 - **Android:** `app/` — лёгкая WebView-обёртка `org.kolobok.school` без внешних зависимостей (`SharedPreferences` для профилей и прогресса, нативный `MediaPlayer` для встроенных HD-голосов и fallback на системный TTS, отступы Android 15, портрет и альбом на телефонах и планшетах).
 
-Текущая версия: [`VERSION`](VERSION) (`1.17.15`, `versionCode 53`). История версий — в [`CHANGELOG.md`](CHANGELOG.md), правила версионирования и релизов — в [`AGENTS.md`](AGENTS.md), методическое описание и скриншоты — в [`docs/ОПИСАНИЕ.md`](docs/ОПИСАНИЕ.md).
+Текущая версия: [`VERSION`](VERSION) (`1.17.16`, `versionCode 54`). История версий — в [`CHANGELOG.md`](CHANGELOG.md), правила версионирования и релизов — в [`AGENTS.md`](AGENTS.md), методическое описание и скриншоты — в [`docs/ОПИСАНИЕ.md`](docs/ОПИСАНИЕ.md).
 
 ## Структура
 
@@ -86,6 +86,7 @@ bash build.sh            # -> build/kolobok.apk
 
 Подробный список изменений для каждой версии ведётся в [`CHANGELOG.md`](CHANGELOG.md) и в разделе [GitHub Releases](https://github.com/standhaftsohnsergius/Kids-Learning/releases).
 
+- `v1.17.16` (`versionCode 54`) — крупные карточки в «Что лишнее?» (`2×2` на портрете/планшете/ПК и `1×4` в ландшафте, картинки крупнее в `2,4–4,8×`) + усиленная защита от «метода исключения» (честный derangement при 2-й ошибке подряд, включая оставшиеся плитки в `RUN.build`/`spell` и викторину сказок, автоподсветка `.pulse` на 3-й ошибке и перенос в конец урока в бинарных играх `truefalse`/`pitchcmp`/`soundlen`).
 - `v1.17.15` (`versionCode 53`) — защита от наложения голосов и звуков во всех занятиях (`speechSeq`/`ttsToken`, debounce/блокировки в раннерах, остановка осцилляторов) + 100% перевод озвучки на новые голоса ElevenLabs (`+414` клипов, итого в `cast.mp3` **1153 уникальных клипа / 1167 ключей**, `6.73 МБ`, `0` падений на Xenia/TTS).
 - `v1.17.14` (`versionCode 52`) — аудит и полировка студийного 3D-арт-пака «Игровой 3D»: перегенерированы `ani_cow.webp` и `ppl_explorer.webp`, улучшены 4 жеста рук (`hand_edge`, `hand_pinch`, `hand_small`, `hand_fork`), закрыты потенциальные утечки эмодзи в Мастерской ракеты (`rp(...)`).
 - `v1.17.13` (`versionCode 51`) — страница политики конфиденциальности `web/privacy.html` и ссылка на неё в «Для взрослых».
