@@ -3477,6 +3477,7 @@
         const myGen = ++roundGen;
         clearTimers();
         const t = queue[k]; busy = false; api.dots(queue.length, k);
+        let wrongStreak = 0;
         wrap.innerHTML = `<div class="display">${t.display}</div><div class="options">${t.options.map((o, i) => `<button type="button" class="opt txt" data-i="${i}">${o.html}</button>`).join('')}</div>`;
         const optBox = wrap.querySelector('.options');
         if (k > 0) api.say(t.prompt, { silent: true });
@@ -3498,11 +3499,13 @@
             later(() => { k++; if (k < queue.length) show(); else { api.dots(queue.length, queue.length); api.done(0); } }, 550, okGen);
           } else {
             busy = true;
+            wrongStreak++;
             const badGen = ++roundGen;
             clearTimers(); stopVoiceNow();
-            if (!t._requeued && k < queue.length - 1) {
-              t._requeued = true;
-              queue.push(Object.assign({}, t, { _requeued: true }));
+            const retries = t._retries || 0;
+            const defer = retries < 2 && k < queue.length - 1;
+            if (defer) {
+              queue.push(Object.assign({}, t, { _retries: retries + 1 }));
               api.dots(queue.length, k);
             }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
@@ -3510,10 +3513,19 @@
             api.bad('Послушай ещё раз!', { silent: true });
             later(() => t.onShow(), 350, badGen);
             later(() => {
-              if (optBox) optBox.classList.remove('cooling');
-              b.classList.remove('wrong');
-              busy = false;
-              api.say(t.prompt, { silent: true });
+              if (defer) {
+                k++;
+                show();
+              } else {
+                if (optBox) optBox.classList.remove('cooling');
+                b.classList.remove('wrong');
+                if (wrongStreak >= 2 && optBox) {
+                  const right = [...optBox.querySelectorAll('.opt')].find(x => t.options[+x.dataset.i] && t.options[+x.dataset.i].correct);
+                  if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
+                }
+                busy = false;
+                api.say(t.prompt, { silent: true });
+              }
             }, Math.max(1550, C.WRONG_COOLDOWN_MS || 1000), badGen);
           }
         });
@@ -3561,6 +3573,7 @@
         const myGen = ++roundGen;
         clearTimers();
         const t = queue[k]; busy = false; api.dots(queue.length, k);
+        let wrongStreak = 0;
         wrap.innerHTML = `<div class="display"><button type="button" class="listen big-listen" id="slBtn">${C.IC.sound}Послушать звук</button></div>
           <div class="options">
             <button type="button" class="opt txt" data-l="0">${rp('⚡')} Короткий</button>
@@ -3585,11 +3598,13 @@
             later(() => { k++; if (k < queue.length) show(); else { api.dots(queue.length, queue.length); api.done(0); } }, 550, okGen);
           } else {
             busy = true;
+            wrongStreak++;
             const badGen = ++roundGen;
             clearTimers(); stopVoiceNow();
-            if (!t._requeued && k < queue.length - 1) {
-              t._requeued = true;
-              queue.push(Object.assign({}, t, { _requeued: true }));
+            const retries = t._retries || 0;
+            const defer = retries < 2 && k < queue.length - 1;
+            if (defer) {
+              queue.push(Object.assign({}, t, { _retries: retries + 1 }));
               api.dots(queue.length, k);
             }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
@@ -3597,10 +3612,19 @@
             api.bad('Попробуй послушать ещё раз!', { silent: true });
             later(() => t.play(), 350, badGen);
             later(() => {
-              if (optBox) optBox.classList.remove('cooling');
-              b.classList.remove('wrong');
-              busy = false;
-              api.say('Звук короткий или длинный?', { silent: true });
+              if (defer) {
+                k++;
+                show();
+              } else {
+                if (optBox) optBox.classList.remove('cooling');
+                b.classList.remove('wrong');
+                if (wrongStreak >= 2 && optBox) {
+                  const right = optBox.querySelector(`.opt[data-l="${t.isLong ? 1 : 0}"]`);
+                  if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
+                }
+                busy = false;
+                api.say('Звук короткий или длинный?', { silent: true });
+              }
             }, Math.max(t.isLong ? 1500 : 1000, C.WRONG_COOLDOWN_MS || 1000), badGen);
           }
         });

@@ -10,6 +10,7 @@
  *   - экран «Карта букв» (33 буквы)
  */
 (function (global) {
+  let sharedShuffleDifferent = null;
   const VOWEL_SET = new Set(['А', 'Е', 'Ё', 'И', 'О', 'У', 'Ы', 'Э', 'Ю', 'Я']);
   const SOFT_HINT_SET = new Set(['Ч', 'Щ', 'Й']);
   const ALWAYS_HARD_SET = new Set(['Ж', 'Ш', 'Ц']);
@@ -233,6 +234,7 @@
     const { h, shuffle, sleep, speak, sfx, RATE, settings, curProfile, saveProfiles, choiceTasks, listenBtn, sylSpeak } = deps;
     const WRONG_COOLDOWN_MS = deps.WRONG_COOLDOWN_MS || 1000;
     const shuffleDifferent = deps.shuffleDifferent || (a => shuffle(a));
+    if (deps.shuffleDifferent) sharedShuffleDifferent = deps.shuffleDifferent;
     const renderPic = deps.renderPic || global.renderPic || (s => String(s == null ? '' : s));
 
     async function speakIntroThen(api, introText, followFn, ctx) {
@@ -477,6 +479,10 @@
               } else {
                 b.classList.remove('wrong');
               }
+              if (wrongStreak >= 3 && optBox) {
+                const target = [...optBox.querySelectorAll('.miss-opt')].find(x => x.dataset.ch === ans);
+                if (target) { target.classList.remove('pulse'); void target.offsetWidth; target.classList.add('pulse'); }
+              }
               busy = false;
               api.say(`Какая буква пропала в слове «${word.toLowerCase()}»?`, { silent: true });
             }
@@ -504,11 +510,11 @@
         const it = queue[k]; // { word, pic, decoys }
         const word = it.word;
         const chars = [...word];
-        let pos = 0;
+        let pos = 0, wrongStreak = 0;
         spellPos = 0;
         const tiles = shuffle([
-          ...chars.map((ch, idx) => ({ ch, id: idx })),
-          ...(it.decoys || []).map((ch, idx) => ({ ch, id: -1 - idx }))
+          ...chars.map((ch, idx) => ({ ch, id: idx, used: false })),
+          ...(it.decoys || []).map((ch, idx) => ({ ch, id: -1 - idx, used: false }))
         ]);
         api.dots(queue.length, k);
         wrap.innerHTML = `
@@ -516,9 +522,7 @@
           <div class="miss-word spell">
             ${chars.map(() => '<span class="miss-slot sm"></span>').join('')}
           </div>
-          <div class="miss-opts spell">
-            ${tiles.map((t, i) => `<button type="button" class="opt miss-opt sm ${letterKind(t.ch)}" data-i="${i}" data-ch="${t.ch}">${t.ch}</button>`).join('')}
-          </div>
+          <div class="miss-opts spell"></div>
           ${listenBtn('Слово')}
         `;
         if (!introSpoken) {
@@ -536,54 +540,82 @@
         if (ls) ls.onclick = () => { if (busy || !alive) return; stepGen++; speak(word.toLowerCase(), RATE.listen); };
         const slots = wrap.querySelectorAll('.miss-slot');
         const optBox = wrap.querySelector('.miss-opts');
-        wrap.querySelectorAll('.miss-opt').forEach(b => b.onclick = async () => {
-          if (busy || b.disabled) return;
-          stepGen++;
-          const tile = tiles[+b.dataset.i];
-          const expected = chars[pos];
-          const p = curProfile();
-          if (tile.ch === expected) {
-            slots[pos].textContent = tile.ch;
-            slots[pos].className = `miss-slot sm filled ${letterKind(tile.ch, chars[pos + 1])}`;
-            b.style.visibility = 'hidden';
-            b.disabled = true;
-            recordLetter(p, expected, true);
-            saveProfiles();
-            pos++;
-            spellPos = pos;
-            if (pos < chars.length) {
-              if (sfx && sfx.ok) sfx.ok();
-              speak(LETTER_SAY[tile.ch] || tile.ch.toLowerCase(), RATE.syl);
+        function renderOpts(animate) {
+          if (!optBox) return;
+          optBox.innerHTML = tiles.map((t, i) => t.used
+            ? `<button type="button" class="opt miss-opt sm ${letterKind(t.ch)}" data-i="${i}" data-ch="${t.ch}" style="visibility:hidden" disabled tabindex="-1">${t.ch}</button>`
+            : `<button type="button" class="opt miss-opt sm ${letterKind(t.ch)} ${animate ? 'reshuffled' : ''}" data-i="${i}" data-ch="${t.ch}">${t.ch}</button>`
+          ).join('');
+          optBox.querySelectorAll('.miss-opt').forEach(b => b.onclick = async () => {
+            if (busy || b.disabled) return;
+            stepGen++;
+            const tile = tiles[+b.dataset.i];
+            if (!tile || tile.used) return;
+            const expected = chars[pos];
+            const p = curProfile();
+            if (tile.ch === expected) {
+              tile.used = true;
+              wrongStreak = 0;
+              slots[pos].textContent = tile.ch;
+              slots[pos].className = `miss-slot sm filled ${letterKind(tile.ch, chars[pos + 1])}`;
+              b.style.visibility = 'hidden';
+              b.disabled = true;
+              b.tabIndex = -1;
+              recordLetter(p, expected, true);
+              saveProfiles();
+              pos++;
+              spellPos = pos;
+              if (pos < chars.length) {
+                if (sfx && sfx.ok) sfx.ok();
+                speak(LETTER_SAY[tile.ch] || tile.ch.toLowerCase(), RATE.syl);
+              } else {
+                busy = true;
+                await api.good(`${word}! Молодец!`, { speak: `${word.toLowerCase()}! Молодец!`, rate: RATE.talk });
+                if (!alive) return;
+                await sleep(settings.voice ? 340 : 820);
+                if (!alive) return;
+                k++;
+                if (k < queue.length) renderSpell();
+                else { api.dots(queue.length, queue.length); api.done(0); }
+              }
             } else {
-              busy = true;
-              await api.good(`${word}! Молодец!`, { speak: `${word.toLowerCase()}! Молодец!`, rate: RATE.talk });
+              busy = true; wrongStreak++;
+              recordLetter(p, expected, false);
+              saveProfiles();
+              if (!it._requeued && k < queue.length - 1) {
+                it._requeued = true;
+                queue.push(Object.assign({}, it, { _requeued: true }));
+                api.dots(queue.length, k);
+              }
+              b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+              if (optBox) optBox.classList.add('cooling');
+              const badDone = api.bad(`Нужна буква ${expected}`, { speak: `Почти! Попробуй ещё.` });
+              await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
               if (!alive) return;
-              await sleep(settings.voice ? 340 : 820);
-              if (!alive) return;
-              k++;
-              if (k < queue.length) renderSpell();
-              else { api.dots(queue.length, queue.length); api.done(0); }
+              if (optBox) optBox.classList.remove('cooling');
+              if (wrongStreak >= 2) {
+                const availIdx = tiles.map((x, idx) => x.used ? -1 : idx).filter(idx => idx >= 0);
+                if (availIdx.length >= 2) {
+                  const prevUnused = availIdx.map(idx => tiles[idx]);
+                  const nextUnused = shuffleDifferent(prevUnused, prevUnused);
+                  availIdx.forEach((slotIdx, j) => { tiles[slotIdx] = nextUnused[j]; });
+                  renderOpts(true);
+                } else {
+                  b.classList.remove('wrong');
+                }
+              } else {
+                b.classList.remove('wrong');
+              }
+              if (wrongStreak >= 3 && optBox) {
+                const target = [...optBox.querySelectorAll('.miss-opt')].find(x => !x.disabled && x.dataset.ch === chars[pos]);
+                if (target) { target.classList.remove('pulse'); void target.offsetWidth; target.classList.add('pulse'); }
+              }
+              busy = false;
+              api.say(`Собери слово по буквам: ${word.toLowerCase()}`, { speak: word.toLowerCase() });
             }
-          } else {
-            busy = true;
-            recordLetter(p, expected, false);
-            saveProfiles();
-            if (!it._requeued && k < queue.length - 1) {
-              it._requeued = true;
-              queue.push(Object.assign({}, it, { _requeued: true }));
-              api.dots(queue.length, k);
-            }
-            b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
-            if (optBox) optBox.classList.add('cooling');
-            const badDone = api.bad(`Нужна буква ${expected}`, { speak: `Почти! Попробуй ещё.` });
-            await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
-            if (!alive) return;
-            if (optBox) optBox.classList.remove('cooling');
-            b.classList.remove('wrong');
-            busy = false;
-            api.say(`Собери слово по буквам: ${word.toLowerCase()}`, { speak: word.toLowerCase() });
-          }
-        });
+          });
+        }
+        renderOpts(false);
       }
 
       api.onHint(() => {
@@ -622,6 +654,7 @@
         busy = false;
         const it = queue[k]; // { word, syls, pic }
         const count = it.syls.length;
+        let wrongStreak = 0;
         api.dots(queue.length, k);
         wrap.innerHTML = `
           <div class="display">${renderPic(it.pic)}</div>
@@ -666,7 +699,7 @@
             if (k < queue.length) render();
             else { api.dots(queue.length, queue.length); api.done(0); }
           } else {
-            busy = true;
+            busy = true; wrongStreak++;
             if (!it._requeued && k < queue.length - 1) {
               it._requeued = true;
               queue.push(Object.assign({}, it, { _requeued: true }));
@@ -679,6 +712,10 @@
             if (!alive) return;
             if (optBox) optBox.classList.remove('cooling');
             b.classList.remove('wrong');
+            if (wrongStreak >= 3 && optBox) {
+              const target = optBox.querySelector(`.clap-opt[data-n="${count}"]`);
+              if (target) { target.classList.remove('pulse'); void target.offsetWidth; target.classList.add('pulse'); }
+            }
             busy = false;
             api.say(`Сколько слогов в слове «${it.word.toLowerCase()}»?`, { speak: it.word.toLowerCase() });
           }
@@ -755,6 +792,10 @@
               } else {
                 b.classList.remove('wrong');
               }
+              if (wrongStreak >= 3 && optBox) {
+                const right = [...optBox.querySelectorAll('.la-opt')].find(x => x.dataset.w === it.word);
+                if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
+              }
               busy = false;
               api.say('Найди слово, которое подходит к картинке!', { speak: 'Найди слово, которое подходит к картинке!' });
             }
@@ -799,6 +840,7 @@
       function render() {
         busy = false;
         const it = queue[k]; // { text, isTrue, pic }
+        let wrongStreak = 0;
         api.dots(queue.length, k);
         wrap.innerHTML = `
           <div class="tf-card">
@@ -837,10 +879,11 @@
             if (k < queue.length) render();
             else { api.dots(queue.length, queue.length); api.done(0); }
           } else {
-            busy = true;
-            if (!it._requeued && k < queue.length - 1) {
-              it._requeued = true;
-              queue.push(Object.assign({}, it, { _requeued: true }));
+            busy = true; wrongStreak++;
+            const retries = it._retries || 0;
+            const defer = retries < 2 && k < queue.length - 1;
+            if (defer) {
+              queue.push(Object.assign({}, it, { _retries: retries + 1 }));
               api.dots(queue.length, k);
             }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
@@ -848,8 +891,17 @@
             const badDone = api.bad('Перечитай предложение — так бывает на самом деле?', { speak: 'Почти! Попробуй ещё.' });
             await Promise.all([sleep(WRONG_COOLDOWN_MS), badDone]);
             if (!alive) return;
+            if (defer) {
+              k++;
+              render();
+              return;
+            }
             if (optBox) optBox.classList.remove('cooling');
             b.classList.remove('wrong');
+            if (wrongStreak >= 2 && optBox) {
+              const right = optBox.querySelector(`.tf-btn[data-v="${it.isTrue ? 1 : 0}"]`);
+              if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
+            }
             busy = false;
             api.say('Прочитай сам: это правда или шутка?', { silent: true });
           }
@@ -928,6 +980,10 @@
                 renderOpts(true);
               } else {
                 b.classList.remove('wrong');
+              }
+              if (wrongStreak >= 3 && optBox) {
+                const right = [...optBox.querySelectorAll('.la-opt')].find(x => x.dataset.w === it.ans);
+                if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
               }
               busy = false;
               api.say('Выбери слово, которое подходит по смыслу!', { silent: true });
@@ -1197,12 +1253,14 @@
     function renderQuiz(qi) {
       quizBusy = false;
       sylBtn.hidden = true;
+      const shuffleDiff = ctx.shuffleDifferent || sharedShuffleDifferent || (a => a.slice(1).concat(a[0]));
       const q = book.quiz[qi];
-      const shuf = q.opts.map((opt, idx) => ({ opt, correct: idx === q.ans }));
+      let shuf = q.opts.map((opt, idx) => ({ opt, correct: idx === q.ans }));
       for (let i = shuf.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         const tmp = shuf[i]; shuf[i] = shuf[j]; shuf[j] = tmp;
       }
+      let wrongStreak = 0;
       sub.textContent = `Вопрос ${qi + 1} из ${book.quiz.length}`;
       body.innerHTML = `
         <div class="reader-card quiz">
@@ -1211,41 +1269,54 @@
           <div class="reader-acts">
             <button type="button" class="listen" id="rdQuizSay">${IC.sound}Послушать вопрос</button>
           </div>
-          <div class="quiz-opts">
-            ${shuf.map((item, idx) => `<button type="button" class="opt txt quiz-opt" data-i="${idx}">${escHtml(item.opt)}</button>`).join('')}
-          </div>
+          <div class="quiz-opts"></div>
         </div>
       `;
       const optBox = body.querySelector('.quiz-opts');
+      function renderOpts(animate) {
+        if (!optBox) return;
+        optBox.innerHTML = shuf.map((item, idx) => `<button type="button" class="opt txt quiz-opt ${animate ? 'reshuffled' : ''}" data-i="${idx}" data-ok="${item.correct ? 1 : 0}">${escHtml(item.opt)}</button>`).join('');
+        optBox.querySelectorAll('.quiz-opt').forEach(btn => btn.onclick = async () => {
+          if (quizBusy) return;
+          const item = shuf[+btn.dataset.i];
+          if (item && item.correct) {
+            quizBusy = true;
+            btn.classList.add('right');
+            sfx.ok();
+            await Promise.resolve(speak('Молодец!', RATE.praise));
+            if (!el.isConnected) return;
+            await new Promise(r => setTimeout(r, 320));
+            if (!el.isConnected) return;
+            if (qi + 1 < book.quiz.length) renderQuiz(qi + 1);
+            else finishBook();
+          } else {
+            quizBusy = true;
+            wrongStreak++;
+            mistakes++;
+            sfx.bad();
+            btn.classList.remove('wrong'); void btn.offsetWidth; btn.classList.add('wrong');
+            if (optBox) optBox.classList.add('cooling');
+            const badDone = Promise.resolve(speak('Почти! Попробуй ещё.', RATE.talk));
+            await Promise.all([new Promise(r => setTimeout(r, 1000)), badDone]);
+            if (!el.isConnected) return;
+            if (optBox) optBox.classList.remove('cooling');
+            if (wrongStreak >= 2 && shuf.length >= 2) {
+              shuf = shuffleDiff(shuf, shuf);
+              renderOpts(true);
+            } else {
+              btn.classList.remove('wrong');
+            }
+            if (wrongStreak >= 3 && optBox) {
+              const right = optBox.querySelector('.quiz-opt[data-ok="1"]');
+              if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
+            }
+            quizBusy = false;
+          }
+        });
+      }
+      renderOpts(false);
       speak(q.q, RATE.talk);
       $('#rdQuizSay', body).onclick = () => { if (quizBusy) return; speak(q.q, RATE.talk); };
-      body.querySelectorAll('.quiz-opt').forEach(btn => btn.onclick = async () => {
-        if (quizBusy) return;
-        const item = shuf[+btn.dataset.i];
-        if (item && item.correct) {
-          quizBusy = true;
-          btn.classList.add('right');
-          sfx.ok();
-          await Promise.resolve(speak('Молодец!', RATE.praise));
-          if (!el.isConnected) return;
-          await new Promise(r => setTimeout(r, 320));
-          if (!el.isConnected) return;
-          if (qi + 1 < book.quiz.length) renderQuiz(qi + 1);
-          else finishBook();
-        } else {
-          quizBusy = true;
-          mistakes++;
-          sfx.bad();
-          btn.classList.remove('wrong'); void btn.offsetWidth; btn.classList.add('wrong');
-          if (optBox) optBox.classList.add('cooling');
-          const badDone = Promise.resolve(speak('Почти! Попробуй ещё.', RATE.talk));
-          await Promise.all([new Promise(r => setTimeout(r, 1000)), badDone]);
-          if (!el.isConnected) return;
-          if (optBox) optBox.classList.remove('cooling');
-          btn.classList.remove('wrong');
-          quizBusy = false;
-        }
-      });
     }
 
     function finishBook() {
