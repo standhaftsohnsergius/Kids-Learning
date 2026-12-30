@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.16';
+const APP_VERSION = '1.17.17';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -561,7 +561,7 @@ function speak(text, rate = RATE.talk, pitch = curPitch, heroOverride = null) {
     }
   };
   if (settings.voicePack !== 'tts' && window.KBVoices) {
-    const res = KBVoices.speak(sText, settings.voicePack || 'xenia', { rate, hero: effHero, onFallback: speakSystemTts });
+    const res = KBVoices.speak(sText, settings.voicePack || 'cast', { rate, hero: effHero, onFallback: speakSystemTts });
     if (res && res.handled) {
       curSpeechPromise = trackSpeech(res.done || Promise.resolve());
       return curSpeechPromise;
@@ -1304,8 +1304,8 @@ function sectionScreen(sid, opts = {}) {
         <span class="t-card ${state}">
           <span class="t-info">
             <span class="t-meta"><span class="t-age ${lLvl === curLvl ? 'match' : ''}">Ур. ${lLvl}</span></span>
-            <b>${l.t}</b>
-            <small>${l.s}</small>
+            <b>${renderPic(l.t)}</b>
+            <small>${renderPic(l.s)}</small>
           </span>
           ${state === 'next' ? chEl(s.guide, 't-mascot') : ''}
         </span>
@@ -3761,7 +3761,7 @@ function parents() {
   const renderVoices = () => {
     vcard.style.display = '';
     const builtIn = (window.KBVoices ? KBVoices.VOICES : []);
-    const activePack = settings.voicePack || 'xenia';
+    const activePack = settings.voicePack || 'cast';
     let html = '';
 
     if (builtIn.length) {

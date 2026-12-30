@@ -209,9 +209,9 @@
     "ani_polar_bear": true,
     "emo_yes": true,
     "emo_joke": true,
+    "emo_yummy": true,
     "emo_happy": true,
     "emo_friends": true,
-    "emo_yummy": true,
     "emo_wow": true,
     "obj_flag": true,
     "obj_loupe": true,
@@ -284,8 +284,8 @@
     "ui_bubble": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFFFFF\"/><stop offset=\"1\" stop-color=\"#DCEAFF\"/></linearGradient></defs><path d=\"M12 13 H52 Q58 13 58 20 V39 Q58 46 52 46 H26 L14 55 V46 H12 Q6 46 6 39 V20 Q6 13 12 13z\" fill=\"url(#g1)\" stroke=\"#93C5FD\" stroke-width=\"2.4\" stroke-linejoin=\"round\"/><circle cx=\"22\" cy=\"30\" r=\"3.6\" fill=\"#2596FF\"/><circle cx=\"32\" cy=\"30\" r=\"3.6\" fill=\"#7D52FF\"/><circle cx=\"42\" cy=\"30\" r=\"3.6\" fill=\"#14C49B\"/></svg>",
     "ui_tools": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#DCE8FF\"/><stop offset=\"1\" stop-color=\"#8199BF\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF9B59\"/><stop offset=\"1\" stop-color=\"#D94A17\"/></linearGradient></defs><g transform=\"rotate(45 32 32)\"><rect x=\"27\" y=\"14\" width=\"10\" height=\"42\" rx=\"5\" fill=\"url(#g2)\"/><rect x=\"17\" y=\"8\" width=\"30\" height=\"14\" rx=\"5\" fill=\"#64748B\"/><rect x=\"20\" y=\"10\" width=\"14\" height=\"3.5\" rx=\"1.7\" fill=\"#fff\" opacity=\".35\"/></g><g transform=\"rotate(-45 32 32)\"><path d=\"M27 20 H37 V51 Q37 56 32 56 Q27 56 27 51z\" fill=\"url(#g1)\"/><path d=\"M21 12 C21 7 25 5 28 7 V15 H36 V7 C39 5 43 7 43 12 C43 19 39 23 32 23 C25 23 21 19 21 12z\" fill=\"url(#g1)\"/></g><circle cx=\"32\" cy=\"32\" r=\"2.6\" fill=\"#fff\" opacity=\".6\"/></svg>",
     "ui_question": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><radialGradient id=\"g1\" cx=\".34\" cy=\".28\" r=\".78\"><stop offset=\"0\" stop-color=\"#FF9C59\"/><stop offset=\"1\" stop-color=\"#E54D14\"/></radialGradient></defs><circle cx=\"32\" cy=\"34\" r=\"24\" fill=\"#9A3412\" opacity=\".24\"/><circle cx=\"32\" cy=\"31\" r=\"24\" fill=\"url(#g1)\"/><path d=\"M24 23 C24 16 40 16 40 24 C40 30 32 30 32 36\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\" stroke-linecap=\"round\"/><circle cx=\"32\" cy=\"45\" r=\"3.8\" fill=\"#fff\"/><ellipse cx=\"21\" cy=\"15\" rx=\"7\" ry=\"2.8\" fill=\"#fff\" opacity=\".38\" transform=\"rotate(-28 21 15)\"/></svg>",
-    "ui_gallery": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFE082\"/><stop offset=\"1\" stop-color=\"#FF9F0A\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#7CD4FF\"/><stop offset=\"1\" stop-color=\"#CBEFFF\"/></linearGradient></defs><rect x=\"7\" y=\"10\" width=\"50\" height=\"44\" rx=\"10\" fill=\"url(#g1)\"/><rect x=\"13\" y=\"16\" width=\"38\" height=\"32\" rx=\"6\" fill=\"url(#g2)\"/><circle cx=\"24\" cy=\"25\" r=\"5.2\" fill=\"#FFD426\"/><path d=\"M13 42 L26 29 L36 39 L43 32 L51 42 V44 Q51 48 47 48 H17 Q13 48 13 44z\" fill=\"#1CCB72\"/><path d=\"M36 39 L43 32 L51 42 V44 Q51 48 47 48 H31z\" fill=\"#10A358\"/><rect x=\"11\" y=\"11.5\" width=\"22\" height=\"3\" rx=\"1.5\" fill=\"#fff\" opacity=\".45\"/></svg>",
     "ui_brush": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF9B4E\"/><stop offset=\"1\" stop-color=\"#E65100\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#9A7BFF\"/><stop offset=\"1\" stop-color=\"#5B2DD6\"/></linearGradient></defs><path d=\"M26 32 L47 9 Q52 4 56 8 Q60 12 55 17 L32 38z\" fill=\"url(#g1)\"/><path d=\"M22 36 L28 30 L34 36 L28 42z\" fill=\"#DCE8FF\"/><path d=\"M26 37 C22 33 13 36 12 44 C11 50 7 52 7 52 C14 57 26 55 29 46 C30 42 29 39 26 37z\" fill=\"url(#g2)\"/><ellipse cx=\"18\" cy=\"43\" rx=\"4\" ry=\"2.2\" fill=\"#fff\" opacity=\".4\" transform=\"rotate(-35 18 43)\"/></svg>",
+    "ui_gallery": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFE082\"/><stop offset=\"1\" stop-color=\"#FF9F0A\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#7CD4FF\"/><stop offset=\"1\" stop-color=\"#CBEFFF\"/></linearGradient></defs><rect x=\"7\" y=\"10\" width=\"50\" height=\"44\" rx=\"10\" fill=\"url(#g1)\"/><rect x=\"13\" y=\"16\" width=\"38\" height=\"32\" rx=\"6\" fill=\"url(#g2)\"/><circle cx=\"24\" cy=\"25\" r=\"5.2\" fill=\"#FFD426\"/><path d=\"M13 42 L26 29 L36 39 L43 32 L51 42 V44 Q51 48 47 48 H17 Q13 48 13 44z\" fill=\"#1CCB72\"/><path d=\"M36 39 L43 32 L51 42 V44 Q51 48 47 48 H31z\" fill=\"#10A358\"/><rect x=\"11\" y=\"11.5\" width=\"22\" height=\"3\" rx=\"1.5\" fill=\"#fff\" opacity=\".45\"/></svg>",
     "ui_eraser": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FF9EB5\"/><stop offset=\"1\" stop-color=\"#EC4899\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#7CD4FF\"/><stop offset=\"1\" stop-color=\"#2596FF\"/></linearGradient></defs><g transform=\"rotate(-34 32 32)\"><rect x=\"10\" y=\"21\" width=\"44\" height=\"24\" rx=\"8\" fill=\"url(#g1)\"/><path d=\"M36 21 H46 Q54 21 54 29 V37 Q54 45 46 45 H36z\" fill=\"url(#g2)\"/><rect x=\"14\" y=\"24\" width=\"20\" height=\"4.5\" rx=\"2.2\" fill=\"#fff\" opacity=\".42\"/></g></svg>",
     "ui_undo": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#74C7FF\"/><stop offset=\"1\" stop-color=\"#2563EB\"/></linearGradient></defs><circle cx=\"32\" cy=\"34\" r=\"24\" fill=\"#1E3A8A\" opacity=\".2\"/><circle cx=\"32\" cy=\"31\" r=\"24\" fill=\"url(#g1)\"/><path d=\"M26 20 L16 28 L26 36\" fill=\"none\" stroke=\"#fff\" stroke-width=\"5.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M18 28 H36 C43 28 46 33 46 39 C46 43 43 45 40 45\" fill=\"none\" stroke=\"#fff\" stroke-width=\"5.5\" stroke-linecap=\"round\"/><ellipse cx=\"22\" cy=\"14\" rx=\"7\" ry=\"3\" fill=\"#fff\" opacity=\".42\" transform=\"rotate(-24 22 14)\"/></svg>",
     "ui_bucket": "<svg viewBox=\"0 0 64 64\" xmlns=\"http://www.w3.org/2000/svg\"><defs><linearGradient id=\"g1\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#D7E6FF\"/><stop offset=\"1\" stop-color=\"#8FA9D4\"/></linearGradient><linearGradient id=\"g2\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#5DD5FF\"/><stop offset=\"1\" stop-color=\"#2596FF\"/></linearGradient></defs><path d=\"M19 23 Q27 9 38 19\" fill=\"none\" stroke=\"#64748B\" stroke-width=\"4\" stroke-linecap=\"round\"/><g transform=\"rotate(-28 29 30)\"><rect x=\"16\" y=\"18\" width=\"28\" height=\"28\" rx=\"6\" fill=\"url(#g1)\"/><ellipse cx=\"30\" cy=\"18\" rx=\"14\" ry=\"5\" fill=\"#2596FF\"/><rect x=\"20\" y=\"24\" width=\"5\" height=\"16\" rx=\"2.5\" fill=\"#fff\" opacity=\".45\"/></g><path d=\"M48 31 C48 31 56 41 56 47 C56 52 52.5 55 48 55 C43.5 55 40 52 40 47 C40 41 48 31 48 31z\" fill=\"url(#g2)\"/><ellipse cx=\"45\" cy=\"46\" rx=\"2\" ry=\"3.6\" fill=\"#fff\" opacity=\".5\" transform=\"rotate(-15 45 46)\"/></svg>",
@@ -550,17 +550,17 @@
     "👍": "emo_yes",
     "😂": "emo_joke",
     "💬": "ui_bubble",
+    "😋": "emo_yummy",
     "😄": "emo_happy",
     "🤝": "emo_friends",
-    "😋": "emo_yummy",
     "😲": "emo_wow",
     "🛠": "ui_tools",
     "🚩": "obj_flag",
     "🔍": "obj_loupe",
     "❓": "ui_question",
     "😅": "emo_oops",
-    "🖼": "ui_gallery",
     "🖌": "ui_brush",
+    "🖼": "ui_gallery",
     "🧽": "ui_eraser",
     "↩": "ui_undo",
     "🪣": "ui_bucket",
@@ -1590,6 +1590,10 @@
       "e": "💬",
       "l": "Реплика / фраза"
     },
+    "emo_yummy": {
+      "e": "😋",
+      "l": "Вкусно (сказки)"
+    },
     "emo_happy": {
       "e": "😄",
       "l": "Радость (сказки)"
@@ -1597,10 +1601,6 @@
     "emo_friends": {
       "e": "🤝",
       "l": "Дружба / рукопожатие"
-    },
-    "emo_yummy": {
-      "e": "😋",
-      "l": "Вкусно (сказки)"
     },
     "emo_wow": {
       "e": "😲",
@@ -1626,13 +1626,13 @@
       "e": "😅",
       "l": "Смущение (сказки)"
     },
-    "ui_gallery": {
-      "e": "🖼️",
-      "l": "Галерея"
-    },
     "ui_brush": {
       "e": "🖌️",
       "l": "Кисть"
+    },
+    "ui_gallery": {
+      "e": "🖼️",
+      "l": "Галерея"
     },
     "ui_eraser": {
       "e": "🧽",

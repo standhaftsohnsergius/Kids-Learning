@@ -214,6 +214,7 @@ public class MainActivity extends Activity {
                 clipPlayer.prepare();
                 clipAsset = assetPath;
             }
+            ttsToken++;
             if (ready && tts != null) tts.stop();
             final int myToken = clipToken;
             final long waitMs = Math.max(80L, Math.round(durMs / clampedSpeed) + 50L);
