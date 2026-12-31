@@ -2706,6 +2706,7 @@
               clearInterval(countTimer); countTimer = null;
               // Сжигаем топливо только в момент реального старта (если выйти во время отсчёта 3-2-1, бак сохранится!)
               if (window.KBPaywall) KBPaywall.recordRocketLaunch();
+              if (window.KBAnalytics && typeof KBAnalytics.recordRocketLaunch === 'function') KBAnalytics.recordRocketLaunch();
               p.rocket.fuel = 0;
               p.rocket.flights = (p.rocket.flights || 0) + 1;
               if (isRecord) p.rocket.maxAltM = targetInfo.altM;

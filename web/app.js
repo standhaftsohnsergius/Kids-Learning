@@ -1,14 +1,18 @@
 'use strict';
 /* ===================== Школа Колобка ===================== */
-const APP_VERSION = '1.17.17';
+const APP_VERSION = '1.18.0';
 const verFoot = () => `<div class="ver-foot">Kids-Learning · v${APP_VERSION}</div>`;
 const fmtSess = sec => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 };
-/* ---------- analytics (GoatCounter, Web HTTPS only, cookie-free, no PII) ---------- */
-function trackEvent(path, title) {
+/* ---------- analytics (Web HTTPS only, zero PII, 0 SDK in Android) ---------- */
+function trackEvent(path, title, params) {
   try {
+    if (window.KBAnalytics && typeof window.KBAnalytics.track === 'function') {
+      window.KBAnalytics.track(path, title || path, params);
+      return;
+    }
     if (window.goatcounter && typeof window.goatcounter.count === 'function') {
       window.goatcounter.count({ path, title: title || path, event: true });
     }
@@ -53,8 +57,8 @@ const settings = Object.assign({
   featRocket: true, featDaily: true, featExtraSections: true, featOutfits: true
 }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
-if (!settings.v1161CastDefault) {
-  if (!settings.voicePack || settings.voicePack === 'xenia') settings.voicePack = 'cast';
+if (!settings.voicePack || (settings.voicePack !== 'cast' && settings.voicePack !== 'tts')) {
+  settings.voicePack = 'cast';
   settings.v113VoiceSafe = true;
   settings.v1161CastDefault = true;
   saveSettings();
@@ -971,7 +975,8 @@ function home() {
   }
   const dockCls = dockItems.length === 1 ? ' single' : (dockItems.length > 1 && dockItems.length % 2 === 1 ? ' odd' : '');
   const dockHtml = dockItems.length ? `<div class="mod-dock${dockCls}">${dockItems.join('')}</div>` : '';
-  const quotaHtml = pwOn
+  const showDailyQuota = !!(pwOn && KBPaywall.hasDailyLimit && KBPaywall.hasDailyLimit());
+  const quotaHtml = showDailyQuota
     ? `<div class="quota-strip"><span>Бесплатно сегодня: <b>${KBPaywall.remainingLessons()} из ${KBPaywall.DAILY_FREE_LIMIT}</b> занятий</span><button type="button" id="homePlusBtn">${renderPic('👑')} Плюс</button></div>`
     : '';
   const savedSess = loadActiveSession(p);
@@ -995,7 +1000,7 @@ function home() {
       const secLocked = pwOn && !KBPaywall.canAccessSection(s.id);
       return `<button class="sec-card" data-s="${s.id}" style="--c:${s.color};--cd:${s.dark};--fg:${s.fg}">${secLocked ? `<span class="plus-tag">${renderPic('👑')} Плюс</span>` : ''}<h2>${s.name}</h2><p>${s.desc}</p><div class="cnt">${doneCount(s.id, 'autogen', p)} из ${TRAIL_LEN}</div><div class="bar"><i style="width:${Math.round(doneCount(s.id, 'autogen', p) / TRAIL_LEN * 100)}%"></i></div>${chEl(s.guide)}</button>`;
     }).join('')}</div>
-    <button type="button" class="parents-link" id="par">${IC.parent}<div><b>Для взрослых</b><small>${pwOn ? 'Защита от детей: профили, прогноз возраста, подписка и настройки' : 'Защита от детей: профили, прогноз возраста и настройки'}</small></div></button>
+    <button type="button" class="parents-link" id="par">${IC.parent}<div><b>Для взрослых</b><small>${pwOn ? 'Портрет ребёнка, профили, подписка и настройки' : 'Портрет ребёнка, профили, прогноз возраста и настройки'}</small></div></button>
     ${verFoot()}
   </div></div>`);
   app.appendChild(el);
@@ -1212,6 +1217,9 @@ function profileEditorScreen(opts = {}) {
     profiles.push(p);
     activeProfileId = p.id;
     saveProfiles();
+    if (window.KBAnalytics && typeof KBAnalytics.recordProfileCreated === 'function') {
+      KBAnalytics.recordProfileCreated((KBEngine.estimateAge(p) && KBEngine.estimateAge(p).group) || '5-6');
+    }
     sfx.win();
     if (opts.onDone) opts.onDone(); else go(home);
   };
@@ -1671,7 +1679,11 @@ function lesson(sid, idx, opts = {}) {
       const fuelAdded = Math.max(0, fuelAfter - fuelBefore);
       const fuelAtCap = fuelAfter >= 120;
       saveProfiles();
-      trackEvent('lesson-done-' + sid, 'Урок пройден: ' + s.name);
+      if (window.KBAnalytics && typeof KBAnalytics.recordLessonDone === 'function') {
+        const estNow = KBEngine.estimateAge(p);
+        KBAnalytics.recordLessonDone(sid, (estNow && estNow.group) || '5-6');
+      }
+      trackEvent('lesson-done-' + sid, 'Урок пройден: ' + s.name, { section: sid });
       (async () => {
         await curSpeechPromise;
         if (!lessonAlive) return;
@@ -3655,20 +3667,26 @@ function parents() {
     ? `${KBEngine.AGE_GROUPS[est.group].label} · ${confText} (${est.count} зан.)`
     : (est.count > 0 ? `Сыграйте ещё ${est.needed} зан. для точного прогноза` : 'Пройдите 3 занятия для расчёта');
   const sessLabelHtml = () => `В этом сеансе: <b>${fmtSess(sessionTimer.sec)}</b>${settings.limit ? ' / ' + fmtSess(settings.limit * 60) : ' (без лимита)'}`;
+  const portraitCardHtml = (window.KBPortrait && typeof KBPortrait.renderParentCardHtml === 'function')
+    ? KBPortrait.renderParentCardHtml(p, { KBEngine })
+    : '';
   const radarCardHtml = (settings.featOutfits && window.KBModules)
-    ? `<div class="p-card"><h3>Карта навыков и перенос профилей</h3>${KBModules.renderSkillRadarSvg(p)}${KBModules.renderTransferHtml()}</div>`
+    ? (portraitCardHtml
+      ? `<div class="p-card"><h3>Перенос профилей</h3>${KBModules.renderTransferHtml()}</div>`
+      : `<div class="p-card"><h3>Карта навыков и перенос профилей</h3>${KBModules.renderSkillRadarSvg(p)}${KBModules.renderTransferHtml()}</div>`)
     : '';
   const paywallCardHtml = (window.KBPaywall && typeof KBPaywall.renderParentCardHtml === 'function')
     ? KBPaywall.renderParentCardHtml()
     : '';
 
-  const el = h(`<div class="screen"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>Для взрослых<small>Профили, аналитика и настройки</small></h1></div><div class="scroll">
+  const el = h(`<div class="screen"><div class="top"><button class="icon-btn" id="bk" aria-label="Назад">${IC.back}</button><h1>Для взрослых<small>Портрет ребёнка, профили и настройки</small></h1></div><div class="scroll">
   <div class="p-card">
     <h3>Профили детей</h3>
     <div class="p-prof-list">${profRows}</div>
     <button type="button" class="big-btn ghost" id="addChild" style="width:100%;margin-top:10px;font-size:15px;padding:10px 14px">＋ Добавить ребёнка${window.KBPaywall && !KBPaywall.canAddProfile(profiles.length) ? ` (${renderPic('👑')} Плюс)` : ''}</button>
   </div>
   ${paywallCardHtml}
+  ${portraitCardHtml}
   <div class="p-card">
     <h3>Прогнозируемый возраст · ${esc(p.name)}</h3>
     <div class="age-compare">
@@ -3727,6 +3745,19 @@ function parents() {
   $('#bk', el).onclick = () => go(home);
   if (window.KBPaywall && typeof KBPaywall.bindParentCard === 'function') {
     KBPaywall.bindParentCard(el, () => go(parents));
+  }
+  if (window.KBPortrait && typeof KBPortrait.bindParentCard === 'function') {
+    KBPortrait.bindParentCard(el, p, {
+      KBEngine, h, sfx,
+      onRefresh: () => go(parents),
+      onOpenSection: sid => {
+        if (window.KBPaywall && !KBPaywall.canAccessSection(sid)) {
+          KBPaywall.openPaywallModal('extra_section', { onUnlock: () => go(sectionScreen, sid) });
+          return;
+        }
+        go(sectionScreen, sid);
+      }
+    });
   }
   $('#addChild', el).onclick = () => {
     sfx.tap();
@@ -3931,6 +3962,7 @@ function parents() {
 
 /* кнопка «Назад» на Android */
 window.appBack = () => {
+  if (window.KBPortrait && KBPortrait.closeActiveModal()) return true;
   if (window.KBPaywall && KBPaywall.closeActiveModal()) return true;
   if ($('#restScreen')) return true;
   const b = $('#bk');
@@ -3942,8 +3974,22 @@ window.appBack = () => {
 /* start */
 document.addEventListener('gesturestart', e => e.preventDefault());
 ensureProfiles();
+if (window.KBAnalytics && typeof KBAnalytics.init === 'function') {
+  KBAnalytics.init({ store });
+}
 if (window.KBPaywall && typeof KBPaywall.init === 'function') {
   KBPaywall.init({ store, h, sfx, chEl, trackEvent });
+  if (window.KBConfig && typeof KBConfig.consumeActivationCodeFromUrl === 'function') {
+    const urlCode = KBConfig.consumeActivationCodeFromUrl();
+    if (urlCode) {
+      const res = KBPaywall.activateKey(urlCode);
+      if (res && res.ok) {
+        setTimeout(() => {
+          try { sfx.win(); } catch (e) {}
+        }, 300);
+      }
+    }
+  }
 }
 if (window.KBModules && typeof KBModules.init === 'function') {
   KBModules.init({
@@ -3973,11 +4019,15 @@ if (window.KBVoices && settings.voice && settings.voicePack !== 'tts') {
 }
 if (window.AndroidApp && window.AndroidApp.setVoice && settings.voiceName) { try { window.AndroidApp.setVoice(settings.voiceName); } catch (e) {} }
 if (!window.AndroidApp && location.protocol === 'https:') {
-  const gc = document.createElement('script');
-  gc.async = true;
-  gc.setAttribute('data-goatcounter', 'https://kolobok.goatcounter.com/count');
-  gc.src = 'https://gc.zgo.at/count.js';
-  document.head.appendChild(gc);
+  const useGc = !window.KBConfig || KBConfig.analyticsProvider === 'goatcounter';
+  const gcUrl = (window.KBConfig && KBConfig.goatCounterUrl) || 'https://kolobok.goatcounter.com/count';
+  if (useGc && gcUrl) {
+    const gc = document.createElement('script');
+    gc.async = true;
+    gc.setAttribute('data-goatcounter', gcUrl);
+    gc.src = 'https://gc.zgo.at/count.js';
+    document.head.appendChild(gc);
+  }
   window.addEventListener('appinstalled', () => trackEvent('pwa-install', 'Установка PWA'));
 }
 if (!window.AndroidApp && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

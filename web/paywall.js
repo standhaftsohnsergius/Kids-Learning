@@ -1,15 +1,29 @@
 'use strict';
-/* ===================== Parental Gate & Paywall каркас Kids-Learning v1.15.0 =====================
+/* ===================== Parental Gate & Paywall каркас Kids-Learning v1.18.0 =====================
  * Классический скрипт (без ES-модулей) для совместимости с Android WebView file:// и PWA.
  *
  * Экспортирует:
  *   - window.KBGate    — когнитивный родительский барьер (Apple Guideline 1.3 / Google Families)
- *   - window.KBPaywall — каркас монетизации (3 урока/день бесплатно, Плюс-модули, ключи, Fake Door / чекаут)
+ *   - window.KBPaywall — «Щедрый Freemium» (основные 5 разделов открыты, Плюс: Портрет ребёнка + 15 книг + доп. разделы + профили)
  */
 (function (global) {
   const DAILY_FREE_LIMIT = 3;
   const FREE_PROFILE_LIMIT = 1;
-  const DEFAULT_MODE = 'off'; // 'off' = полностью свободно (по умолчанию); 'soft' = лимит 3 урока/день + Плюс-разделы (включается в «Для взрослых»)
+  const FREE_BOOK_MAX_LEVEL = 1; // В бесплатной версии открыты 3 книги Уровня 1; Ур. 2–6 (15 книг) — в «Плюс»
+  const VALID_MODES = ['off', 'freemium', 'soft'];
+
+  function defaultModeFromConfig() {
+    if (global.KBConfig && typeof global.KBConfig.isAndroid === 'function' && global.KBConfig.isAndroid()) {
+      return 'off';
+    }
+    const m = global.KBConfig && global.KBConfig.paywallMode;
+    return VALID_MODES.includes(m) ? m : 'off';
+  }
+
+  function defaultCurrencyFromConfig() {
+    const cur = global.KBConfig && global.KBConfig.currency;
+    return (cur === 'USD' || cur === 'RUB') ? cur : 'RUB';
+  }
 
   const DIGIT_WORDS = ['ноль', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять'];
   const PROMO_KEYS = {
@@ -32,6 +46,18 @@
   };
 
   const REASON_COPY = {
+    portrait: {
+      kidTitle: 'Портрет развития — для взрослых!',
+      kidText: 'Позови маму или папу, чтобы посмотреть полную карту готовности к школе и PDF-отчёт.',
+      parentTitle: 'Портрет ребёнка и готовность к школе',
+      parentSub: 'Откройте радар 7 навыков, динамику по неделям, персональный план занятий и печатный PDF-паспорт развития.'
+    },
+    books_limit: {
+      kidTitle: 'Эта сказка живёт в «Плюс»!',
+      kidText: 'Первые 3 книжки открыты бесплатно. Позови маму или папу, чтобы открыть всю библиотеку из 18 книг!',
+      parentTitle: 'Полная библиотека — 18 озвученных книг',
+      parentSub: 'В бесплатной версии открыты 3 книги Уровня 1. В «Плюс» — все 18 книг (Ур. 1–6) с озвучкой каждого слова.'
+    },
     daily_limit: {
       kidTitle: 'На сегодня 3 бесплатных занятия пройдено!',
       kidText: 'Ты сегодня отлично позанимался! Позови маму или папу, чтобы открыть безлимит, или приходи завтра за новыми уроками.',
@@ -42,31 +68,31 @@
       kidTitle: 'Этот раздел живёт в «Плюс»!',
       kidText: '«Музыка и ритм» и «Окружающий мир» открываются вместе со взрослым. Позови маму или папу!',
       parentTitle: 'Дополнительные разделы в «Плюс»',
-      parentSub: 'Откройте «Музыку и ритм», «Окружающий мир» и безлимит занятий во всех 7 разделах.'
+      parentSub: 'Откройте «Музыку и ритм», «Окружающий мир», все 18 книг и «Портрет ребёнка».'
     },
     rocket_limit: {
       kidTitle: 'Пробный полёт ракеты состоялся!',
       kidText: 'Чтобы летать к Луне, Марсу и Сатурну снова и снова, позови маму или папу!',
       parentTitle: 'Безлимитные полёты в Космодроме',
-      parentSub: 'В бесплатной версии доступен 1 пробный запуск. В «Плюс» — повторные запуски без ограничений.'
+      parentSub: 'В бесплатной версии доступен 1 пробный запуск. В «Плюс» — повторные запуски и все 7 категорий Мастерской.'
     },
     plus_module: {
       kidTitle: 'Этот волшебный режим — в «Плюс»!',
       kidText: 'Позови маму или папу, чтобы открыть «Миссию дня» и «Гардероб».',
       parentTitle: 'Все игровые модули в «Плюс»',
-      parentSub: 'Ежедневные миссии ×1,5, наряды героев и безлимит уроков.'
+      parentSub: 'Ежедневные миссии ×1,5, наряды героев, все 18 книг и «Портрет ребёнка».'
     },
     profile_limit: {
       kidTitle: 'В бесплатной версии 1 профиль ребёнка',
       kidText: 'Позови маму или папу, чтобы добавить братьев и сестёр!',
-      parentTitle: 'Несколько профилей детей в «Плюс»',
-      parentSub: 'У каждого ребёнка свой уровень «Умной лестницы», звёзды, ракета и прогноз возраста.'
+      parentTitle: 'До 4 профилей детей в «Плюс»',
+      parentSub: 'У каждого ребёнка свой уровень «Умной лестницы», звёзды, ракета и отдельный «Портрет развития».'
     },
     parents_promo: {
       kidTitle: 'Школа Колобка Плюс',
-      kidText: 'Позови маму или папу, чтобы открыть все 7 разделов, наряды и безлимит занятий!',
+      kidText: 'Позови маму или папу, чтобы открыть все 18 книг, «Портрет ребёнка», 7 разделов и наряды!',
       parentTitle: 'Школа Колобка Плюс',
-      parentSub: 'Безлимит занятий, все 7 разделов, Космодром, наряды и профили для всех детей — 100% офлайн и без рекламы.'
+      parentSub: 'Портрет ребёнка и PDF-отчёт, все 18 книг, 7 разделов, Космодром, наряды и профили для всех детей — 100% офлайн и без рекламы.'
     }
   };
 
@@ -88,9 +114,13 @@
 
   function loadState() {
     const raw = (C && C.store) ? C.store.get('paywall', null) : null;
+    const defMode = defaultModeFromConfig();
+    const defCur = defaultCurrencyFromConfig();
     const base = {
-      mode: DEFAULT_MODE,
-      currency: 'RUB',
+      mode: defMode,
+      currency: defCur,
+      userModeSet: false,
+      userCurSet: false,
       isPlus: false,
       plan: null,
       key: null,
@@ -103,13 +133,15 @@
     if (!state.daily || typeof state.daily !== 'object') {
       state.daily = { date: todayStr(), lessons: 0, rocketTrialUsed: false };
     }
-    if (state.mode !== 'soft' && state.mode !== 'off') state.mode = DEFAULT_MODE;
-    if (!state.mig1152Off) {
+    // В Android / RuStore (физлицо) paywall всегда строго отключён
+    if (global.KBConfig && typeof global.KBConfig.isAndroid === 'function' && global.KBConfig.isAndroid()) {
       state.mode = 'off';
-      state.mig1152Off = true;
-      saveState();
+    } else {
+      if (!state.userModeSet) state.mode = defMode;
+      if (!VALID_MODES.includes(state.mode)) state.mode = defMode;
     }
-    if (state.currency !== 'RUB' && state.currency !== 'USD') state.currency = 'RUB';
+    if (!state.userCurSet) state.currency = defCur;
+    if (state.currency !== 'RUB' && state.currency !== 'USD') state.currency = defCur;
     syncDailyDate();
     return state;
   }
@@ -146,6 +178,11 @@
     return state.mode !== 'off' && !isPlusActive();
   }
 
+  function hasDailyLimit() {
+    if (!state) loadState();
+    return state.mode === 'soft' && !isPlusActive();
+  }
+
   function todayLessons() {
     if (!state) loadState();
     syncDailyDate();
@@ -153,7 +190,7 @@
   }
 
   function remainingLessons() {
-    if (!isActive()) return Infinity;
+    if (!hasDailyLimit()) return Infinity;
     return Math.max(0, DAILY_FREE_LIMIT - todayLessons());
   }
 
@@ -161,6 +198,10 @@
     if (!isActive()) return { ok: true, remaining: Infinity };
     if (sid === 'musiclab' || sid === 'world') {
       return { ok: false, reason: 'extra_section' };
+    }
+    // В режиме «Щедрый Freemium» 5 базовых разделов полностью открыты без дневного лимита!
+    if (state.mode === 'freemium') {
+      return { ok: true, remaining: Infinity };
     }
     const used = todayLessons();
     if (used >= DAILY_FREE_LIMIT) {
@@ -171,7 +212,7 @@
 
   function recordLessonCompleted() {
     if (!state) loadState();
-    if (state.mode === 'off' || isPlusActive()) return;
+    if (state.mode !== 'soft' || isPlusActive()) return;
     syncDailyDate();
     state.daily.lessons = (Number(state.daily.lessons) || 0) + 1;
     saveState();
@@ -187,6 +228,16 @@
     // Мастерская, Раскраски и Космодром (просмотр + 1 пробный запуск) открыты в Free
     if (mod === 'draw' || mod === 'color' || mod === 'rocket') return true;
     return false; // daily, wardrobe -> Plus
+  }
+
+  function canAccessBook(bookOrLevel) {
+    if (!isActive()) return true;
+    const lvl = typeof bookOrLevel === 'object' && bookOrLevel ? Number(bookOrLevel.level || 1) : Number(bookOrLevel || 1);
+    return lvl <= FREE_BOOK_MAX_LEVEL;
+  }
+
+  function canAccessPortrait() {
+    return !isActive();
   }
 
   function canLaunchRocket() {
@@ -250,7 +301,7 @@
       state.activatedAt = Date.now();
       state.expiresAt = Date.now() + 366 * 86400000;
       saveState();
-      track('paywall-unlock-key', 'Активирован лицензионный ключ');
+      track('purchase_completed', 'Активирован лицензионный ключ', { plan: 'annual', currency: state.currency });
       return { ok: true, label: 'Полный доступ «Плюс» активирован на 1 год!' };
     }
 
@@ -268,7 +319,7 @@
     saveState();
     const m10 = d % 10, m100 = d % 100;
     const dWord = (m10 === 1 && m100 !== 11) ? 'день' : (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) ? 'дня' : 'дней';
-    track('paywall-trial-granted', 'Активирован ранний доступ на ' + d + ' ' + dWord);
+    track('paywall-trial-granted', 'Активирован ранний доступ на ' + d + ' ' + dWord, { plan: 'trial', currency: state.currency });
   }
 
   function resetLicense() {
@@ -283,8 +334,12 @@
     saveState();
   }
 
-  function track(path, title) {
-    if (C && typeof C.trackEvent === 'function') C.trackEvent(path, title);
+  function track(path, title, params) {
+    if (global.KBAnalytics && typeof global.KBAnalytics.track === 'function') {
+      global.KBAnalytics.track(path, title, params);
+    } else if (C && typeof C.trackEvent === 'function') {
+      C.trackEvent(path, title);
+    }
   }
 
   function closeActiveModal() {
@@ -453,7 +508,7 @@
     const plans = PLANS[state.currency] || PLANS.RUB;
     let selectedPlan = 'annual';
     let keyUnlocking = false;
-    track('paywall-view-' + (reason || 'direct'), 'Открыт Paywall: ' + (reason || 'direct'));
+    track('paywall_shown', 'Открыт Paywall: ' + (reason || 'direct'), { reason: reason || 'direct', currency: state.currency });
 
     const el = C.h(`<div class="overlay pw-ov" id="kbPaywallModal" role="dialog" aria-modal="true" aria-label="Школа Колобка Плюс">
       <div class="modal pw-modal">
@@ -464,10 +519,10 @@
           <p>${esc(copy.parentSub)}</p>
         </div>
         <ul class="pw-perks">
-          <li><span>${rp('✨')}</span><div><b>Безлимит занятий</b> каждый день во всех 7 разделах</div></li>
-          <li><span>${rp('🚀')}</span><div><b>Космодром, Миссия дня и Гардероб</b> без ограничений</div></li>
-          <li><span>${rp('👨‍👩‍👧‍👦')}</span><div><b>Профили для всех детей</b> — у каждого свой прогресс</div></li>
-          <li><span>${rp('✈️')}</span><div><b>Без рекламы и для дороги</b> — офлайн после первой загрузки</div></li>
+          <li><span>${rp('🎓')}</span><div><b>Портрет ребёнка и готовность к школе</b> — радар 7 навыков, динамика и PDF-отчёт</div></li>
+          <li><span>${rp('📖')}</span><div><b>Все 18 озвученных книг (Ур. 1–6)</b> — пословное чтение с Совушкой</div></li>
+          <li><span>${rp('🚀')}</span><div><b>«Музыка и ритм», «Окружающий мир», Космодром и Наряды</b> без ограничений</div></li>
+          <li><span>${rp('👨‍👩‍👧‍👦')}</span><div><b>До 4 профилей детей</b> — 100% офлайн, 0+ и без рекламы</div></li>
         </ul>
         <div class="pw-plans" id="pwPlans">
           ${plans.map(pl => `
@@ -527,9 +582,16 @@
     buyBtn.onclick = () => {
       if (C && C.sfx) C.sfx.tap();
       const pl = plans.find(x => x.id === selectedPlan) || plans[1];
-      track('paywall-cta-' + selectedPlan + '-' + state.currency.toLowerCase(), `Клик тарифа ${selectedPlan} (${pl.price})`);
+      track('paywall_cta_click', `Клик тарифа ${selectedPlan} (${pl.price})`, { plan: selectedPlan, currency: state.currency, reason: reason || 'direct' });
       if (typeof checkoutHandler === 'function') {
         checkoutHandler({ plan: pl, currency: state.currency, reason, close: closePw, onUnlock: opts && opts.onUnlock });
+        return;
+      }
+      const cfgCheckout = global.KBConfig && global.KBConfig.checkoutBaseUrl;
+      if (cfgCheckout && !global.AndroidApp) {
+        const sep = cfgCheckout.includes('?') ? '&' : '?';
+        const ret = encodeURIComponent(global.location.origin + global.location.pathname);
+        global.location.href = `${cfgCheckout}${sep}plan=${encodeURIComponent(selectedPlan)}&currency=${encodeURIComponent(state.currency)}&return=${ret}`;
         return;
       }
       // Встроенный режим раннего доступа (Fake Door + 14 дней бесплатно для тестирования спроса)
@@ -544,12 +606,14 @@
       const claimBtn = el.querySelector('#pwClaimTrial');
       claimBtn.onclick = () => {
         const email = (el.querySelector('#pwWaitEmail').value || '').trim();
+        const wlUrl = waitlistUrl || (global.KBConfig && global.KBConfig.waitlistUrl) || '';
         if (email) {
           state.waitlistEmail = email;
           saveState();
-          if (waitlistUrl && typeof fetch === 'function') {
+          track('waitlist_submit', 'Оставлен email в ранний доступ', { plan: selectedPlan, currency: state.currency });
+          if (wlUrl && typeof fetch === 'function') {
             try {
-              fetch(waitlistUrl, {
+              fetch(wlUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, plan: selectedPlan, currency: state.currency, reason })
@@ -601,8 +665,8 @@
       return;
     }
     const rp = s => (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
-    const copy = REASON_COPY[reason] || REASON_COPY.daily_limit;
-    track('paywall-kid-barrier-' + (reason || 'limit'), 'Детский барьер: ' + (reason || 'limit'));
+    const copy = REASON_COPY[reason] || REASON_COPY.parents_promo;
+    track('paywall-kid-barrier-' + (reason || 'limit'), 'Детский барьер: ' + (reason || 'limit'), { reason: reason || 'limit' });
     const el = C.h(`<div class="overlay pw-ov" id="kbKidBarrier" role="dialog" aria-modal="true">
       <div class="modal pw-kid-modal">
         ${C && C.chEl ? C.chEl('kolobok') : ''}
@@ -632,6 +696,10 @@
 
   /* ---------- Карточка управления подпиской в экране «Для взрослых» ---------- */
   function renderParentCardHtml() {
+    // В Android / RuStore (физлицо) приложение 100% бесплатное, без покупок и витрин
+    if (global.KBConfig && typeof global.KBConfig.isAndroid === 'function' && global.KBConfig.isAndroid()) {
+      return '';
+    }
     if (!state) loadState();
     syncDailyDate();
     const rp = s => (global.renderPic ? global.renderPic(s) : String(s == null ? '' : s));
@@ -644,15 +712,18 @@
       ? `<span class="pw-stat on">${rp('👑')} Школа Колобка Плюс${esc(expText)}</span>`
       : state.mode === 'off'
         ? `<span class="pw-stat free">${rp('🔓')} Все разделы открыты бесплатно</span>`
-        : `<span class="pw-stat">Бесплатный · сегодня ${used} из ${DAILY_FREE_LIMIT} занятий</span>`;
+        : state.mode === 'freemium'
+          ? `<span class="pw-stat">Щедрый Freemium · 5 разделов и 3 книги бесплатно</span>`
+          : `<span class="pw-stat">Лимит 3/день · сегодня ${used} из ${DAILY_FREE_LIMIT} занятий</span>`;
 
     return `<div class="p-card" id="pwParentCard">
       <h3>Подписка и доступ</h3>
       <div style="margin-bottom:10px">${statusHtml}</div>
       ${!plus && state.mode !== 'off' ? `<button type="button" class="big-btn" id="pwOpenFromParents" style="--c:#7D52FF;--cd:#582ED4;--fg:#fff;width:100%;font-size:15px;padding:11px 14px;margin-bottom:10px">${rp('👑')} Открыть «Школа Колобка Плюс»</button>` : ''}
-      <div class="setting">Режим лимита (3/день)<div class="seg" id="pwModeSeg">
-        <button type="button" data-pm="soft" class="${state.mode === 'soft' ? 'on' : ''}">Активен</button>
+      <div class="setting">Режим доступа<div class="seg" id="pwModeSeg">
         <button type="button" data-pm="off" class="${state.mode === 'off' ? 'on' : ''}">Свободно</button>
+        <button type="button" data-pm="freemium" class="${state.mode === 'freemium' ? 'on' : ''}">Плюс</button>
+        <button type="button" data-pm="soft" class="${state.mode === 'soft' ? 'on' : ''}">3/день</button>
       </div></div>
       ${state.mode !== 'off' ? `<div class="setting">Валюта витрины<div class="seg" id="pwCurSeg">
         <button type="button" data-pc="RUB" class="${state.currency === 'RUB' ? 'on' : ''}">RUB ₽</button>
@@ -674,7 +745,9 @@
     rootEl.querySelectorAll('#pwModeSeg button').forEach(b => {
       b.onclick = () => {
         if (C && C.sfx) C.sfx.tap();
-        state.mode = b.dataset.pm === 'off' ? 'off' : 'soft';
+        const next = b.dataset.pm;
+        state.mode = VALID_MODES.includes(next) ? next : 'off';
+        state.userModeSet = true;
         saveState();
         if (typeof onRefresh === 'function') onRefresh();
       };
@@ -683,6 +756,7 @@
       b.onclick = () => {
         if (C && C.sfx) C.sfx.tap();
         state.currency = b.dataset.pc === 'USD' ? 'USD' : 'RUB';
+        state.userCurSet = true;
         saveState();
         if (typeof onRefresh === 'function') onRefresh();
       };
@@ -710,15 +784,19 @@
   global.KBPaywall = {
     DAILY_FREE_LIMIT,
     FREE_PROFILE_LIMIT,
+    FREE_BOOK_MAX_LEVEL,
     init,
     isPlusActive,
     isActive,
+    hasDailyLimit,
     todayLessons,
     remainingLessons,
     canStartLesson,
     recordLessonCompleted,
     canAccessSection,
     canAccessModule,
+    canAccessBook,
+    canAccessPortrait,
     canLaunchRocket,
     recordRocketLaunch,
     canAddProfile,
