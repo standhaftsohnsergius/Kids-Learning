@@ -969,8 +969,46 @@
       { id: 'symmetry', short: 'Симметрия', minLvl: 5 }
     ];
 
+    const BIDRAW_BANK = [
+      { id: 'tracks', short: 'Дорожки', band: 1 },
+      { id: 'roof', short: 'Крыша', band: 1 },
+      { id: 'rainbow', short: 'Дуги', band: 1 },
+      { id: 'hills', short: 'Горки', band: 1 },
+      { id: 'waves', short: 'Волны', band: 2 },
+      { id: 'circles', short: 'Солнышки', band: 2 },
+      { id: 'butterfly', short: 'Бабочка', band: 2 },
+      { id: 'tree', short: 'Ёлочка', band: 2 },
+      { id: 'heart', short: 'Сердечко', band: 3 },
+      { id: 'diamonds', short: 'Кристаллы', band: 3 },
+      { id: 'spirals', short: 'Улитки', band: 3 },
+      { id: 'eights', short: 'Восьмёрки', band: 3 }
+    ];
+
     if (sid === 'motor') {
-      const mType = preferredType ? preferredType : pick(['trace', 'trace', 'finishdraw']);
+      const mType = preferredType ? preferredType : pick(['trace', 'finishdraw', 'bidraw']);
+      if (mType === 'bidraw') {
+        const b1 = BIDRAW_BANK.filter(x => x.band === 1);
+        const b2 = BIDRAW_BANK.filter(x => x.band === 2);
+        const b3 = BIDRAW_BANK.filter(x => x.band === 3);
+        let chosen;
+        if (li <= 1) {
+          chosen = pickFresh(b1, 2, 'motor_bidraw', x => x.id, b2);
+        } else if (li <= 3) {
+          chosen = pickFresh(b2, 2, 'motor_bidraw', x => x.id, [...b1, ...b3]);
+        } else {
+          chosen = pickFresh(b3, 3, 'motor_bidraw', x => x.id, b2);
+        }
+        const titles = ['Рисуем двумя руками', 'Две руки вместе', 'Симметрия двумя руками'];
+        const title = li >= 4 ? titles[2] : li >= 2 ? titles[1] : titles[0];
+        return Object.assign(base, {
+          t: title,
+          s: `${chosen.map(x => x.short).join(' · ')} · Ур. ${lvl}`,
+          type: 'bidraw',
+          shapes: chosen.map(x => x.id),
+          tolScale: [1.30, 1.18, 1.06, 0.96, 0.88, 0.82][li],
+          hint: 'Поставь два пальчика на зелёные кружки и рисуй двумя руками сразу!'
+        });
+      }
       if (mType === 'finishdraw') {
         const easyPool = FINISH_DRAW_BANK.filter(x => x.minLvl <= 1);
         const midPool = FINISH_DRAW_BANK.filter(x => x.minLvl <= 3);
@@ -1586,8 +1624,8 @@
   /* ---------- живая авто-тропинка из 8 шагов («Умная лестница», Вариант Б) ---------- */
   const LEVEL_TYPE_POOLS = {
     motor: {
-      1: ['trace', 'finishdraw'], 2: ['trace', 'finishdraw'], 3: ['trace', 'finishdraw'],
-      4: ['trace', 'finishdraw'], 5: ['trace', 'finishdraw'], 6: ['trace', 'finishdraw']
+      1: ['trace', 'finishdraw', 'bidraw'], 2: ['trace', 'finishdraw', 'bidraw'], 3: ['trace', 'finishdraw', 'bidraw'],
+      4: ['trace', 'finishdraw', 'bidraw'], 5: ['trace', 'finishdraw', 'bidraw'], 6: ['trace', 'finishdraw', 'bidraw']
     },
     neuro: {
       1: ['memory', 'whack'],
@@ -1681,10 +1719,11 @@
       const pool = (secPools[levelOf(targetDiff)] || secPools[2]).slice();
       let chosenType;
       if (sid === 'motor') {
-        const shift = baseSeed % 2;
-        chosenType = ((i + shift) % 2 === 1) ? 'finishdraw' : 'trace';
+        const motorCycle = ['trace', 'finishdraw', 'bidraw'];
+        const shift = baseSeed % 3;
+        chosenType = motorCycle[(i + shift) % 3];
         if (prevType && chosenType === prevType) {
-          chosenType = prevType === 'trace' ? 'finishdraw' : 'trace';
+          chosenType = motorCycle[(motorCycle.indexOf(prevType) + 1) % 3];
         }
       } else {
         const win = Math.min(pool.length - 1, pool.length >= 4 ? 3 : 2);

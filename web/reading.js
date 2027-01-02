@@ -1418,22 +1418,29 @@
       grid.innerHTML = list.map(b => {
         const st = Number(br[b.id]) || 0;
         const bLvl = b.level || 3;
+        const locked = !!(global.KBPaywall && typeof global.KBPaywall.canAccessBook === 'function' && !global.KBPaywall.canAccessBook(b));
         const qn = b.quiz.length;
         const qWord = qn === 1 ? 'вопрос' : (qn >= 2 && qn <= 4 ? 'вопроса' : 'вопросов');
-        return `<button type="button" class="book-card ${st > 0 ? 'done' : ''}" data-b="${b.id}" style="--bc:${b.color}">
+        return `<button type="button" class="book-card ${st > 0 ? 'done' : ''} ${locked ? 'pw-book-locked' : ''}" data-b="${b.id}" style="--bc:${b.color}">
           <div class="book-spine" aria-hidden="true"></div>
           <div class="book-cover">${renderPic(b.cover)}</div>
           <div class="book-meta">
-            <span class="t-age ${Math.abs(bLvl - readLvl) <= 1 ? 'match' : ''}">Ур. ${bLvl}</span>
+            <div class="book-meta-top"><span class="t-age ${Math.abs(bLvl - readLvl) <= 1 ? 'match' : ''}">Ур. ${bLvl}</span>${locked ? `<span class="plus-tag">${renderPic('👑')} Плюс</span>` : ''}</div>
             <b>${escHtml(b.title)}</b>
             <small>${b.pages.length} стр. · ${qn} ${qWord}</small>
-            <span class="book-stars">${st > 0 ? starStr(st) : 'Новая книга'}</span>
+            <span class="book-stars">${locked ? 'В «Плюс»' : (st > 0 ? starStr(st) : 'Новая книга')}</span>
           </div>
         </button>`;
       }).join('');
       grid.querySelectorAll('.book-card').forEach(btn => btn.onclick = () => {
         const book = BOOKS.find(x => x.id === btn.dataset.b);
-        if (book) { sfx.tap(); go(() => openBookReader(book, ctx)); }
+        if (!book) return;
+        sfx.tap();
+        if (global.KBPaywall && typeof global.KBPaywall.canAccessBook === 'function' && !global.KBPaywall.canAccessBook(book)) {
+          global.KBPaywall.promptUpgrade('books_limit', { onUnlock: () => go(() => openBookshelf(ctx)) });
+          return;
+        }
+        go(() => openBookReader(book, ctx));
       });
     }
 
@@ -1455,6 +1462,9 @@
     const stopSpeech = ctx.stopSpeech || (() => { if (global.KBVoices) global.KBVoices.stop(); });
     const renderPic = ctx.renderPic || global.renderPic || (s => String(s == null ? '' : s));
     const p = curProfile();
+    if (global.KBAnalytics && typeof global.KBAnalytics.recordBookOpened === 'function') {
+      global.KBAnalytics.recordBookOpened(book.id, book.level || 3);
+    }
     setHero('owl');
     let pageIdx = 0; // 0..pages.length-1 reading, pages.length.. quiz, then done
     let sylOn = isSyllableHighlightOn(p, settings);

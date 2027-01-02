@@ -1,4 +1,4 @@
-const CACHE = 'kolobok-v1.17.17';
+const CACHE = 'kolobok-v1.18.0';
 const ASSETS = [
   './',
   './index.html',
@@ -11,7 +11,9 @@ const ASSETS = [
   './reading.js',
   './drawing.js',
   './art.js',
+  './analytics.js',
   './paywall.js',
+  './portrait.js',
   './app.js',
   './manifest.json',
   './icon.svg',

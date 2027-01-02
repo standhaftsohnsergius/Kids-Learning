@@ -3194,14 +3194,581 @@
     };
   }
 
+  /* ---------- УРОК «РИСУЕМ ДВУМЯ РУКАМИ» (симметричная пропись двумя руками, мультитач) ---------- */
+  function biFn(f, n = 96) {
+    return Array.from({ length: n + 1 }, (_, i) => f(i / n));
+  }
+  const BI_SHAPES = [
+    // Band 1 (Уровни 1–2): простые прямые, крыша, дуги, горки
+    { id: 'tracks', name: 'Две дорожки', band: 1, selfCross: false, pts: [[0.25, 0.16], [0.25, 0.84]] },
+    { id: 'roof', name: 'Крыша домика', band: 1, selfCross: false, pts: [[0.44, 0.18], [0.12, 0.82]] },
+    { id: 'rainbow', name: 'Две дуги', band: 1, selfCross: false, pts: biFn(t => [0.44 - 0.32 * Math.sin(t * Math.PI * 0.5), 0.22 + 0.60 * (1 - Math.cos(t * Math.PI * 0.5))], 60) },
+    { id: 'hills', name: 'Две горки', band: 1, selfCross: false, pts: biFn(t => [0.44 - 0.34 * t, 0.78 - 0.52 * Math.sin(t * Math.PI)], 70) },
+    // Band 2 (Уровни 3–4): волны, круги, бабочка, ёлочка
+    { id: 'waves', name: 'Морские волны', band: 2, selfCross: false, pts: biFn(t => [0.27 + 0.12 * Math.sin(t * Math.PI * 2), 0.15 + 0.70 * t], 90) },
+    { id: 'circles', name: 'Два солнышка', band: 2, selfCross: false, pts: biFn(t => { const a = -Math.PI / 2 - t * Math.PI * 2; return [0.26 + 0.15 * Math.cos(a), 0.50 + 0.24 * Math.sin(a)]; }, 96) },
+    {
+      id: 'butterfly', name: 'Крылья бабочки', band: 2, selfCross: false, deco: 'butterfly',
+      pts: [
+        ...biFn(t => { const a = -Math.PI * 0.15 - t * Math.PI * 1.15; return [0.30 + 0.16 * Math.cos(a), 0.34 + 0.18 * Math.sin(a)]; }, 50),
+        ...biFn(t => { const a = Math.PI * 0.85 - t * Math.PI * 1.15; return [0.32 + 0.14 * Math.cos(a), 0.66 + 0.16 * Math.sin(a)]; }, 50)
+      ]
+    },
+    { id: 'tree', name: 'Пушистая ёлочка', band: 2, selfCross: false, deco: 'tree', pts: [[0.46, 0.16], [0.28, 0.38], [0.39, 0.38], [0.18, 0.60], [0.34, 0.60], [0.10, 0.82]] },
+    // Band 3 (Уровни 5–6): сердечко, кристаллы, улитки, восьмёрки
+    {
+      id: 'heart', name: 'Большое сердечко', band: 3, selfCross: false,
+      pts: biFn(t => {
+        const u = t * Math.PI;
+        const hx = -0.34 * Math.pow(Math.sin(u), 3);
+        const hy = -(13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) / 36;
+        return [0.48 + hx, 0.49 + hy * 0.88];
+      }, 96)
+    },
+    { id: 'diamonds', name: 'Два кристалла', band: 3, selfCross: false, pts: [[0.26, 0.18], [0.11, 0.50], [0.26, 0.82], [0.42, 0.50], [0.26, 0.18]] },
+    {
+      id: 'spirals', name: 'Две улитки', band: 3, selfCross: true,
+      pts: biFn(t => {
+        const a = -Math.PI / 2 - t * Math.PI * 3.5;
+        const rx = 0.18 * (1 - t * 0.78);
+        const ry = 0.27 * (1 - t * 0.78);
+        return [0.26 + rx * Math.cos(a), 0.50 + ry * Math.sin(a)];
+      }, 120)
+    },
+    {
+      id: 'eights', name: 'Две восьмёрки', band: 3, selfCross: true,
+      pts: biFn(t => {
+        const a = t * Math.PI * 2;
+        return [0.26 - 0.13 * Math.sin(2 * a), 0.50 - 0.32 * Math.cos(a)];
+      }, 120)
+    }
+  ];
+  const BI_SHAPE_MAP = {};
+  BI_SHAPES.forEach(s => { BI_SHAPE_MAP[s.id] = s; });
+
+  function resampleBi(pts, step = 0.012) {
+    if (!pts || pts.length < 2) return pts ? pts.slice() : [];
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) {
+      cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    }
+    const total = cum[cum.length - 1];
+    if (total < 1e-6) return [pts[0]];
+    const count = Math.max(8, Math.round(total / step));
+    const out = [];
+    let seg = 0;
+    for (let k = 0; k <= count; k++) {
+      const target = (k / count) * total;
+      while (seg < cum.length - 2 && cum[seg + 1] < target) seg++;
+      const segLen = cum[seg + 1] - cum[seg];
+      const u = segLen > 1e-9 ? (target - cum[seg]) / segLen : 0;
+      out.push([
+        pts[seg][0] + (pts[seg + 1][0] - pts[seg][0]) * u,
+        pts[seg][1] + (pts[seg + 1][1] - pts[seg][1]) * u
+      ]);
+    }
+    return out;
+  }
+
+  function runBiDraw(stage, L, api, ctx) {
+    const { sfx, RATE, h } = ctx;
+    const isSpeakingFn = (ctx && typeof ctx.isSpeaking === 'function') ? ctx.isSpeaking : () => false;
+    const ids = (Array.isArray(L.shapes) && L.shapes.length) ? L.shapes : ['tracks', 'rainbow'];
+    const shapeList = ids.map(id => BI_SHAPE_MAP[id]).filter(Boolean);
+    if (!shapeList.length) shapeList.push(BI_SHAPES[0]);
+
+    const lessonEl = stage.closest ? stage.closest('.lesson') : null;
+    if (lessonEl) lessonEl.classList.add('lesson-trace');
+
+    const cv = document.createElement('canvas');
+    cv.className = 'full bi-cv';
+    cv.style.touchAction = 'none';
+    const lbl = h('<div class="task-label" id="biLbl"></div>');
+    const hud = h(`<div class="bi-hud"><span class="bi-hand-pill left" id="biHandL">${rp(ctx, '✋')} Левая</span><span class="bi-hand-pill right" id="biHandR">Правая ${rp(ctx, '✋')}</span></div>`);
+    const resetBtn = h('<button type="button" class="mini-btn" id="biReset">Заново</button>');
+    stage.appendChild(cv);
+    stage.appendChild(lbl);
+    stage.appendChild(hud);
+    stage.appendChild(resetBtn);
+
+    const vctx = cv.getContext('2d');
+    const pillL = hud.querySelector('#biHandL');
+    const pillR = hud.querySelector('#biHandR');
+
+    let si = Math.min(shapeList.length - 1, Math.max(0, Number(api.resumeStep) || 0));
+    let shape = shapeList[si];
+    let W = 400, H = 400, dpr = 1;
+    let mapX0 = 0, mapY0 = 0, mapW = 400, mapH = 400;
+    let samples = { L: [], R: [] };
+    let covered = { L: [], R: [] };
+    let sideDone = { L: false, R: false };
+    let frontier = { L: 0, R: 0 };
+    const activePtrs = new Map();
+    let complete = false, alive = true, nudgedSync = false, animRaf = 0;
+    let sparks = [];
+
+    const toPx = (nx, ny) => [mapX0 + nx * mapW, mapY0 + ny * mapH];
+    const hitRadius = () => Math.max(24, Math.min(mapW, mapH) * 0.072 * (L.tolScale || 1));
+
+    function sideRatio(side) {
+      const arr = covered[side];
+      if (!arr || !arr.length) return 0;
+      let n = 0;
+      for (let i = 0; i < arr.length; i++) if (arr[i]) n++;
+      return n / arr.length;
+    }
+
+    function firstUncovered(side) {
+      const arr = covered[side];
+      for (let i = 0; i < arr.length; i++) if (!arr[i]) return i;
+      return -1;
+    }
+
+    function syncHud() {
+      let hasL = false, hasR = false;
+      activePtrs.forEach(st => {
+        if (st.side === 'L') hasL = true;
+        if (st.side === 'R') hasR = true;
+      });
+      const both = hasL && hasR && !sideDone.L && !sideDone.R;
+      pillL.classList.toggle('active', hasL && !sideDone.L);
+      pillR.classList.toggle('active', hasR && !sideDone.R);
+      pillL.classList.toggle('sync', both);
+      pillR.classList.toggle('sync', both);
+      pillL.classList.toggle('done', sideDone.L);
+      pillR.classList.toggle('done', sideDone.R);
+    }
+
+    function fit() {
+      const r = stage.getBoundingClientRect();
+      if (r.width < 40 || r.height < 40) return;
+      dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+      W = Math.round(r.width);
+      H = Math.round(r.height);
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+      cv.style.width = W + 'px';
+      cv.style.height = H + 'px';
+      vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const isLand = W > H * 1.15;
+      const padTop = isLand ? 78 : 92;
+      const padBottom = isLand ? 24 : 56;
+      const padX = isLand ? 22 : 14;
+      const availW = Math.max(120, W - padX * 2);
+      const availH = Math.max(120, H - padTop - padBottom);
+      const targetAspect = Math.min(1.45, Math.max(0.82, availW / availH));
+      mapW = Math.min(availW, availH * targetAspect);
+      mapH = Math.min(availH, mapW / Math.max(0.75, targetAspect * 0.92));
+      if (availW / availH >= 1.15) {
+        mapW = Math.min(availW, availH * 1.48);
+        mapH = availH;
+      } else {
+        mapW = availW;
+        mapH = Math.min(availH, availW * 1.18);
+      }
+      mapX0 = (W - mapW) / 2;
+      mapY0 = padTop + (availH - mapH) / 2;
+      draw();
+    }
+
+    function drawCenterDeco(c) {
+      if (!shape.deco) return;
+      const cx = mapX0 + mapW * 0.5;
+      c.save();
+      if (shape.deco === 'butterfly') {
+        const yTop = mapY0 + mapH * 0.30;
+        const yBot = mapY0 + mapH * 0.72;
+        const bw = Math.max(10, Math.min(mapW, mapH) * 0.036);
+        c.strokeStyle = '#6B21A8';
+        c.lineWidth = Math.max(3, bw * 0.32);
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(cx - bw * 0.4, yTop);
+        c.quadraticCurveTo(cx - bw * 1.7, yTop - bw * 2.2, cx - bw * 2.4, yTop - bw * 1.8);
+        c.moveTo(cx + bw * 0.4, yTop);
+        c.quadraticCurveTo(cx + bw * 1.7, yTop - bw * 2.2, cx + bw * 2.4, yTop - bw * 1.8);
+        c.stroke();
+        c.fillStyle = '#7C3AED';
+        c.beginPath();
+        c.ellipse(cx, (yTop + yBot) / 2, bw, (yBot - yTop) * 0.46, 0, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#A78BFA';
+        c.beginPath();
+        c.arc(cx, yTop, bw * 1.05, 0, Math.PI * 2);
+        c.fill();
+      } else if (shape.deco === 'tree') {
+        const trunkW = Math.max(14, Math.min(mapW, mapH) * 0.055);
+        const yBot = mapY0 + mapH * 0.82;
+        c.fillStyle = '#92400E';
+        c.beginPath();
+        c.roundRect ? c.roundRect(cx - trunkW / 2, yBot - 4, trunkW, mapH * 0.11, 6) : c.rect(cx - trunkW / 2, yBot - 4, trunkW, mapH * 0.11);
+        c.fill();
+        const starY = mapY0 + mapH * 0.145;
+        const sr = Math.max(11, Math.min(mapW, mapH) * 0.042);
+        c.fillStyle = '#FACC15';
+        c.strokeStyle = '#CA8A04';
+        c.lineWidth = 2.5;
+        c.fill(pStar(cx, starY, sr, sr * 0.46, 5));
+        c.stroke(pStar(cx, starY, sr, sr * 0.46, 5));
+      }
+      c.restore();
+    }
+
+    function drawSidePath(c, side, color, trackColor) {
+      const pts = samples[side];
+      const cov = covered[side];
+      if (!pts.length) return;
+      const trackW = Math.max(18, Math.min(mapW, mapH) * 0.070);
+      const lineW = Math.max(12, Math.min(mapW, mapH) * 0.044);
+
+      c.save();
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+
+      // Soft wide track backdrop
+      c.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const [x, y] = toPx(pts[i][0], pts[i][1]);
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.strokeStyle = trackColor;
+      c.lineWidth = trackW;
+      c.stroke();
+
+      // Dashed center guide
+      c.setLineDash([Math.max(8, trackW * 0.42), Math.max(8, trackW * 0.36)]);
+      c.strokeStyle = side === 'L' ? 'rgba(37,150,255,0.52)' : 'rgba(255,107,53,0.52)';
+      c.lineWidth = Math.max(3, trackW * 0.16);
+      c.stroke();
+      c.setLineDash([]);
+
+      // Covered glossy trail
+      const drawCol = sideDone[side] ? '#10B981' : color;
+      c.strokeStyle = drawCol;
+      c.lineWidth = lineW;
+      c.beginPath();
+      let pen = false;
+      for (let i = 0; i < pts.length; i++) {
+        if (cov[i]) {
+          const [x, y] = toPx(pts[i][0], pts[i][1]);
+          if (!pen) { c.moveTo(x, y); pen = true; }
+          else c.lineTo(x, y);
+        } else {
+          pen = false;
+        }
+      }
+      c.stroke();
+
+      // Small gloss highlight on completed line
+      if (sideDone[side]) {
+        c.strokeStyle = 'rgba(255,255,255,0.38)';
+        c.lineWidth = Math.max(3, lineW * 0.28);
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    function drawGuideDot(c, side, tNow) {
+      if (sideDone[side] || complete) return;
+      const idx = firstUncovered(side);
+      if (idx < 0 || !samples[side][idx]) return;
+      const [x, y] = toPx(samples[side][idx][0], samples[side][idx][1]);
+      const baseR = Math.max(13, Math.min(mapW, mapH) * 0.036);
+      const pulse = 1 + 0.18 * Math.sin(tNow / 240);
+      c.save();
+      c.beginPath();
+      c.arc(x, y, baseR * 1.45 * pulse, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(34,197,94,0.22)';
+      c.fill();
+      c.beginPath();
+      c.arc(x, y, baseR, 0, Math.PI * 2);
+      c.fillStyle = '#22C55E';
+      c.fill();
+      c.lineWidth = 3;
+      c.strokeStyle = '#FFFFFF';
+      c.stroke();
+      c.fillStyle = '#FFFFFF';
+      c.beginPath();
+      c.arc(x - baseR * 0.24, y - baseR * 0.24, baseR * 0.22, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    function draw(now) {
+      if (!W || !H) return;
+      const tNow = now || performance.now();
+      vctx.clearRect(0, 0, W, H);
+
+      // Subtle split left / right tint
+      const cx = W / 2;
+      vctx.fillStyle = 'rgba(37,150,255,0.045)';
+      vctx.fillRect(0, 0, cx, H);
+      vctx.fillStyle = 'rgba(255,107,53,0.045)';
+      vctx.fillRect(cx, 0, W - cx, H);
+
+      // Center vertical symmetry axis
+      vctx.save();
+      vctx.setLineDash([10, 10]);
+      vctx.strokeStyle = 'rgba(100,116,139,0.28)';
+      vctx.lineWidth = 3;
+      vctx.beginPath();
+      vctx.moveTo(cx, 86);
+      vctx.lineTo(cx, H - 16);
+      vctx.stroke();
+      vctx.restore();
+
+      drawCenterDeco(vctx);
+      drawSidePath(vctx, 'L', '#2596FF', 'rgba(37,150,255,0.16)');
+      drawSidePath(vctx, 'R', '#FF6B35', 'rgba(255,107,53,0.16)');
+      drawGuideDot(vctx, 'L', tNow);
+      drawGuideDot(vctx, 'R', tNow);
+
+      // Active pointer glow rings
+      activePtrs.forEach(st => {
+        if (sideDone[st.side]) return;
+        vctx.save();
+        vctx.beginPath();
+        vctx.arc(st.px, st.py, 22, 0, Math.PI * 2);
+        vctx.fillStyle = st.side === 'L' ? 'rgba(37,150,255,0.24)' : 'rgba(255,107,53,0.24)';
+        vctx.fill();
+        vctx.lineWidth = 3;
+        vctx.strokeStyle = st.side === 'L' ? '#2596FF' : '#FF6B35';
+        vctx.stroke();
+        vctx.restore();
+      });
+
+      // Celebration sparkles (drawn as geometric stars/circles, zero bare emoji font)
+      if (sparks.length) {
+        sparks = sparks.filter(sp => (tNow - sp.start) < sp.dur);
+        sparks.forEach(sp => {
+          const k = (tNow - sp.start) / sp.dur;
+          vctx.save();
+          vctx.globalAlpha = Math.max(0, 1 - k);
+          vctx.fillStyle = sp.col;
+          const sx = sp.x + sp.vx * k;
+          const sy = sp.y + sp.vy * k;
+          vctx.fill(pStar(sx, sy, sp.size, sp.size * 0.45, 5));
+          vctx.restore();
+        });
+      }
+
+      if (alive && (!complete || sparks.length)) {
+        animRaf = requestAnimationFrame(draw);
+      } else {
+        animRaf = 0;
+      }
+    }
+
+    function scheduleAnim() {
+      if (!animRaf && alive) animRaf = requestAnimationFrame(draw);
+    }
+
+    function burstSparks() {
+      const cols = ['#2596FF', '#FF6B35', '#22C55E', '#FFC107', '#7D52FF', '#EC4899'];
+      const now = performance.now();
+      const base = Math.min(W, H);
+      for (let i = 0; i < 24; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const dist = base * (0.14 + Math.random() * 0.34);
+        sparks.push({
+          x: W / 2, y: H / 2,
+          vx: Math.cos(a) * dist, vy: Math.sin(a) * dist - base * 0.05,
+          col: cols[i % cols.length],
+          size: Math.max(8, Math.round(base * (0.024 + Math.random() * 0.022))),
+          start: now, dur: 680 + Math.random() * 260
+        });
+      }
+      scheduleAnim();
+    }
+
+    function markPoint(side, px, py) {
+      if (complete || sideDone[side]) return;
+      const pts = samples[side];
+      const cov = covered[side];
+      const rad = hitRadius();
+      let changed = false;
+
+      if (shape.selfCross) {
+        const lo = Math.max(0, frontier[side] - 18);
+        const hi = Math.min(pts.length - 1, frontier[side] + 28);
+        let bestIdx = -1, bestD = rad;
+        for (let i = lo; i <= hi; i++) {
+          if (cov[i]) continue;
+          const [sx, sy] = toPx(pts[i][0], pts[i][1]);
+          const d = Math.hypot(sx - px, sy - py);
+          if (d <= bestD) { bestD = d; bestIdx = i; }
+        }
+        if (bestIdx >= 0) {
+          for (let i = lo; i <= hi; i++) {
+            const [sx, sy] = toPx(pts[i][0], pts[i][1]);
+            if (Math.hypot(sx - px, sy - py) <= rad) {
+              if (!cov[i]) { cov[i] = true; changed = true; }
+              if (i > frontier[side] && i <= frontier[side] + 24) frontier[side] = i;
+            }
+          }
+          while (frontier[side] < pts.length - 1 && cov[frontier[side]]) frontier[side]++;
+        }
+      } else {
+        for (let i = 0; i < pts.length; i++) {
+          if (cov[i]) continue;
+          const [sx, sy] = toPx(pts[i][0], pts[i][1]);
+          if (Math.hypot(sx - px, sy - py) <= rad) {
+            cov[i] = true;
+            changed = true;
+          }
+        }
+      }
+
+      if (changed) {
+        const r = sideRatio(side);
+        if (r >= 0.86) {
+          for (let i = 0; i < cov.length; i++) cov[i] = true;
+          sideDone[side] = true;
+          if (sfx && sfx.tap && !(sideDone.L && sideDone.R)) {
+            try { sfx.tap(); } catch (err) {}
+          }
+          syncHud();
+          checkComplete();
+        }
+      }
+    }
+
+    function markSegment(side, x0, y0, x1, y1) {
+      const dist = Math.hypot(x1 - x0, y1 - y0);
+      const steps = Math.max(1, Math.ceil(dist / 6));
+      for (let s = 0; s <= steps; s++) {
+        const u = s / steps;
+        markPoint(side, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u);
+      }
+    }
+
+    async function checkComplete() {
+      if (complete || !alive || !sideDone.L || !sideDone.R) return;
+      complete = true;
+      activePtrs.clear();
+      syncHud();
+      if (sfx && sfx.ok) { try { sfx.ok(); } catch (err) {} }
+      burstSparks();
+      if (si < shapeList.length - 1) {
+        await api.good('Отлично! Обе руки справились!');
+        if (!alive) return;
+        await new Promise(r => setTimeout(r, 350));
+        if (!alive) return;
+        si++;
+        loadShape();
+      } else {
+        api.dots(shapeList.length, shapeList.length);
+        await api.good('Ура! Все рисунки двумя руками готовы!');
+        if (!alive) return;
+        api.done(0);
+      }
+    }
+
+    function loadShape() {
+      shape = shapeList[si];
+      const leftPts = resampleBi(shape.pts, 0.012);
+      const rightPts = leftPts.map(([x, y]) => [1 - x, y]);
+      samples = { L: leftPts, R: rightPts };
+      covered = { L: new Array(leftPts.length).fill(false), R: new Array(rightPts.length).fill(false) };
+      sideDone = { L: false, R: false };
+      frontier = { L: 0, R: 0 };
+      activePtrs.clear();
+      complete = false;
+      nudgedSync = false;
+      sparks = [];
+      lbl.textContent = `${shape.name} (${si + 1}/${shapeList.length})`;
+      api.dots(shapeList.length, si);
+      syncHud();
+      scheduleAnim();
+    }
+
+    function hasActiveSide(side) {
+      let found = false;
+      activePtrs.forEach(st => { if (st.side === side) found = true; });
+      return found;
+    }
+
+    cv.addEventListener('pointerdown', e => {
+      if (complete || (e.button && e.button !== 0)) return;
+      const r = cv.getBoundingClientRect();
+      const px = e.clientX - r.left;
+      const py = e.clientY - r.top;
+      let side = px < W / 2 ? 'L' : 'R';
+      if (sideDone[side] && Math.abs(px - W / 2) <= W * 0.08) {
+        const other = side === 'L' ? 'R' : 'L';
+        if (!sideDone[other]) side = other;
+      }
+      if (hasActiveSide(side)) return;
+      activePtrs.set(e.pointerId, { side, px, py });
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      syncHud();
+      markPoint(side, px, py);
+      scheduleAnim();
+    });
+
+    cv.addEventListener('pointermove', e => {
+      const st = activePtrs.get(e.pointerId);
+      if (!st || complete) return;
+      const r = cv.getBoundingClientRect();
+      const px = e.clientX - r.left;
+      const py = e.clientY - r.top;
+      markSegment(st.side, st.px, st.py, px, py);
+      st.px = px;
+      st.py = py;
+      if (e.pointerType === 'touch' && !nudgedSync && !complete && !isSpeakingFn()) {
+        const other = st.side === 'L' ? 'R' : 'L';
+        if (sideRatio(st.side) > 0.55 && sideRatio(other) < 0.08) {
+          nudgedSync = true;
+          api.say('Попробуй вести двумя пальчиками сразу!', { rate: RATE ? RATE.hint : 0.78 });
+        }
+      }
+      scheduleAnim();
+    });
+
+    const endPtr = e => {
+      if (!activePtrs.has(e.pointerId)) return;
+      activePtrs.delete(e.pointerId);
+      syncHud();
+      checkComplete();
+      scheduleAnim();
+    };
+    cv.addEventListener('pointerup', endPtr);
+    cv.addEventListener('pointercancel', endPtr);
+    cv.addEventListener('lostpointercapture', endPtr);
+
+    resetBtn.onclick = () => { if (!complete && alive) loadShape(); };
+    api.onHint(() => {
+      if (complete || !alive || isSpeakingFn()) return;
+      api.say('Ставь левый и правый пальчики на зелёные кружки и веди вместе!', { rate: RATE ? RATE.hint : 0.78 });
+    });
+
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+    if (ro) ro.observe(stage);
+    window.addEventListener('resize', fit);
+    loadShape();
+    fit();
+    requestAnimationFrame(() => { if (alive) fit(); });
+
+    return () => {
+      alive = false;
+      if (animRaf) cancelAnimationFrame(animRaf);
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', fit);
+      if (lessonEl) lessonEl.classList.remove('lesson-trace');
+    };
+  }
+
   global.KBDrawing = {
     SCENES,
+    BI_SHAPES,
     FD_PRAISES,
     COLORING_PAGES,
     countDrawings,
     loadDraft,
     clearDraft,
     openStudio,
-    runFinishDraw
+    runFinishDraw,
+    runBiDraw
   };
 })(window);
