@@ -3308,9 +3308,13 @@
     // 1. Ксилофон: повтори мелодию
     RUN.xylorepeat = (stage, L, api) => {
       const bars = XYLO_NOTES.slice(0, Math.max(4, Math.min(7, L.poolSize || 5)));
+      const nBars = bars.length;
       const wrap = C.h(`<div class="center xylo-wrap">
-        <button type="button" class="listen" id="xPlay">${C.IC.sound}Послушать</button>
-        <div class="xylo-bars">${bars.map((n, i) => `<button type="button" class="xylo-bar" data-i="${i}" style="background:${n.col};height:${130 - i * 8}px"><span>${n.name}</span></button>`).join('')}</div>
+        <button type="button" class="listen big-listen" id="xPlay">${C.IC.sound}Послушать</button>
+        <div class="xylo-bars">${bars.map((n, i) => {
+          const ratio = (1 - (i / Math.max(1, nBars - 1)) * 0.28).toFixed(3);
+          return `<button type="button" class="xylo-bar" data-i="${i}" style="background:${n.col};--bar-ratio:${ratio}"><span>${n.name}</span></button>`;
+        }).join('')}</div>
       </div>`);
       stage.appendChild(wrap);
       const btns = wrap.querySelectorAll('.xylo-bar');
@@ -3503,31 +3507,21 @@
             wrongStreak++;
             const badGen = ++roundGen;
             clearTimers(); stopVoiceNow();
-            const retries = t._retries || 0;
-            const defer = retries < 2 && k < queue.length - 1;
-            if (defer) {
-              queue.push(Object.assign({}, t, { _retries: retries + 1 }));
-              api.dots(queue.length, k);
-            }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
             if (optBox) optBox.classList.add('cooling');
             api.bad('Послушай ещё раз!', { silent: true });
-            later(() => t.onShow(), 350, badGen);
+            const pauseBeforeReplay = 750;
+            later(() => t.onShow(), pauseBeforeReplay, badGen);
             later(() => {
-              if (defer) {
-                k++;
-                show();
-              } else {
-                if (optBox) optBox.classList.remove('cooling');
-                b.classList.remove('wrong');
-                if (wrongStreak >= 2 && optBox) {
-                  const right = [...optBox.querySelectorAll('.opt')].find(x => t.options[+x.dataset.i] && t.options[+x.dataset.i].correct);
-                  if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
-                }
-                busy = false;
-                api.say(t.prompt, { silent: true });
+              if (optBox) optBox.classList.remove('cooling');
+              b.classList.remove('wrong');
+              if (wrongStreak >= 2 && optBox) {
+                const right = [...optBox.querySelectorAll('.opt')].find(x => t.options[+x.dataset.i] && t.options[+x.dataset.i].correct);
+                if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
               }
-            }, Math.max(1550, C.WRONG_COOLDOWN_MS || 1000), badGen);
+              busy = false;
+              api.say(t.prompt, { silent: true });
+            }, pauseBeforeReplay + 1250, badGen);
           }
         });
       }
@@ -3602,31 +3596,22 @@
             wrongStreak++;
             const badGen = ++roundGen;
             clearTimers(); stopVoiceNow();
-            const retries = t._retries || 0;
-            const defer = retries < 2 && k < queue.length - 1;
-            if (defer) {
-              queue.push(Object.assign({}, t, { _retries: retries + 1 }));
-              api.dots(queue.length, k);
-            }
             b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
             if (optBox) optBox.classList.add('cooling');
             api.bad('Попробуй послушать ещё раз!', { silent: true });
-            later(() => t.play(), 350, badGen);
+            const pauseBeforeReplay = 750;
+            const playDur = t.isLong ? 1150 : 350;
+            later(() => t.play(), pauseBeforeReplay, badGen);
             later(() => {
-              if (defer) {
-                k++;
-                show();
-              } else {
-                if (optBox) optBox.classList.remove('cooling');
-                b.classList.remove('wrong');
-                if (wrongStreak >= 2 && optBox) {
-                  const right = optBox.querySelector(`.opt[data-l="${t.isLong ? 1 : 0}"]`);
-                  if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
-                }
-                busy = false;
-                api.say('Звук короткий или длинный?', { silent: true });
+              if (optBox) optBox.classList.remove('cooling');
+              b.classList.remove('wrong');
+              if (wrongStreak >= 2 && optBox) {
+                const right = optBox.querySelector(`.opt[data-l="${t.isLong ? 1 : 0}"]`);
+                if (right) { right.classList.remove('pulse'); void right.offsetWidth; right.classList.add('pulse'); }
               }
-            }, Math.max(t.isLong ? 1500 : 1000, C.WRONG_COOLDOWN_MS || 1000), badGen);
+              busy = false;
+              api.say('Звук короткий или длинный?', { silent: true });
+            }, pauseBeforeReplay + playDur + 150, badGen);
           }
         });
       }

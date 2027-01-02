@@ -809,7 +809,18 @@ const MATH = [
   { t: 'Задачки от Ёжика', s: 'Счёт до 10', type: 'mathops', op: 'mix', maxSum: 10, maxNum: 10, rounds: 6, hint: 'Внимательно смотри на знак: плюс — прибавляем, минус — убираем!' }
 ];
 
-const LESSONS = { motor: MOTOR.map(l => Object.assign({ type: 'trace' }, l)), neuro: NEURO, read: READ, puzzle: PUZZ, math: MATH };
+const MOTOR_CLASSIC = MOTOR.map(l => Object.assign({ type: 'trace' }, l));
+MOTOR_CLASSIC.splice(3, 0, {
+  t: 'Двумя руками', s: 'Две дорожки и две дуги', type: 'bidraw',
+  shapes: ['tracks', 'rainbow'], tolScale: 1.22,
+  hint: 'Поставь два пальчика на зелёные кружки и рисуй двумя руками сразу!'
+});
+MOTOR_CLASSIC.splice(8, 0, {
+  t: 'Двумя руками', s: 'Бабочка и сердечко', type: 'bidraw',
+  shapes: ['butterfly', 'heart'], tolScale: 1.0,
+  hint: 'Поставь два пальчика на зелёные кружки и рисуй двумя руками сразу!'
+});
+const LESSONS = { motor: MOTOR_CLASSIC, neuro: NEURO, read: READ, puzzle: PUZZ, math: MATH };
 
 /* ---------- navigation ---------- */
 let cleanup = null;
@@ -1723,7 +1734,7 @@ function lesson(sid, idx, opts = {}) {
     hints++;
     if (hintFn) hintFn(); else api.say(L.hint, { rate: RATE.hint });
   };
-  const autoSpeakHint = ['trace', 'memory', 'simon', 'whack', 'bihand', 'mirror', 'jigsaw', 'maze', 'xylorepeat', 'pitchcmp', 'soundlen', 'rhythm'].includes(L.type);
+  const autoSpeakHint = ['trace', 'bidraw', 'memory', 'simon', 'whack', 'bihand', 'mirror', 'jigsaw', 'maze', 'xylorepeat', 'pitchcmp', 'soundlen', 'rhythm'].includes(L.type);
   api.say(L.hint, { rate: RATE.hint, silent: !autoSpeakHint });
   const runner = RUN[L.type];
   const innerCleanup = runner(stage, L, api) || null;
@@ -2350,6 +2361,9 @@ RUN.trace = (stage, L, api) => {
 
 /* ---- FINISH DRAW (творческое «Дорисуй картинку») ---- */
 RUN.finishdraw = (stage, L, api) => window.KBDrawing ? KBDrawing.runFinishDraw(stage, L, api, drawingCtx()) : null;
+
+/* ---- BI-HAND DRAW («Рисуем двумя руками») ---- */
+RUN.bidraw = (stage, L, api) => window.KBDrawing ? KBDrawing.runBiDraw(stage, L, api, Object.assign(drawingCtx(), { isSpeaking })) : null;
 
 /* ---- generic choice tasks ---- */
 const WRONG_COOLDOWN_MS = 1000;
